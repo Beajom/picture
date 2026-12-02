@@ -30,6 +30,35 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node cloudflare-free/scripts/attach-supply-domain.mjs
 
+      - name: Smoke test custom-domain HTML and actual D1-backed API
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://supply.luomira.com"
+          ok=0
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS --connect-timeout 5 --max-time 20 "$BASE/?ts=$(date +%s)-$i" -o /tmp/supply-page.html &&
+               grep -Fq "Amazon Supply" /tmp/supply-page.html &&
+               curl -fsS --connect-timeout 5 --max-time 20 "$BASE/api/bootstrap?check=$(date +%s)-$i" -o /tmp/supply-api.json &&
+               python - <<'PY'
+          import json
+          x=json.load(open('/tmp/supply-api.json'))
+          assert isinstance(x.get('products'),list)
+          assert isinstance(x.get('inventory'),list)
+          assert isinstance(x.get('purchase_orders'),list)
+          print('Stable domain: HTML, product database, inventory and purchase orders API verified')
+          PY
+            then
+              ok=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ok" != 1 ]; then
+            echo "::error::Custom domain is not yet healthy for both frontend and D1 API"
+            exit 1
+          fi
+
       - name: Confirm existing Worker still responds
         shell: bash
         run: |
