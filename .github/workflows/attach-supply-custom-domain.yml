@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/attach-supply-custom-domain.yml"
+      - "cloudflare-free/scripts/attach-supply-domain.mjs"
   workflow_dispatch:
 
 permissions:
