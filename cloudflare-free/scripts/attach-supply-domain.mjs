@@ -63,13 +63,33 @@ try{
     console.log("CUSTOM_DOMAIN_STATUS=ALREADY_ATTACHED; hostname="+hostname);
   }else{
     const records=await cf("/zones/"+zone.id+"/dns_records?name="+encodeURIComponent(hostname)+"&per_page=100");
-    if(!records.ok||!Array.isArray(records.result)){
-      console.log("CUSTOM_DOMAIN_STATUS=NOT_CONFIGURED; reason=cannot-safely-check-existing-dns");
-      process.exit(0);
-    }
-    if(records.result.length){
+    if(records.ok&&Array.isArray(records.result)&&records.result.length){
       console.log("CUSTOM_DOMAIN_STATUS=NOT_CONFIGURED; reason=hostname-has-existing-dns-records");
       process.exit(0);
+    }
+    if(!records.ok||!Array.isArray(records.result)){
+      // Some deployment tokens can edit Workers but lack Zone DNS Read.
+      // Only proceed after *two independent* public resolvers both return NXDOMAIN.
+      // A NOERROR with no A record is not enough: other record types may exist.
+      let noPublicDns=false;
+      try{
+        const endpoints=[
+          "https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(hostname)+"&type=A",
+          "https://dns.google/resolve?name="+encodeURIComponent(hostname)+"&type=A"
+        ];
+        const result=await Promise.all(endpoints.map(async url=>{
+          const response=await fetch(url,{headers:{"accept":"application/dns-json"},signal:AbortSignal.timeout(8000)});
+          if(!response.ok)return null;
+          const data=await response.json();
+          return data.Status;
+        }));
+        noPublicDns=result.length===2&&result.every(x=>x===3);
+      }catch(_){}
+      if(!noPublicDns){
+        console.log("CUSTOM_DOMAIN_STATUS=NOT_CONFIGURED; reason=dns-permission-missing-and-two-public-resolvers-not-confirmed");
+        process.exit(0);
+      }
+      console.log("Custom hostname has NXDOMAIN from two public DNS resolvers; safe to request new Worker domain.");
     }
     const route=await cf("/accounts/"+accountId+"/workers/domains",{
       method:"PUT",body:JSON.stringify({hostname,service,enabled:true,zone_id:zone.id,zone_name:zoneName})
