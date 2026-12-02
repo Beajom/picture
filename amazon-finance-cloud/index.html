@@ -86,7 +86,7 @@
           <div class="auth-feature">✓ 公户 / 万里汇 / 个人垫付分账户管理</div>
         </div>
       </div>
-      <div style="font-size:11px;color:#7185b8">Cloud V3.2.1 · Supabase PostgreSQL + RLS 权限</div>
+      <div style="font-size:11px;color:#7185b8">Cloud V3.2.2 · Supabase PostgreSQL + RLS 权限</div>
     </div>
     <div class="auth-card">
       <div><strong style="font-size:22px">Amazon 云财务中心</strong><div class="subtitle">登录后进入公司共享账套</div></div>
@@ -138,7 +138,7 @@
 
   <main class="main">
     <div class="topbar">
-      <div><h1 id="pageTitle">经营财务总览</h1><div class="subtitle">自动科目匹配 · 自动借贷分录 · 公户 / 万里汇 / Amazon 应收分账 · Cloud V3.2.1</div></div>
+      <div><h1 id="pageTitle">经营财务总览</h1><div class="subtitle">自动科目匹配 · 自动借贷分录 · 公户 / 万里汇 / Amazon 应收分账 · Cloud V3.2.2</div></div>
       <div class="toolbar"><span id="cloudStatus" class="cloud-chip"><i class="cloud-dot"></i><span>未连接</span></span><div id="userChip" class="user-chip hidden"><div class="avatar" id="userAvatar">U</div><div class="user-meta"><div id="userName" class="user-name">用户</div><div id="userRole" class="user-role">角色</div></div></div><button class="btn" onclick="exportJSON()">备份数据</button><label id="restoreBtn" class="btn">恢复备份<input type="file" accept="application/json" onchange="importJSON(event)" hidden></label><button id="smartTopBtn" class="btn write-only" onclick="goPage('smart')">智能识别截图</button><button id="newEntryBtn" class="btn primary write-only" onclick="goPage('entry')">+ 记一笔</button><button class="btn" onclick="authLogout()">退出</button></div>
     </div>
 
@@ -164,14 +164,15 @@
       <div class="grid two">
         <div class="card section">
           <h3>付款截图智能识别</h3>
-          <div id="dropzone" class="dropzone" onclick="document.getElementById('receiptFile').click()" ondragover="smartDrag(event,true)" ondragleave="smartDrag(event,false)" ondrop="smartDrop(event)">
-            <strong>上传或拖入付款截图</strong>
-            <div class="muted small">支持 PNG / JPG / WEBP。系统会识别金额、日期、收款方、付款账户、交易单号与业务类型。</div>
+          <div id="dropzone" class="dropzone" tabindex="0" onclick="document.getElementById('receiptFile').click()" ondragover="smartDrag(event,true)" ondragleave="smartDrag(event,false)" ondrop="smartDrop(event)">
+            <strong>点击上传 / 拖入 / Ctrl+V 直接粘贴付款截图</strong>
+            <div class="muted small">复制截图后，直接在本页面按 <b>Ctrl+V</b>（Mac：<b>⌘+V</b>）即可识别。支持 PNG / JPG / WEBP。</div>
+            <div class="muted small" style="margin-top:6px">系统会自动识别金额、日期、收款方、付款账户、交易单号与业务类型。</div>
             <input id="receiptFile" type="file" accept="image/*" hidden onchange="handleReceiptFile(event)">
           </div>
           <div id="receiptPreviewWrap" class="hidden" style="margin-top:14px"><img id="receiptPreview" class="image-preview" alt="付款截图预览"></div>
           <div id="ocrProgressWrap" class="hidden" style="margin-top:14px"><div class="small muted" id="ocrStatus">正在加载识别引擎…</div><div class="progress"><span id="ocrProgress"></span></div></div>
-          <div class="notice" style="margin-top:14px">截图识别在你的浏览器中完成。Cloud V3.2.1 会自动识别业务类型、金额、日期、收款方和付款账户；识别结果可直接修改。公司公户、万里汇和个人私户会分别记账，保存前建议核对金额与付款账户。</div>
+          <div class="notice" style="margin-top:14px">截图识别在你的浏览器中完成。Cloud V3.2.2 会自动识别业务类型、金额、日期、收款方和付款账户；识别结果可直接修改。公司公户、万里汇和个人私户会分别记账，保存前建议核对金额与付款账户。</div>
         </div>
         <div class="card section">
           <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>AI 判定结果</h3><span id="smartConfidence" class="confidence hidden">等待识别</span></div>
@@ -517,6 +518,23 @@ let smartSuggestion=null;
 function smartDrag(e,on){e.preventDefault();$('dropzone')?.classList.toggle('drag',on)}
 function smartDrop(e){e.preventDefault();smartDrag(e,false);const f=e.dataTransfer?.files?.[0];if(f)processReceiptImage(f)}
 function handleReceiptFile(e){const f=e.target.files?.[0];if(f)processReceiptImage(f);e.target.value=''}
+function smartPaste(e){
+  const items=[...(e.clipboardData?.items||[])];
+  const imageItem=items.find(i=>String(i.type||'').startsWith('image/'));
+  if(!imageItem)return;
+  // 仅在“智能记账”页面可见时接管图片粘贴，避免影响系统其他输入框。
+  const smartPage=$('smart');
+  if(!smartPage||smartPage.classList.contains('hidden'))return;
+  const blob=imageItem.getAsFile();
+  if(!blob)return;
+  e.preventDefault();
+  const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
+  const file=new File([blob],`clipboard-${Date.now()}.${ext}`,{type:blob.type||'image/png'});
+  const dz=$('dropzone');
+  if(dz){dz.classList.add('drag');setTimeout(()=>dz.classList.remove('drag'),500)}
+  processReceiptImage(file);
+}
+document.addEventListener('paste',smartPaste)
 function setOCRProgress(status,pct){if(!$('ocrProgressWrap'))return;$('ocrProgressWrap').classList.remove('hidden');$('ocrStatus').textContent=status;$('ocrProgress').style.width=Math.max(0,Math.min(100,pct||0))+'%'}
 async function fileToDataURL(file){return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('图片读取失败'));r.readAsDataURL(file)})}
 async function loadReceiptImage(file){const src=await fileToDataURL(file);return await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve({img:im,src});im.onerror=()=>reject(new Error('图片读取失败'));im.src=src})}
