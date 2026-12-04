@@ -86,7 +86,7 @@
           <div class="auth-feature">✓ 公户 / 万里汇 / 个人垫付分账户管理</div>
         </div>
       </div>
-      <div style="font-size:11px;color:#7185b8">Cloud V3.2.4 · Supabase PostgreSQL + RLS 权限</div>
+      <div style="font-size:11px;color:#7185b8">Cloud V3.2.5 · Supabase PostgreSQL + RLS 权限</div>
     </div>
     <div class="auth-card">
       <div><strong style="font-size:22px">Amazon 云财务中心</strong><div class="subtitle">登录后进入公司共享账套</div></div>
@@ -138,7 +138,7 @@
 
   <main class="main">
     <div class="topbar">
-      <div><h1 id="pageTitle">经营财务总览</h1><div class="subtitle">自动科目匹配 · 自动借贷分录 · 公户 / 万里汇 / Amazon 应收分账 · Cloud V3.2.4</div></div>
+      <div><h1 id="pageTitle">经营财务总览</h1><div class="subtitle">自动科目匹配 · 自动借贷分录 · 公户 / 万里汇 / Amazon 应收分账 · Cloud V3.2.5</div></div>
       <div class="toolbar"><span id="cloudStatus" class="cloud-chip"><i class="cloud-dot"></i><span>未连接</span></span><div id="userChip" class="user-chip hidden"><div class="avatar" id="userAvatar">U</div><div class="user-meta"><div id="userName" class="user-name">用户</div><div id="userRole" class="user-role">角色</div></div></div><button class="btn" onclick="exportJSON()">备份数据</button><label id="restoreBtn" class="btn">恢复备份<input type="file" accept="application/json" onchange="importJSON(event)" hidden></label><button id="smartTopBtn" class="btn write-only" onclick="goPage('smart')">智能识别截图</button><button id="newEntryBtn" class="btn primary write-only" onclick="goPage('entry')">+ 记一笔</button><button class="btn" onclick="authLogout()">退出</button></div>
     </div>
 
@@ -172,7 +172,7 @@
           </div>
           <div id="receiptPreviewWrap" class="hidden" style="margin-top:14px"><img id="receiptPreview" class="image-preview" alt="付款截图预览"></div>
           <div id="ocrProgressWrap" class="hidden" style="margin-top:14px"><div class="small muted" id="ocrStatus">正在加载识别引擎…</div><div class="progress"><span id="ocrProgress"></span></div></div>
-          <div class="notice" style="margin-top:14px">截图识别在你的浏览器中完成。Cloud V3.2.4 会自动识别业务类型、金额、日期、收款方和付款账户；识别结果可直接修改。公司公户、万里汇和个人私户会分别记账，保存前建议核对金额与付款账户。</div>
+          <div class="notice" style="margin-top:14px">截图识别在你的浏览器中完成。Cloud V3.2.5 会自动识别业务类型、金额、日期、收款方和付款账户；识别结果可直接修改。公司公户、万里汇和个人私户会分别记账，保存前建议核对金额与付款账户。</div>
         </div>
         <div class="card section">
           <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>AI 判定结果</h3><span id="smartConfidence" class="confidence hidden">等待识别</span></div>
@@ -612,6 +612,49 @@ async function recognizeAmountRegion(file){
   }
   return out.join('\n');
 }
+// Spatial OCR: locate debit row from the original word/line bounding boxes.
+function wfDebitRowBounds(data,w,h){
+  const lines=(data?.lines||[]).filter(x=>x.bbox&&x.bbox.y1>x.bbox.y0).map(l=>({text:receiptFieldText(l.text).replace(/\s/g,''),b:l.bbox}));
+  const debit=lines.find(l=>/扣[款欵]金|实际扣款/.test(l.text));
+  const fee=lines.find(l=>/服务费|服務費|手续费/.test(l.text));
+  const remit=lines.find(l=>/最终[汇匯]出|最終[汇匯]出/.test(l.text));
+  const cy=l=>(l.b.y0+l.b.y1)/2;
+  let y,step;
+  if(debit){y=cy(debit);step=fee&&cy(fee)>y?cy(fee)-y:Math.max(18,(debit.b.y1-debit.b.y0)*2.4);}
+  else if(fee&&remit&&cy(remit)>cy(fee)){step=cy(remit)-cy(fee);y=cy(fee)-step;}
+  else return null;
+  if(!Number.isFinite(y)||!Number.isFinite(step)||step<6||y-step*.42<0||y+step*.42>h)return null;
+  const left=debit&&debit.b.x1<w*.48?Math.max(.32,debit.b.x1/w+.025):.43;
+  return [left,Math.max(0,(y-step*.42)/h),.995,Math.min(1,(y+step*.42)/h)];
+}
+function wfDebitCropValue(text){
+  const s=String(text||'').normalize('NFKC').trim().replace(/(\d)\s*[.,]\s*(?=\d)/g,(m,d)=>d+(m.includes(',')?',':'.'));
+  const m=[...s.matchAll(/(?<![\d.,])(\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,9}\.\d{2})(?![\d.,]|\s*%)/g)];
+  if(m.length!==1||/CNY|RMB|人民币|%/.test(s))return null;
+  const n=Number(m[0][1].replace(/,/g,''));return n>0&&n<1e8?n:null;
+}
+async function recognizeWfDebitRow(file,data,payment){
+  if(!payment)return '';
+  const {img}=await loadReceiptImage(file);
+  const b=wfDebitRowBounds(data,img.width,img.height);
+  if(!b)return '';
+  const currency=payment.debit?.currency||payment.fee?.currency;
+  if(currency!=='USD')return '';
+  const candidates=[];
+  let worker=null;
+  try{
+    worker=await Tesseract.createWorker('eng');
+    for(const [threshold,psm] of [[false,'7'],[true,'7'],[false,'6']]){
+      await worker.setParameters({tessedit_char_whitelist:'0123456789.,USD ',preserve_interword_spaces:'1',tessedit_pageseg_mode:psm});
+      const canvas=makeOCRCrop(img,...b,2200,threshold);
+      const r=await worker.recognize(canvas);
+      const n=wfDebitCropValue(r?.data?.text);
+      if(n!=null&&(!payment.fee||n>payment.fee.amount)&&(!payment.remit||payment.remit.currency!=='USD'||n>=payment.remit.amount))candidates.push(n);
+      if(candidates.length>=2&&candidates[candidates.length-1]===candidates[candidates.length-2])return candidates[candidates.length-1].toFixed(2)+' USD';
+    }
+  }finally{if(worker)try{await worker.terminate()}catch(e){}}
+  return '';
+}
 async function processReceiptImage(file){
   if(!file.type.startsWith('image/')){alert('请上传图片格式的付款截图');return}
   try{const src=await fileToDataURL(file);$('receiptPreview').src=src;$('receiptPreviewWrap').classList.remove('hidden')}catch(e){}
@@ -620,12 +663,14 @@ async function processReceiptImage(file){
     if(typeof Tesseract==='undefined')throw new Error('文字识别组件未加载，请检查网络后重试');
     const result=await Tesseract.recognize(file,'chi_sim+eng',{logger:m=>{if(m.status==='recognizing text')setOCRProgress('正在识别截图文字…',Math.round((m.progress||0)*78));else setOCRProgress('正在加载识别模型…',Math.round((m.progress||0)*28))}});
     const text=(result?.data?.text||'').trim();
-    let amountText='',partyText='';
-    if(!extractAmount(text)){
+    let amountText='',partyText='',debitRow='';
+    const wf=wfPaymentFields(text);
+    if(wf&&!wf.debit){setOCRProgress('正在专项识别扣款金额行…',82);try{debitRow=await recognizeWfDebitRow(file,result?.data,wf)}catch(e){}}
+    if(!wf&&!extractAmount(text)){
       setOCRProgress('整页未抓到金额，正在专项识别大号金额…',82);
       try{amountText=await recognizeAmountRegion(file)}catch(e){}
     }
-    const firstMerge=amountText?`${text}\n[金额区域候选]\n${amountText}`:text;
+    const firstMerge=debitRow?`${text}\n[扣款行专项]\n${debitRow}`:amountText?`${text}\n[金额区域候选]\n${amountText}`:text;
     const firstParty=extractParty(firstMerge);
     const needsPartyRegion=!isAmazonWorldFirstReceipt(firstMerge)&&(/worldfirst|万里汇|扣款金额|最终汇出金额|ACC|收款人|收款方/i.test(firstMerge)||!firstParty||partyCandidateScore(firstParty)<12);
     if(needsPartyRegion){
@@ -648,8 +693,8 @@ function receiptFieldText(text){
 // 万里汇汇出回单：保留字段边界，先识别模板，再识别业务用途。
 function wfPaymentFields(text){
   const all=receiptFieldText(text);
-  const t=all.includes('[整页OCR]')?all.split('[整页OCR]').pop().split('[金额区域候选]')[0]:all;
-  const debitLabel=/扣[款欵]金[额額颉]|扣款金|实际扣款/i;
+  const t=(all.includes('[整页OCR]')?all.split('[整页OCR]').pop():all).split(/\[金额区域候选\]|\[扣款行专项\]/)[0];
+  const debitLabel=/扣[款欵]金[额額颉]|扣款金|实际扣款|扣[款欵]金额|扣款总额/i;
   const feeLabel=/服务费|服務費|手续费|手續費/i;
   const remitLabel=/最终[汇匯]出|最終[汇匯]出|最终汇款|实际汇出/i;
   const arrival=/预计到账|預計到賬|极速到账|分钟内/i;
@@ -662,8 +707,25 @@ function wfPaymentFields(text){
   const boundary=/(?:扣[款欵]金|实际扣款|服务费|服務費|手续费|手續費|最终[汇匯]出|最終[汇匯]出|最终汇款|实际汇出|预计到账|交易号|交易单号|余额|收款人)/i;
   const field=label=>{const m=label.exec(t);if(!m)return null;const tail=t.slice(m.index+m[0].length).split(boundary)[0];return monetary(tail)[0]||null};
   let debit=field(debitLabel),fee=field(feeLabel),remit=field(remitLabel);
+  const debitMatch=debitLabel.exec(t);
+  const debitTail=debitMatch?t.slice(debitMatch.index+debitMatch[0].length).split(boundary)[0]:'';
+  const strictDecimal=src=>{
+    const s=String(src||'').normalize('NFKC').replace(/(\d)\s*[.．]\s*(?=\d)/g,'$1.').replace(/(\d)\s*,\s*(?=\d)/g,'$1,');
+    const m=[...s.matchAll(/(?<![\d.,])(\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,9}\.\d{2})(?![\d.,]|\s*%)/g)];
+    return m.length===1?Number(m[0][1].replace(/,/g,'')):null;
+  };
+  if(!debit&&fee&&debitTail&&!/%|余额|日期|汇率|费率/.test(debitTail)){
+    const n=strictDecimal(debitTail);
+    if(n!==null&&n>0&&n>fee.amount&&!/(?:CNY|RMB|人民币)/i.test(debitTail)&&fee.currency==='USD')debit={amount:n,currency:'USD',source:'扣款字段'};
+  }
   const vals=monetary(t);
   if(debitLabel.test(t)&&feeLabel.test(t)&&remitLabel.test(t)&&(!debit||!fee||!remit)&&vals.length===3&&vals[0].currency===vals[1].currency&&vals[0].amount>vals[1].amount&&vals[1].amount<=vals[0].amount*0.1){debit=vals[0];fee=vals[1];remit=vals[2];}
+  // Only accept a dedicated debit-row candidate, not generic OCR amount candidates.
+  const targeted=all.match(/\[扣款行专项\]\s*\n(\d+(?:\.\d{2}))\s*(USD|CNY)(?:\n|$)/i);
+  if(!debit&&targeted){
+    const n=Number(targeted[1]),currency=targeted[2].toUpperCase();
+    if(n>0&&(!fee||fee.currency===currency&&n>fee.amount)&&(!remit||remit.currency!==currency||n>=remit.amount))debit={amount:n,currency,source:'扣款行专项'};
+  }
   // 既支持逐行读取，也支持先读取左侧全部字段、再读取右侧全部内容。
   const beforeMoney=vals.length?t.slice(0,vals[0].index):t.split(/余额|附言/)[0];
   const crop=all.includes('[整页OCR]')?all.split('[整页OCR]')[0]:'';
@@ -850,11 +912,11 @@ function analyzeOCRText(text,fileName=''){
   if(accountId==='personal_cny')reason+=' 检测到零钱/微信/支付宝/个人账户特征，付款账户先按“个人私户/个人垫付”处理。';
   if(cls.category==='Amazon结算到万里汇')reason+=' 确认为万里汇收款（平台应收结算），借记万里汇、贷记Amazon应收；不作为经营支出或重复销售收入。';else if(accountId.startsWith('worldfirst'))reason+=' 检测到万里汇账户特征。';
   const payment=wfPaymentFields(text);if(payment){reason+=' 主款按扣款金额记账；'+(payment.fee?'识别到服务费 '+money(payment.fee.amount,payment.fee.currency)+'，请按正式流水另记手续费，避免重复扣款。':'服务费未明确，请核对正式流水。')+(payment.remit?' 最终汇出 '+money(payment.remit.amount,payment.remit.currency)+'，不是付款账户原币金额。':'');if(!amount)reason+=' 扣款金额未可靠识别，请手动核对。';}
-  smartSuggestion={date,category:cls.category,direction,currency,amount,fx,accountId,party,sku:'',ref,memo,note:'',confidence:cls.confidence,reason};
+  smartSuggestion={date,category:cls.category,direction,currency,amount,fx,accountId,party,sku:'',ref,memo,note:'',confidence:amount?cls.confidence:Math.min(45,cls.confidence),reason};
   renderSmartSuggestion();
 }
 function renderSmartVoucher(){const x=smartSuggestion;if(!x)return;const lines=makeLines(x);$('smartVoucher').innerHTML=`<div class="table-wrap"><table><thead><tr><th>会计科目</th><th>借方</th><th>贷方</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${esc(l.subject)}</td><td>${l.debit?money(l.debit,l.currency):'-'}</td><td>${l.credit?money(l.credit,l.currency):'-'}</td></tr>`).join('')}</tbody></table></div>`}
-function renderSmartSuggestion(){const x=smartSuggestion;if(!x)return;$('smartEmpty').classList.add('hidden');$('smartResult').classList.remove('hidden');$('smartConfidence').classList.remove('hidden');$('smartConfidence').textContent=`判断置信度 ${x.confidence}%`;$('srCategory').innerHTML=categoryOptions();$('srCategory').value=x.category;$('srAccount').innerHTML=accountOptions();$('srAccount').value=x.accountId;$('srAmount').value=x.amount||'';$('srDate').value=x.date;$('srParty').value=x.party||'';$('srRef').value=x.ref||'';$('srReason').textContent=x.reason;renderSmartVoucher()}
+function renderSmartSuggestion(){const x=smartSuggestion;if(!x)return;$('smartEmpty').classList.add('hidden');$('smartResult').classList.remove('hidden');$('smartConfidence').classList.remove('hidden');$('smartConfidence').textContent=x.amount?`判断置信度 ${x.confidence}%`:'金额待确认';$('srCategory').innerHTML=categoryOptions();$('srCategory').value=x.category;$('srAccount').innerHTML=accountOptions();$('srAccount').value=x.accountId;$('srAmount').value=x.amount||'';$('srDate').value=x.date;$('srParty').value=x.party||'';$('srRef').value=x.ref||'';$('srReason').textContent=x.reason;renderSmartVoucher()}
 function syncSmartEditor(){if(!smartSuggestion)return;smartSuggestion.category=$('srCategory').value;smartSuggestion.amount=Number($('srAmount').value||0);smartSuggestion.accountId=$('srAccount').value;smartSuggestion.date=$('srDate').value||today();smartSuggestion.party=cleanParty($('srParty').value);smartSuggestion.ref=$('srRef').value.trim();const a=accountById(smartSuggestion.accountId);if(a&&a.role!=='receivable'){smartSuggestion.currency=a.currency;smartSuggestion.fx=a.currency==='USD'?state.defaultFx:1}const r=state.rules[smartSuggestion.category]||state.rules['其他经营支出'];smartSuggestion.direction=r.direction;smartSuggestion.memo=smartSuggestion.party||smartSuggestion.category;renderSmartVoucher()}
 function reanalyzeOCR(){analyzeOCRText($('ocrRawText').value,'手工文字')}
 function fillFormFromSmart(){const x=smartSuggestion;if(!x)return false;syncSmartEditor();$('txDate').value=x.date;$('txCategory').value=x.category;$('txDirection').value=x.direction;$('txCurrency').value=x.currency;$('txAmount').value=x.amount||'';$('txFx').value=x.fx;$('txAccount').value=x.accountId;$('txParty').value=x.party||'';$('txSku').value=x.sku||'';$('txRef').value=x.ref||'';$('txMemo').value=x.memo||'';$('txNote').value='';editingTxId=null;setEditMode(false);previewVoucher();return true}
