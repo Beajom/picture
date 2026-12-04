@@ -86,7 +86,7 @@
           <div class="auth-feature">✓ 公户 / 万里汇 / 个人垫付分账户管理</div>
         </div>
       </div>
-      <div style="font-size:11px;color:#7185b8">Cloud V3.2.2 · Supabase PostgreSQL + RLS 权限</div>
+      <div style="font-size:11px;color:#7185b8">Cloud V3.2.3 · Supabase PostgreSQL + RLS 权限</div>
     </div>
     <div class="auth-card">
       <div><strong style="font-size:22px">Amazon 云财务中心</strong><div class="subtitle">登录后进入公司共享账套</div></div>
@@ -138,7 +138,7 @@
 
   <main class="main">
     <div class="topbar">
-      <div><h1 id="pageTitle">经营财务总览</h1><div class="subtitle">自动科目匹配 · 自动借贷分录 · 公户 / 万里汇 / Amazon 应收分账 · Cloud V3.2.2</div></div>
+      <div><h1 id="pageTitle">经营财务总览</h1><div class="subtitle">自动科目匹配 · 自动借贷分录 · 公户 / 万里汇 / Amazon 应收分账 · Cloud V3.2.3</div></div>
       <div class="toolbar"><span id="cloudStatus" class="cloud-chip"><i class="cloud-dot"></i><span>未连接</span></span><div id="userChip" class="user-chip hidden"><div class="avatar" id="userAvatar">U</div><div class="user-meta"><div id="userName" class="user-name">用户</div><div id="userRole" class="user-role">角色</div></div></div><button class="btn" onclick="exportJSON()">备份数据</button><label id="restoreBtn" class="btn">恢复备份<input type="file" accept="application/json" onchange="importJSON(event)" hidden></label><button id="smartTopBtn" class="btn write-only" onclick="goPage('smart')">智能识别截图</button><button id="newEntryBtn" class="btn primary write-only" onclick="goPage('entry')">+ 记一笔</button><button class="btn" onclick="authLogout()">退出</button></div>
     </div>
 
@@ -172,7 +172,7 @@
           </div>
           <div id="receiptPreviewWrap" class="hidden" style="margin-top:14px"><img id="receiptPreview" class="image-preview" alt="付款截图预览"></div>
           <div id="ocrProgressWrap" class="hidden" style="margin-top:14px"><div class="small muted" id="ocrStatus">正在加载识别引擎…</div><div class="progress"><span id="ocrProgress"></span></div></div>
-          <div class="notice" style="margin-top:14px">截图识别在你的浏览器中完成。Cloud V3.2.2 会自动识别业务类型、金额、日期、收款方和付款账户；识别结果可直接修改。公司公户、万里汇和个人私户会分别记账，保存前建议核对金额与付款账户。</div>
+          <div class="notice" style="margin-top:14px">截图识别在你的浏览器中完成。Cloud V3.2.3 会自动识别业务类型、金额、日期、收款方和付款账户；识别结果可直接修改。公司公户、万里汇和个人私户会分别记账，保存前建议核对金额与付款账户。</div>
         </div>
         <div class="card section">
           <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>AI 判定结果</h3><span id="smartConfidence" class="confidence hidden">等待识别</span></div>
@@ -180,9 +180,9 @@
           <div id="smartResult" class="hidden">
             <div class="ai-result">              <div class="ai-box"><div class="k">业务类型（可修改）</div><select class="smart-edit select" id="srCategory" onchange="syncSmartEditor()"></select></div>
               <div class="ai-box"><div class="k">金额（可修改）</div><input class="smart-edit" id="srAmount" type="number" min="0" step="0.01" onchange="syncSmartEditor()"></div>
-              <div class="ai-box"><div class="k">付款账户（可修改）</div><select class="smart-edit select" id="srAccount" onchange="syncSmartEditor()"></select></div>
+              <div class="ai-box"><div class="k">收款 / 付款账户（可修改）</div><select class="smart-edit select" id="srAccount" onchange="syncSmartEditor()"></select></div>
               <div class="ai-box"><div class="k">业务日期</div><input class="smart-edit" id="srDate" type="date" onchange="syncSmartEditor()"></div>
-              <div class="ai-box"><div class="k">收款方 / 往来单位</div><input class="smart-edit" id="srParty" onchange="syncSmartEditor()"></div>
+              <div class="ai-box"><div class="k">往来单位（付款人 / 收款人）</div><input class="smart-edit" id="srParty" onchange="syncSmartEditor()"></div>
               <div class="ai-box"><div class="k">交易单号</div><input class="smart-edit" id="srRef" onchange="syncSmartEditor()"></div>
             </div>
             <div style="margin-top:14px"><div class="small muted" style="margin-bottom:6px">判断依据</div><div id="srReason" class="notice success"></div></div>
@@ -627,7 +627,7 @@ async function processReceiptImage(file){
     }
     const firstMerge=amountText?`${text}\n[金额区域候选]\n${amountText}`:text;
     const firstParty=extractParty(firstMerge);
-    const needsPartyRegion=/worldfirst|万里汇|扣款金额|最终汇出金额|ACC|收款人|收款方/i.test(firstMerge)||!firstParty||partyCandidateScore(firstParty)<12;
+    const needsPartyRegion=!isAmazonWorldFirstReceipt(firstMerge)&&(/worldfirst|万里汇|扣款金额|最终汇出金额|ACC|收款人|收款方/i.test(firstMerge)||!firstParty||partyCandidateScore(firstParty)<12);
     if(needsPartyRegion){
       setOCRProgress('正在专项识别收款人区域…',90);
       try{partyText=await recognizePartyRegion(file)}catch(e){}
@@ -641,7 +641,39 @@ async function processReceiptImage(file){
 
 function normalizeOCR(text){let x=String(text||'').replace(/[，]/g,',').replace(/[：]/g,':');for(let i=0;i<3;i++)x=x.replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'$1');return x.replace(/[ \t]+/g,' ').trim()}
 function scoreKeywords(t,words,weight=1){let s=0,h=[];for(const w of words){if(t.toLowerCase().includes(w.toLowerCase())){s+=weight;h.push(w)}}return {s,h}}
+// WorldFirst 入账回单：先按付款人、收款类型、渠道辨别资金方向，再识别金额。
+function receiptFieldText(text){
+  return String(text||'').normalize('NFKC').split(/\r?\n/).map(l=>l.replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'$1').replace(/[\t ]+/g,' ').trim()).filter(Boolean).join('\n');
+}
+function isAmazonWorldFirstReceipt(text){
+  const t=receiptFieldText(text);
+  const payer=/(?:^|\n)(?:付款人名称|付款人|付款方名称|付款方|payer(?: name)?|sender(?: name)?)\s*[:：]?\s*(?:\n\s*)?(?:AMAZON\b|亚马逊)/i.test(t);
+  const platform=/(?:AMAZON[.\s-]+[A-Z0-9]{4,}|亚马逊北美|亚马逊美国|Amazon\s*(?:North America|US))/i.test(t);
+  const receipt=/(?:实际收款金额|实收金额|收款金额|交易类型\s*[:：]?\s*(?:\n\s*)?收款(?:\n|$)|actual (?:received|receipt) amount|transaction type\s*[:：]?\s*(?:\n\s*)?(?:receipt|collection|incoming))/i.test(t);
+  const wf=/万里汇|world\s*first/i.test(t);
+  const outward=/(?:扣款金额|最终汇出金额|实际付款金额|交易类型\s*[:：]?\s*(?:\n\s*)?(?:付款|转账|提现)(?:\n|$))/i.test(t);
+  const settlement=/结算|settlement|disbursement/i.test(t);
+  return wf&&!outward&&((payer&&(receipt||platform||settlement))||(platform&&receipt)||(/(?:AMAZON|亚马逊)/i.test(t)&&settlement&&receipt));
+}
+function amazonReceiptAmount(text){
+  const t=receiptFieldText(text);
+  const amountPattern=/(?:^|[^\d])(?:[¥￥$£€]\s*)?(\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,9}\.\d{2}|\d{1,3}(?:,\d{3})+|\d{1,9})(?![\d.,])\s*(?:USD|美元)/i;
+  const lines=t.split('\n');
+  for(let i=0;i<lines.length;i++){
+    if(!/实际收款金额|实收金额|收款金额|actual (?:received|receipt) amount/i.test(lines[i]))continue;
+    const field=lines.slice(i,i+3).join('\n').split(/付款人名称|付款方名称|付款人|电商平台|余额|交易号/i)[0];
+    const m=field.match(amountPattern);if(m)return Number(m[1].replace(/,/g,''));
+  }
+  // 标签被 OCR 误读时，金额只能取付款人字段之前的美元金额，绝不取余额。
+  const payerIndex=lines.findIndex(l=>/付款人名称|付款方名称|付款人|payer|sender/i.test(l));
+  if(payerIndex>0){
+    const head=lines.slice(0,payerIndex).join('\n').split(/余额|交易号|交易单号/)[0];
+    const m=head.match(amountPattern);if(m)return Number(m[1].replace(/,/g,''));
+  }
+  return 0;
+}
 function classifyBusiness(text){
+  if(isAmazonWorldFirstReceipt(text))return {category:'Amazon结算到万里汇',score:10,hits:['Amazon付款人/平台','万里汇收款回单'],confidence:98};
   const t=normalizeOCR(text);const defs=[
     ['采购货款',['货款','采购','订金','定金','尾款','供应商','针织','袜业','袜厂','纺织','织造','辅料','服装','purchase','supplier'],3],
     ['头程物流',['头程','物流','货代','运费','海运','空运','卡派','美森','云途','递四方','出口','freight','shipping','logistics'],3],
@@ -661,7 +693,7 @@ function classifyBusiness(text){
     ['社保/公积金',['社保','社会保险','公积金','住房公积金'],4]
   ];
   let best={category:'其他经营支出',score:0,hits:[]};for(const [cat,ws,w] of defs){const r=scoreKeywords(t,ws,w);if(r.s>best.score)best={category:cat,score:r.s,hits:r.h}}
-  if(/amazon|亚马逊/i.test(t)&&/结算|settlement|disbursement|transfer/i.test(t)&&/worldfirst|万里汇/i.test(t))best={category:'Amazon结算到万里汇',score:8,hits:['Amazon','万里汇/结算']};
+  // Amazon 入账必须有付款人或收款凭据，不能仅凭 Amazon 与 transfer 猜测。
   if(/worldfirst|万里汇/i.test(t)&&/提现|withdraw|结汇|到账/i.test(t)&&/银行|bank|公户/i.test(t))best={category:'万里汇提现到公户',score:8,hits:['万里汇','提现/公户']};
   if(/货代|物流|头程|海运|空运|卡派/i.test(t)&&/扣款金额|最终汇出金额|收款人|交易号|运费/i.test(t))best={category:'头程物流',score:9,hits:['货代/物流','付款/汇出']};
   // 万里汇付款截图里的“服务费”只是支付通道费用，不能单独把整笔业务判成手续费。
@@ -673,6 +705,7 @@ function classifyBusiness(text){
   const confidence=Math.min(98, best.score?58+best.score*6:45);return {...best,confidence};
 }
 function extractAmount(text){
+  if(isAmazonWorldFirstReceipt(text))return amazonReceiptAmount(text);
   const raw=String(text||'').replace(/[−–—]/g,'-');
   const compact=normalizeOCR(raw);const candidates=[];
   const add=(value,score,label,index=0)=>{let str=String(value||'').replace(/,/g,'').replace(/\s+/g,'');str=str.replace(/[^\d.\-+]/g,'');const v=Math.abs(Number(str));if(!Number.isFinite(v)||v<=0||v>=1e8)return;candidates.push({v,score,label,index})};
@@ -710,6 +743,7 @@ function cleanParty(v){
 function partyCandidateScore(v){
   const raw=String(v||'');const x=cleanParty(raw);if(!x||x.length>70)return -999;
   // 这些是说明/备注/状态，不是收款人。宁可留空，也不要误填。
+  if(/^(?:交易|交易详情|付款人|付款人名称|收款人|收款方|收款|余额|店铺名称|交易类型|账户类型|成功|银行|附言)$/.test(x))return -999;
   if(/收款方备注|收款备注|付款备注|备注|二维码|扫码|支付成功|当前状态|扣款金额|付款金额|服务费|最终汇出金额|预计到账|交易号|金额区域候选|收款方区域候选|USD|CNY|费率|到账|信息不同/i.test(x))return -999;
   let s=0;
   const zh=(x.match(/[\u4e00-\u9fff]/g)||[]).length;
@@ -729,6 +763,7 @@ function partyCandidateScore(v){
   return s;
 }
 function extractParty(text){
+  if(isAmazonWorldFirstReceipt(text))return '亚马逊';
   const raw=String(text||'');
   const regionMarker=raw.indexOf('[收款方区域候选]');
   const region=regionMarker>=0?raw.slice(regionMarker,regionMarker+900):raw.slice(0,900);
@@ -781,7 +816,7 @@ function analyzeOCRText(text,fileName=''){
   const direction=rule.direction,fx=currency==='USD'?state.defaultFx:1;const memo=party||cls.category;
   let reason=cls.hits.length?`识别到：${cls.hits.join('、')}，判断为“${cls.category}”。`:`没有识别到明确业务关键词，暂按“其他经营支出”，请人工确认。`;
   if(accountId==='personal_cny')reason+=' 检测到零钱/微信/支付宝/个人账户特征，付款账户先按“个人私户/个人垫付”处理。';
-  if(accountId.startsWith('worldfirst'))reason+=' 检测到万里汇付款特征。';
+  if(cls.category==='Amazon结算到万里汇')reason+=' 确认为万里汇收款（平台应收结算），借记万里汇、贷记Amazon应收；不作为经营支出或重复销售收入。';else if(accountId.startsWith('worldfirst'))reason+=' 检测到万里汇账户特征。';
   smartSuggestion={date,category:cls.category,direction,currency,amount,fx,accountId,party,sku:'',ref,memo,note:'',confidence:cls.confidence,reason};
   renderSmartSuggestion();
 }
@@ -791,7 +826,7 @@ function syncSmartEditor(){if(!smartSuggestion)return;smartSuggestion.category=$
 function reanalyzeOCR(){analyzeOCRText($('ocrRawText').value,'手工文字')}
 function fillFormFromSmart(){const x=smartSuggestion;if(!x)return false;syncSmartEditor();$('txDate').value=x.date;$('txCategory').value=x.category;$('txDirection').value=x.direction;$('txCurrency').value=x.currency;$('txAmount').value=x.amount||'';$('txFx').value=x.fx;$('txAccount').value=x.accountId;$('txParty').value=x.party||'';$('txSku').value=x.sku||'';$('txRef').value=x.ref||'';$('txMemo').value=x.memo||'';$('txNote').value='';editingTxId=null;setEditMode(false);previewVoucher();return true}
 function applySmartToForm(){if(!fillFormFromSmart())return;goPage('entry');window.scrollTo({top:0,behavior:'smooth'})}
-function saveSmartDirect(){if(!smartSuggestion)return;syncSmartEditor();if(!smartSuggestion.amount){alert('没有识别到金额，请先填写正确金额，再生成凭证。');return}fillFormFromSmart();saveTransaction()}
+function saveSmartDirect(){if(!smartSuggestion)return;syncSmartEditor();if(smartSuggestion.category==='Amazon结算到万里汇'&&smartSuggestion.ref&&state.transactions.some(t=>String(t.ref||'').trim()===smartSuggestion.ref&&t.accountId===smartSuggestion.accountId&&t.category!=='银行/收款手续费')){alert('该交易号已存在，请在资金账户中核对或修改原记录，不要重复记账。');return}if(!smartSuggestion.amount){alert('没有识别到金额，请先填写正确金额，再生成凭证。');return}fillFormFromSmart();saveTransaction()}
 
 function subjectBalanceAt(subject,date){let d=0,c=0;state.vouchers.forEach(v=>{if(date&&v.date>date)return;v.lines.forEach(l=>{if(l.subject===subject){const rate=l.currency==='USD'?Number(l.fx||state.defaultFx):1;d+=Number(l.debit||0)*rate;c+=Number(l.credit||0)*rate}})});return d-c}
 function openingForSubject(subject){return state.accounts.filter(a=>a.subject===subject).reduce((sum,a)=>{const v=Number(a.opening||0)*(a.currency==='USD'?state.defaultFx:1);return sum+(a.normal==='credit'?-v:v)},0)}
