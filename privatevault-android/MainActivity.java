@@ -35,6 +35,13 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/assets/";
     private WebView web;
+    private boolean screenLockedPending=false;
+    private boolean screenReceiverRegistered=false;
+    private final android.content.BroadcastReceiver screenReceiver=new android.content.BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){screenLockedPending=true;if(web!=null)web.evaluateJavascript("if(window.pvDeviceLocked)window.pvDeviceLocked()",null);}
+        }
+    };
     private boolean updateBusy=false;
     private boolean manualUpdateRequested=false;
     private boolean checkingUpdate=false;
@@ -344,6 +351,7 @@ public final class MainActivity extends Activity {
         web.addJavascriptInterface(new NativeBridge(),"VaultNative");
         setContentView(web);
         web.loadUrl(ORIGIN+"index.html");
+        try{android.content.IntentFilter f=new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenReceiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenReceiver,f);screenReceiverRegistered=true;}catch(Exception ignored){}
     }
     private WebResourceResponse denied() {
         return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
@@ -486,20 +494,26 @@ public final class MainActivity extends Activity {
             }
         }
     }
-    @Override protected void onResume(){super.onResume();foreground=true;if(web!=null)web.evaluateJavascript("if(window.pvForeground)window.pvForeground()",null);}
+    @Override protected void onResume(){
+        super.onResume();foreground=true;
+        boolean locked=screenLockedPending;screenLockedPending=false;
+        if(web!=null)web.evaluateJavascript((locked?"if(window.pvDeviceLocked)window.pvDeviceLocked();":"")+"if(window.pvActivityForeground)window.pvActivityForeground();if(window.pvForeground)window.pvForeground()",null);
+    }
     @Override protected void onStop(){
         foreground=false;
         bioGeneration++;
         if(bioCancel!=null)bioCancel.cancel();
         bioCancel=null;bioActive=false;clearPending();
-        if(web!=null)web.evaluateJavascript("if(window.pvBackground)window.pvBackground();if(typeof lockVault==='function'&&typeof masterKey!=='undefined'&&masterKey)lockVault(false)",null);
+        if(web!=null)web.evaluateJavascript("if(window.pvBackground)window.pvBackground();if(window.pvActivityBackground)window.pvActivityBackground()",null);
         super.onStop();
     }
     @Override protected void onPause(){
-        if(web!=null && !pickerActive && !bioActive) web.evaluateJavascript("if(typeof lockVault==='function' && typeof masterKey!=='undefined' && masterKey)lockVault(false)",null);
+        android.os.PowerManager pm=(android.os.PowerManager)getSystemService(Context.POWER_SERVICE);
+        if(pm!=null&&!pm.isInteractive()){screenLockedPending=true;if(web!=null)web.evaluateJavascript("if(window.pvDeviceLocked)window.pvDeviceLocked()",null);}
         super.onPause();
     }
     @Override protected void onDestroy(){
+        if(screenReceiverRegistered){try{unregisterReceiver(screenReceiver);}catch(Exception ignored){}}
         cloudExecutor.shutdownNow();
         cancelUpdateDownload=true;updateGeneration++;dismissUpdateProgress();
         handler.removeCallbacksAndMessages(null);

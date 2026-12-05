@@ -25,10 +25,12 @@ let activeView = 'home';
 let activeFilter = '全部账号';
 let editingId = null;
 let selectedId = null;
-let savedAutoLock = 3;
-try { savedAutoLock = Number(localStorage.getItem('pv_auto_lock') || 3); } catch (_) {}
-let autoLockMinutes = [1,3,5,10,15].includes(savedAutoLock) ? savedAutoLock : 3;
+let savedAutoLock = 10;
+try { savedAutoLock = Number(localStorage.getItem('pv_auto_lock') || 10); } catch (_) {}
+let autoLockMinutes = [1,3,5,10,15,30].includes(savedAutoLock) ? savedAutoLock : 10;
 let lockTimer = null;
+let lastActivityAt=0;
+let pvInBackground=false;
 let toastTimer = null;
 let clipboardTimer = null;
 let busy = false;
@@ -78,6 +80,7 @@ function showApp() {
   $('bottomNav').hidden = false;
   $('lockNow').hidden = false;
   setView('home');
+  lastActivityAt=0;
   resetAutoLock();
 }
 function openDatabase() {
@@ -319,6 +322,7 @@ function lockVault(showMessage) {
   vaultEpoch++;
   cloudEndSession();
   clearTimeout(lockTimer);
+  lastActivityAt=0;
   masterKey = null;
   vaultSalt = null;
   records = [];
@@ -345,10 +349,40 @@ function lockVault(showMessage) {
   showGate(true);
   if (showMessage) toast('保险箱已锁定');
 }
-function resetAutoLock() {
-  clearTimeout(lockTimer);
-  if (masterKey) lockTimer = setTimeout(() => lockVault(false), autoLockMinutes * 60000);
+function pvIsBackground(){return pvInBackground||document.hidden;}
+function lockExpired(){
+  return !!(masterKey&&lastActivityAt&&Date.now()-lastActivityAt>=autoLockMinutes*60000);
 }
+function scheduleIdleLock(){
+  clearTimeout(lockTimer);
+  if(!masterKey||!lastActivityAt)return;
+  const remaining=autoLockMinutes*60000-(Date.now()-lastActivityAt);
+  if(remaining<=0){lockVault(false);return;}
+  lockTimer=setTimeout(()=>{if(lockExpired())lockVault(false);else scheduleIdleLock();},remaining);
+}
+function resetAutoLock(){
+  if(!masterKey||pvIsBackground())return;
+  lastActivityAt=Date.now();scheduleIdleLock();
+}
+function onVaultActivity(){
+  if(!masterKey||pvIsBackground())return;
+  if(lockExpired()){lockVault(false);return;}
+  resetAutoLock();
+}
+window.pvActivityBackground=()=>{
+  pvInBackground=true;
+  clearTimeout(pvCloudTimer);
+  scheduleIdleLock();
+};
+window.pvActivityForeground=()=>{
+  pvInBackground=false;
+  if(document.hidden)return;
+  if(lockExpired()){lockVault(false);return;}
+  scheduleIdleLock();
+  if(masterKey){if(pvCloudUser)cloudSchedule(500);else cloudReconnect();}
+};
+window.pvDeviceLocked=()=>{if(masterKey)lockVault(false);};
+
 function setView(view) {
   activeView = view;
   document.querySelectorAll('[data-screen]').forEach(section => {
@@ -870,8 +904,8 @@ function setView(view) {
 $('searchInput').addEventListener('input', renderVault);
 $('categoryFilter').addEventListener('change', event => { activeFilter = event.target.value || '全部账号'; renderVault(); });
 function installInteractions() {
-  ['pointerdown','keydown','touchstart'].forEach(type => document.addEventListener(type, resetAutoLock, {passive:true}));
-  document.addEventListener('visibilitychange', () => { if (document.hidden && masterKey) lockVault(false); });
+  ['pointerdown','keydown','touchstart'].forEach(type => document.addEventListener(type, onVaultActivity, {passive:true,capture:true}));
+  document.addEventListener('visibilitychange', () => {if(document.hidden)window.pvActivityBackground();else window.pvActivityForeground();});
   window.addEventListener('pagehide', () => { if (masterKey) lockVault(false); });
 
 }
@@ -948,10 +982,10 @@ async function withCloudSessionLock(fn){
   return fn();
 }
 async function cloudReconnect(){
-  if(!masterKey||pvCloudUser||pvReconnecting||busy||document.hidden||!PV_CLOUD_ORIGIN_OK)return;
+  if(!masterKey||pvCloudUser||pvReconnecting||busy||pvIsBackground()||!PV_CLOUD_ORIGIN_OK)return;
   const epoch=vaultEpoch,gen=pvCloudGeneration,key=masterKey;
   pvReconnecting=true;
-  const alive=()=>epoch===vaultEpoch&&gen===pvCloudGeneration&&key===masterKey&&!document.hidden;
+  const alive=()=>epoch===vaultEpoch&&gen===pvCloudGeneration&&key===masterKey&&!pvIsBackground();
   try{
     await withCloudSessionLock(async()=>{
       if(!alive()||pvCloudUser)return;
@@ -1006,7 +1040,7 @@ function cloudEndSession(){
 }
 function cloudSchedule(delay=1500){
   clearTimeout(pvCloudTimer);
-  if(!masterKey||!pvCloudUser)return;
+  if(!masterKey||!pvCloudUser||pvIsBackground())return;
   pvCloudTimer=setTimeout(()=>cloudSync(false),delay);
 }
 async function cloudOpen(restore){
@@ -1090,10 +1124,10 @@ $('cloudForm').addEventListener('submit',async e=>{
   if(pvCloudUser)cloudSync(true);
 });
 async function cloudSync(manual){
-  if(!masterKey||!pvCloud||!pvCloudUser)return;
+  if(!masterKey||!pvCloud||!pvCloudUser||pvIsBackground())return;
   if(busy||document.querySelector('dialog[open]')){if(manual)toast('请先关闭编辑窗口');cloudSchedule(10000);return;}
   const gen=pvCloudGeneration,epoch=vaultEpoch,local=currentEnvelope,localRevision=revision,key=masterKey,user=pvCloudUser,session=pvCloud;
-  const alive=()=>gen===pvCloudGeneration&&epoch===vaultEpoch&&masterKey===key&&revision===localRevision&&currentEnvelope===local&&!document.hidden;
+  const alive=()=>gen===pvCloudGeneration&&epoch===vaultEpoch&&masterKey===key&&revision===localRevision&&currentEnvelope===local&&!pvIsBackground();
   busy=true;cloudStatus('正在检查云端版本…');
   try{
     const stored=await readStoredVault();

@@ -1,7 +1,9 @@
-name: PassVault V3.1 fixed-signature release candidate
+name: PassVault V3.2 fixed-signature release candidate
 on:
   push:
     branches: [passvault-v3-release]
+    paths:
+      - '.github/workflows/passvault-release-candidate.yml'
 concurrency:
   group: passvault-v3-signed-candidate
   cancel-in-progress: false
@@ -57,11 +59,11 @@ jobs:
           fi
           "$BT/apksigner" verify --verbose --print-certs output/PrivateVault.apk | tee build/verification.txt
           grep -qi "certificate SHA-256 digest: 076dddc2cd577a982e9ae3b7949287654f8bff39d4516cc8709e499c7d3aeebc" build/verification.txt
-          mv output/PrivateVault.apk output/PassVault-V3.1.apk
-          "$BT/aapt2" dump badging output/PassVault-V3.1.apk | sed -n '1,12p'
-          sha256sum output/PassVault-V3.1.apk > output/SHA256.txt
+          mv output/PrivateVault.apk output/PassVault-V3.2.apk
+          "$BT/aapt2" dump badging output/PassVault-V3.2.apk | sed -n '1,12p'
+          sha256sum output/PassVault-V3.2.apk > output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PassVault-V3.1-fixed-signature
+          name: PassVault-V3.2-fixed-signature
           path: privatevault-android/output/
           retention-days: 30

@@ -1,16 +1,77 @@
-name: PassVault 3.1 web and signed APK release
+name: PassVault 3.2 web and signed APK release
 on:
   push:
     branches: [passvault-v3-release]
     paths:
       - '.github/workflows/passvault-v3-publish.yml'
+      - 'password-manager/**'
+      - 'privatevault-android/**'
+      - 'privatevault-sync/**'
 permissions:
   contents: write
   actions: read
 concurrency:
-  group: passvault-v31-release
+  group: passvault-v32-release
   cancel-in-progress: false
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle local application assets
+        run: |
+          node privatevault-sync/tests.cjs
+          python3 privatevault-android/prepare.py
+          node --check privatevault-android/assets/web/app.js
+      - name: Build offline Android package
+        shell: bash
+        env:
+          PV_SIGNING_CONFIG: ${{ secrets.PRIVATEVAULT_SIGNING_CONFIG }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PV_SIGNING_CONFIG:-}" ]; then echo 'Missing PRIVATEVAULT_SIGNING_CONFIG'; exit 1; fi
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          PLAT="$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -1)"
+          BT="$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 | sort -V | tail -1 | xargs dirname)"
+          test -f "$PLAT"
+          test -x "$BT/aapt2"
+          cd privatevault-android
+          mkdir -p build/classes build/dex output
+          cp AndroidManifest.xml build/AndroidManifest.xml
+          if [ -z "${PV_SIGNING_CONFIG:-}" ]; then
+            python3 -c 'from pathlib import Path; p=Path("build/AndroidManifest.xml"); s=p.read_text(); s=s.replace("package=\"com.beajom.privatevault\"","package=\"com.beajom.privatevault.preview\"").replace("android:name=\".MainActivity\"","android:name=\"com.beajom.privatevault.MainActivity\"").replace("android:name=\".UpdateProvider\"","android:name=\"com.beajom.privatevault.UpdateProvider\"").replace("com.beajom.privatevault.updates","com.beajom.privatevault.preview.updates").replace("android:label=\"PassVault\"","android:label=\"PassVault\""); p.write_text(s)'
+          fi
+          "$BT/aapt2" compile --dir res -o build/resources.zip
+          "$BT/aapt2" link -I "$PLAT" --manifest build/AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
+          javac -source 8 -target 8 -classpath "$PLAT" -d build/classes MainActivity.java UpdateProvider.java
+          jar cf build/classes.jar -C build/classes .
+          "$BT/d8" --min-api 26 --lib "$PLAT" --output build/dex build/classes.jar
+          cp build/base.apk build/unaligned.apk
+          (cd build/dex && zip -j ../unaligned.apk classes.dex)
+          "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
+          if [ -n "${PV_SIGNING_CONFIG:-}" ]; then
+            python3 -c 'import os,json,base64,pathlib; c=json.loads(os.environ["PV_SIGNING_CONFIG"]); pathlib.Path("build/release.jks").write_bytes(base64.b64decode(c["keystore"])); pathlib.Path("build/store.pass").write_text(c["password"]+"\n"); pathlib.Path("build/key.pass").write_text(c["password"]+"\n")'
+            chmod 600 build/release.jks build/store.pass build/key.pass
+            "$BT/apksigner" sign --ks build/release.jks --ks-key-alias privatevault --ks-pass file:build/store.pass --key-pass file:build/key.pass --out output/PrivateVault.apk build/aligned.apk
+            rm -f build/release.jks build/store.pass build/key.pass
+            echo "PV_RELEASE_READY=1" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias privatevault-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=PrivateVault Test Build" -noprompt
+            "$BT/apksigner" sign --ks build/test.jks --ks-key-alias privatevault-test --ks-pass pass:android --key-pass pass:android --out output/PrivateVault.apk build/aligned.apk
+            echo "PV_RELEASE_READY=0" >> "$GITHUB_ENV"
+          fi
+          "$BT/apksigner" verify --verbose --print-certs output/PrivateVault.apk | tee build/verification.txt
+          grep -qi "certificate SHA-256 digest: 076dddc2cd577a982e9ae3b7949287654f8bff39d4516cc8709e499c7d3aeebc" build/verification.txt
+          mv output/PrivateVault.apk output/PassVault-V3.2.apk
+          "$BT/aapt2" dump badging output/PassVault-V3.2.apk | sed -n '1,12p'
+          sha256sum output/PassVault-V3.2.apk > output/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PassVault-V3.2-fixed-signature
+          path: privatevault-android/output/
+          retention-days: 30
+
   deploy:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -54,13 +115,13 @@ jobs:
           done
           test "$ok" = 1
           grep -q 'cloudRestoreAtGate' /tmp/pv-index
-          curl -fsS "$URL/app.js?v=7" -o /tmp/pv-app
+          curl -fsS "$URL/app.js?v=8" -o /tmp/pv-app
           cmp /tmp/pv-app password-manager/app.js
           curl -fsS "$URL/sync-core.js" -o /tmp/pv-core
           cmp /tmp/pv-core password-manager/sync-core.js
           curl -fsS "$URL/sync-transport.js" -o /tmp/pv-transport
           cmp /tmp/pv-transport password-manager/sync-transport.js
-          echo "Verified PassVault 3.1 web at $URL"
+          echo "Verified PassVault 3.2 web at $URL"
       - name: Test two independent browser sessions with synthetic records
         env:
           PV_WEB_URL: https://passvault-cloud-sync.chongyu0502.workers.dev/
@@ -75,23 +136,18 @@ jobs:
           const text=fs.readFileSync('password-manager/app.js','utf8');
           const match=text.match(/const PV_CONFIG=Object\.freeze\((\{[^\n]+\})\);/);
           if(!match)throw Error('Missing config');
-          const c=JSON.parse(match[1]);
+          const url=match[1].match(/url:\s*"(https:\/\/[a-z0-9]+\.supabase\.co)"/);const key=match[1].match(/key:\s*"(sb_publishable_[A-Za-z0-9_-]+)"/);if(!url||!key)throw Error('Invalid public config');const c={url:url[1],key:key[1]};
           (async()=>{const r=await fetch(c.url+'/auth/v1/settings',{headers:{apikey:c.key}});if(!r.ok)throw Error('Live auth settings HTTP '+r.status);const j=await r.json();if(j.external?.email===false)throw Error('Email authentication disabled');console.log('Live Supabase Auth endpoint reachable; email provider enabled.');})().catch(e=>{console.error(e.message);process.exit(1)});
           JS
-      - name: Verify approved signed APK build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/47536117082 --jq .conclusion)" = success
-          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/47536117082 --jq .head_sha)" = 92709633722c7f0e369ef9a12c8be236a880f4e7
+  publish:
+    needs: [build,deploy]
+    runs-on: ubuntu-latest
+    steps:
       - uses: actions/download-artifact@v4
         with:
-          name: PassVault-V3.1-fixed-signature
-          run-id: 47536117082
-          github-token: ${{ github.token }}
+          name: PassVault-V3.2-fixed-signature
           path: /tmp/pv-release
-      - name: Verify APK identity and publish V3.1
+      - name: Verify APK identity and publish V3.2
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -99,17 +155,17 @@ jobs:
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BT="$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 | sort -V | tail -1 | xargs dirname)"
           cd /tmp/pv-release
-          "$BT/apksigner" verify --verbose --print-certs PassVault-V3.1.apk > /tmp/pv-certificate
+          "$BT/apksigner" verify --verbose --print-certs PassVault-V3.2.apk > /tmp/pv-certificate
           grep -qi "certificate SHA-256 digest: 076dddc2cd577a982e9ae3b7949287654f8bff39d4516cc8709e499c7d3aeebc" /tmp/pv-certificate
-          "$BT/aapt2" dump badging PassVault-V3.1.apk > /tmp/pv-badging
-          grep -Fq "package: name='com.beajom.privatevault' versionCode='8' versionName='3.1'" /tmp/pv-badging
-          mv PassVault-V3.1.apk PrivateVault.apk
-          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("PrivateVault.apk"); print(json.dumps({"packageName":"com.beajom.privatevault","versionCode":8,"versionName":"3.1","apkUrl":"https://github.com/Beajom/picture/releases/download/privatevault-v8/PrivateVault.apk","sha256":hashlib.sha256(p.read_bytes()).hexdigest()}))' > privatevault-version.json
-          if gh release view privatevault-v8 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 1; fi
-          gh release create privatevault-v8 PrivateVault.apk -R "$GITHUB_REPOSITORY" --target 92709633722c7f0e369ef9a12c8be236a880f4e7 --title "PassVault 3.1" --notes "Clear account setup, actionable Auth errors, encrypted device session restore, opt-in sync. Synthetic browser tests and signature checks; not independently security audited." --latest=false
+          "$BT/aapt2" dump badging PassVault-V3.2.apk > /tmp/pv-badging
+          grep -Fq "package: name='com.beajom.privatevault' versionCode='9' versionName='3.2'" /tmp/pv-badging
+          mv PassVault-V3.2.apk PrivateVault.apk
+          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("PrivateVault.apk"); print(json.dumps({"packageName":"com.beajom.privatevault","versionCode":9,"versionName":"3.2","apkUrl":"https://github.com/Beajom/picture/releases/download/privatevault-v9/PrivateVault.apk","sha256":hashlib.sha256(p.read_bytes()).hexdigest()}))' > privatevault-version.json
+          if gh release view privatevault-v9 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 1; fi
+          gh release create privatevault-v9 PrivateVault.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "PassVault 3.2" --notes "Short background switches keep the unlocked session; idle timeout, screen-off lock and manual lock retained. Encrypted cloud session restore and mock dual-device tests. No independent security audit." --latest=false
           gh release upload privatevault-updates privatevault-version.json --clobber -R "$GITHUB_REPOSITORY"
           BRANCH=passvault-updates
           CONTENT="$(base64 -w0 privatevault-version.json)"
           OLD_SHA="$(gh api "repos/$GITHUB_REPOSITORY/contents/passvault-version.json?ref=$BRANCH" --jq .sha)"
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/passvault-version.json" -f message="Publish PassVault 3.1 update metadata" -f branch="$BRANCH" -f content="$CONTENT" -f sha="$OLD_SHA" >/dev/null
-          echo 'Published PassVault 3.1.'
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/passvault-version.json" -f message="Publish PassVault 3.2 update metadata" -f branch="$BRANCH" -f content="$CONTENT" -f sha="$OLD_SHA" >/dev/null
+          echo 'Published PassVault 3.2.'
