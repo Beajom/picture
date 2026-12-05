@@ -24,7 +24,8 @@ let activeView = 'home';
 let activeFilter = '全部账号';
 let editingId = null;
 let selectedId = null;
-let autoLockMinutes = Number(localStorage.getItem('pv_auto_lock') || 3);
+const savedAutoLock = Number(localStorage.getItem('pv_auto_lock') || 3);
+let autoLockMinutes = [1,3,5,10,15].includes(savedAutoLock) ? savedAutoLock : 3;
 let lockTimer = null;
 let toastTimer = null;
 let clipboardTimer = null;
@@ -727,7 +728,10 @@ $('deleteVault').addEventListener('click', async () => {
   try {
     await deleteStoredVault();
     if (channel) channel.postMessage({type:'changed'});
+    localStorage.removeItem('private-vault-v1');
+    legacyEnvelope = null;
     lockVault(false);
+    showGate(false);
     toast('本机保险箱已删除');
   } catch (error) { toast(error.message || '删除失败'); }
 });
