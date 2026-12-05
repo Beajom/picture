@@ -909,6 +909,7 @@ async function start() {
 // V3 isolated test client. Cloud tokens are memory-only; never store master password.
 const PV_CONFIG=Object.freeze({url:"https://bsowbjoufjdsvmwxgyim.supabase.co",key:"sb_publishable_zN3tPJ4t7clNruACIkVK-g_UR_AMIPf"});
 const PV_CORE=window.PassVaultSyncCore;
+const PV_CLOUD_ORIGIN_OK=!!window.VaultNative||location.origin==='https://passvault-cloud-sync.chongyu0502.workers.dev';
 let pvCloud=null,pvCloudUser=null,pvCloudGeneration=0,pvCloudTimer=null,pvCloudRemote=null,pvCloudStatus='未登录云同步，本机仍可离线使用',pvCloudRestore=false;
 const cloudPending=new Map();
 window.pvCloudResponse=(id,status,body)=>{
@@ -916,6 +917,7 @@ window.pvCloudResponse=(id,status,body)=>{
   cloudPending.delete(id);clearTimeout(cb.timer);cb.resolve({status,ok:status>=200&&status<300,json:async()=>JSON.parse(body)});
 };
 async function pvCloudRequest(address,options){
+  if(!PV_CLOUD_ORIGIN_OK)throw Error('请使用 PassVault 独立网站或正式 APP');
   const u=new URL(address);
   if(u.origin!==PV_CONFIG.url)throw Error('Invalid sync host');
   if(window.VaultNative){
@@ -950,6 +952,7 @@ function cloudSchedule(delay=1500){
   pvCloudTimer=setTimeout(()=>cloudSync(false),delay);
 }
 async function cloudOpen(restore){
+  if(!PV_CLOUD_ORIGIN_OK)return toast('请使用 PassVault 独立网站或正式 APP');
   if(busy)return;
   if(restore&&(await readStoredVault()||legacyEnvelope))return toast('已有本机数据，请先解锁');
   if(!restore&&!masterKey)return;

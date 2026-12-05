@@ -1,0 +1,67 @@
+name: PassVault V3 fixed-signature release candidate
+on:
+  push:
+    branches: [passvault-v3-release]
+concurrency:
+  group: passvault-v3-signed-candidate
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle local application assets
+        run: |
+          node privatevault-sync/tests.cjs
+          python3 privatevault-android/prepare.py
+          node --check privatevault-android/assets/web/app.js
+      - name: Build offline Android package
+        shell: bash
+        env:
+          PV_SIGNING_CONFIG: ${{ secrets.PRIVATEVAULT_SIGNING_CONFIG }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PV_SIGNING_CONFIG:-}" ]; then echo 'Missing PRIVATEVAULT_SIGNING_CONFIG'; exit 1; fi
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          PLAT="$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -1)"
+          BT="$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 | sort -V | tail -1 | xargs dirname)"
+          test -f "$PLAT"
+          test -x "$BT/aapt2"
+          cd privatevault-android
+          mkdir -p build/classes build/dex output
+          cp AndroidManifest.xml build/AndroidManifest.xml
+          if [ -z "${PV_SIGNING_CONFIG:-}" ]; then
+            python3 -c 'from pathlib import Path; p=Path("build/AndroidManifest.xml"); s=p.read_text(); s=s.replace("package=\"com.beajom.privatevault\"","package=\"com.beajom.privatevault.preview\"").replace("android:name=\".MainActivity\"","android:name=\"com.beajom.privatevault.MainActivity\"").replace("android:name=\".UpdateProvider\"","android:name=\"com.beajom.privatevault.UpdateProvider\"").replace("com.beajom.privatevault.updates","com.beajom.privatevault.preview.updates").replace("android:label=\"PassVault\"","android:label=\"PassVault\""); p.write_text(s)'
+          fi
+          "$BT/aapt2" compile --dir res -o build/resources.zip
+          "$BT/aapt2" link -I "$PLAT" --manifest build/AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
+          javac -source 8 -target 8 -classpath "$PLAT" -d build/classes MainActivity.java UpdateProvider.java
+          jar cf build/classes.jar -C build/classes .
+          "$BT/d8" --min-api 26 --lib "$PLAT" --output build/dex build/classes.jar
+          cp build/base.apk build/unaligned.apk
+          (cd build/dex && zip -j ../unaligned.apk classes.dex)
+          "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
+          if [ -n "${PV_SIGNING_CONFIG:-}" ]; then
+            python3 -c 'import os,json,base64,pathlib; c=json.loads(os.environ["PV_SIGNING_CONFIG"]); pathlib.Path("build/release.jks").write_bytes(base64.b64decode(c["keystore"])); pathlib.Path("build/store.pass").write_text(c["password"]+"\n"); pathlib.Path("build/key.pass").write_text(c["password"]+"\n")'
+            chmod 600 build/release.jks build/store.pass build/key.pass
+            "$BT/apksigner" sign --ks build/release.jks --ks-key-alias privatevault --ks-pass file:build/store.pass --key-pass file:build/key.pass --out output/PrivateVault.apk build/aligned.apk
+            rm -f build/release.jks build/store.pass build/key.pass
+            echo "PV_RELEASE_READY=1" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias privatevault-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=PrivateVault Test Build" -noprompt
+            "$BT/apksigner" sign --ks build/test.jks --ks-key-alias privatevault-test --ks-pass pass:android --key-pass pass:android --out output/PrivateVault.apk build/aligned.apk
+            echo "PV_RELEASE_READY=0" >> "$GITHUB_ENV"
+          fi
+          "$BT/apksigner" verify --verbose --print-certs output/PrivateVault.apk | tee build/verification.txt
+          grep -qi "certificate SHA-256 digest: 076dddc2cd577a982e9ae3b7949287654f8bff39d4516cc8709e499c7d3aeebc" build/verification.txt
+          mv output/PrivateVault.apk output/PassVault-V3.0.apk
+          "$BT/aapt2" dump badging output/PassVault-V3.0.apk | sed -n '1,12p'
+          sha256sum output/PassVault-V3.0.apk > output/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PassVault-V3.0-fixed-signature
+          path: privatevault-android/output/
+          retention-days: 30
