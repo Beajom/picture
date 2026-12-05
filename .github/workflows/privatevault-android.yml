@@ -37,7 +37,7 @@ jobs:
           mkdir -p build/classes build/dex output
           cp AndroidManifest.xml build/AndroidManifest.xml
           if [ -z "${PV_SIGNING_CONFIG:-}" ]; then
-            python3 -c 'from pathlib import Path; p=Path("build/AndroidManifest.xml"); s=p.read_text(); s=s.replace("package=\"com.beajom.privatevault\"","package=\"com.beajom.privatevault.preview\"").replace("android:name=\".MainActivity\"","android:name=\"com.beajom.privatevault.MainActivity\"").replace("android:name=\".UpdateProvider\"","android:name=\"com.beajom.privatevault.UpdateProvider\"").replace("com.beajom.privatevault.updates","com.beajom.privatevault.preview.updates").replace("android:label=\"PrivateVault\"","android:label=\"PrivateVault 预览版\""); p.write_text(s)'
+            python3 -c 'from pathlib import Path; p=Path("build/AndroidManifest.xml"); s=p.read_text(); s=s.replace("package=\"com.beajom.privatevault\"","package=\"com.beajom.privatevault.preview\"").replace("android:name=\".MainActivity\"","android:name=\"com.beajom.privatevault.MainActivity\"").replace("android:name=\".UpdateProvider\"","android:name=\"com.beajom.privatevault.UpdateProvider\"").replace("com.beajom.privatevault.updates","com.beajom.privatevault.preview.updates").replace("android:label=\"密码保险箱\"","android:label=\"密码保险箱测试版\""); p.write_text(s)'
           fi
           "$BT/aapt2" compile --dir res -o build/resources.zip
           "$BT/aapt2" link -I "$PLAT" --manifest build/AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
