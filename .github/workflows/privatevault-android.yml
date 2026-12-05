@@ -30,7 +30,7 @@ jobs:
           mkdir -p build/classes build/dex output
           "$BT/aapt2" compile --dir res -o build/resources.zip
           "$BT/aapt2" link -I "$PLAT" --manifest AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
-          javac -source 8 -target 8 -bootclasspath "$PLAT" -d build/classes MainActivity.java
+          javac -source 8 -target 8 -classpath "$PLAT" -d build/classes MainActivity.java
           jar cf build/classes.jar -C build/classes .
           "$BT/d8" --min-api 26 --lib "$PLAT" --output build/dex build/classes.jar
           cp build/base.apk build/unaligned.apk
@@ -39,7 +39,7 @@ jobs:
           keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias privatevault-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=PrivateVault Test Build" -noprompt
           "$BT/apksigner" sign --ks build/test.jks --ks-key-alias privatevault-test --ks-pass pass:android --key-pass pass:android --out output/PrivateVault-Android-test.apk build/aligned.apk
           "$BT/apksigner" verify --verbose output/PrivateVault-Android-test.apk
-          "$BT/aapt2" dump badging output/PrivateVault-Android-test.apk | head -12
+          "$BT/aapt2" dump badging output/PrivateVault-Android-test.apk | sed -n '1,12p'
           sha256sum output/PrivateVault-Android-test.apk > output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
