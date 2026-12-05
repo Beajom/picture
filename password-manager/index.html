@@ -12,9 +12,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=3">
   <title>PrivateVault · 密码管家</title>
-  <script src="./app.js" defer></script>
+  <script src="./install-v3.js"></script>
+  <script src="./app.js?v=3" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -23,7 +24,7 @@
         <img src="./icon.svg" alt="" class="brand-icon">
         <div><strong>PrivateVault</strong><small>PRIVATE SECURITY MANAGER</small></div>
       </div>
-      <div class="top-actions"><button id="installApp" class="top-lock" type="button">安装 APP</button><button id="lockNow" class="top-lock" type="button" hidden>锁定</button></div>
+      <div class="top-actions"><details id="installGuide" class="install-guide"><summary class="top-lock" id="installApp">安装 APP</summary><div class="install-panel"><h2>安装密码管家</h2><p id="installState" class="install-state" role="status">安装方法取决于当前浏览器。</p><button type="button" class="install-native primary-button full-button" id="nativeInstall" hidden>立即安装到设备</button><div class="install-platform"><strong>安卓手机</strong><p>使用系统 Chrome 浏览器打开本页，点击右上角 ⋮ → 安装应用（或添加到主屏幕）。</p></div><div class="install-platform"><strong>iPhone / iPad</strong><p>使用 Safari 打开本页，点击分享按钮 → 添加到主屏幕 → 添加。</p></div><div class="install-platform"><strong>Windows 电脑</strong><p>使用 Chrome 或 Edge，打开浏览器菜单，选择安装应用。</p></div><p class="install-footnote">微信等内置浏览器可能不支持安装。请使用系统浏览器，不要清除网站数据，以免丢失保险箱。当前是 PWA 网页应用，不是 APK 安装包。</p><button type="button" id="closeInstallGuide" class="secondary-button full-button">关闭</button></div></details><button id="lockNow" class="top-lock" type="button" hidden>锁定</button></div>
     </header>
 
     <main>

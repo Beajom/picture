@@ -24,12 +24,12 @@ let activeView = 'home';
 let activeFilter = '全部账号';
 let editingId = null;
 let selectedId = null;
-const savedAutoLock = Number(localStorage.getItem('pv_auto_lock') || 3);
+let savedAutoLock = 3;
+try { savedAutoLock = Number(localStorage.getItem('pv_auto_lock') || 3); } catch (_) {}
 let autoLockMinutes = [1,3,5,10,15].includes(savedAutoLock) ? savedAutoLock : 3;
 let lockTimer = null;
 let toastTimer = null;
 let clipboardTimer = null;
-let installPrompt = null;
 let busy = false;
 let legacyEnvelope = null;
 let channel = null;
@@ -758,23 +758,7 @@ function installInteractions() {
   ['pointerdown','keydown','touchstart'].forEach(type => document.addEventListener(type, resetAutoLock, {passive:true}));
   document.addEventListener('visibilitychange', () => { if (document.hidden && masterKey) lockVault(false); });
   window.addEventListener('pagehide', () => { if (masterKey) lockVault(false); });
-  window.addEventListener('beforeinstallprompt', event => {
-    event.preventDefault();
-    installPrompt = event;
-    $('installApp').textContent = '安装 APP';
-  });
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  $('installApp').hidden = standalone;
-  $('installApp').addEventListener('click', async () => {
-    if (installPrompt) {
-      const prompt = installPrompt;
-      installPrompt = null;
-      try { await prompt.prompt(); const result = await prompt.userChoice; if (result.outcome === 'accepted') $('installApp').hidden = true; } catch (_) { toast('请从浏览器菜单选择安装应用'); }
-    } else {
-      alert(/iPhone|iPad|iPod/i.test(navigator.userAgent) ? '请在 Safari 中打开本页面，点击分享 → 添加到主屏幕。' : '请使用系统 Chrome 或 Edge 浏览器打开本网址。在菜单中选择「安装应用」或「添加到主屏幕」。如果没有该选项，请刷新页面并检查是否已安装。');
-    }
-  });
-  window.addEventListener('appinstalled', () => { installPrompt = null; $('installApp').hidden = true; });
+
 }
 if ('BroadcastChannel' in window) {
   try {
