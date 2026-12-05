@@ -2,10 +2,14 @@ name: PrivateVault Android build and signed updates
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'privatevault-android/**'
       - 'password-manager/**'
       - '.github/workflows/privatevault-android.yml'
+concurrency:
+  group: privatevault-release
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
@@ -31,8 +35,12 @@ jobs:
           test -x "$BT/aapt2"
           cd privatevault-android
           mkdir -p build/classes build/dex output
+          cp AndroidManifest.xml build/AndroidManifest.xml
+          if [ -z "${PV_SIGNING_CONFIG:-}" ]; then
+            python3 -c 'from pathlib import Path; p=Path("build/AndroidManifest.xml"); s=p.read_text(); s=s.replace("package=\"com.beajom.privatevault\"","package=\"com.beajom.privatevault.preview\"").replace("android:name=\".MainActivity\"","android:name=\"com.beajom.privatevault.MainActivity\"").replace("android:name=\".UpdateProvider\"","android:name=\"com.beajom.privatevault.UpdateProvider\"").replace("com.beajom.privatevault.updates","com.beajom.privatevault.preview.updates").replace("android:label=\"PrivateVault\"","android:label=\"PrivateVault 预览版\""); p.write_text(s)'
+          fi
           "$BT/aapt2" compile --dir res -o build/resources.zip
-          "$BT/aapt2" link -I "$PLAT" --manifest AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
+          "$BT/aapt2" link -I "$PLAT" --manifest build/AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
           javac -source 8 -target 8 -classpath "$PLAT" -d build/classes MainActivity.java UpdateProvider.java
           jar cf build/classes.jar -C build/classes .
           "$BT/d8" --min-api 26 --lib "$PLAT" --output build/dex build/classes.jar
@@ -64,5 +72,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd privatevault-android/output
-          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("PrivateVault.apk"); print(json.dumps({"packageName":"com.beajom.privatevault","versionCode":4,"versionName":"2.2","apkUrl":"https://github.com/Beajom/picture/releases/download/privatevault-v4/PrivateVault.apk","sha256":hashlib.sha256(p.read_bytes()).hexdigest()}))' > privatevault-version.json
-          gh release create privatevault-v4 PrivateVault.apk privatevault-version.json --title "PrivateVault 2.2" --notes "自动指纹与签名验证更新" --latest
+          python3 -c 'import hashlib,json,pathlib,xml.etree.ElementTree as E; p=pathlib.Path("PrivateVault.apk"); m=E.parse("../AndroidManifest.xml").getroot(); ns="{http://schemas.android.com/apk/res/android}"; v=int(m.attrib[ns+"versionCode"]); print(json.dumps({"packageName":m.attrib["package"],"versionCode":v,"versionName":m.attrib[ns+"versionName"],"apkUrl":f"https://github.com/Beajom/picture/releases/download/privatevault-v{v}/PrivateVault.apk","sha256":hashlib.sha256(p.read_bytes()).hexdigest()}))' > privatevault-version.json
+          VERSION="$(python3 -c 'import json; print(json.load(open("privatevault-version.json"))["versionCode"])')"
+          LABEL="$(python3 -c 'import json; print(json.load(open("privatevault-version.json"))["versionName"])')"
+          TAG="privatevault-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Version already published; increment versionCode before release."
+            exit 0
+          fi
+          gh release create "$TAG" PrivateVault.apk --title "PrivateVault $LABEL" --notes "Signed PrivateVault update" --latest=false
+          if ! gh release view privatevault-updates >/dev/null 2>&1; then
+            gh release create privatevault-updates --title "PrivateVault update channel" --notes "Version information for the Android updater" --latest=false
+          fi
+          gh release upload privatevault-updates privatevault-version.json --clobber

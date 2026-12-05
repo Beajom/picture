@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/assets/";
     private WebView web;
     private boolean updateBusy=false;
-    private static final String UPDATE_URL="https://github.com/Beajom/picture/releases/latest/download/privatevault-version.json";
+    private static final String UPDATE_URL="https://github.com/Beajom/picture/releases/download/privatevault-updates/privatevault-version.json";
     private void updateMessage(String message){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,message,Toast.LENGTH_LONG).show();});}
     private java.net.HttpURLConnection openUpdateConnection(String address)throws Exception{
         java.net.URL url=new java.net.URL(address);
@@ -72,6 +72,7 @@ public final class MainActivity extends Activity {
     private String hex(byte[] bytes){StringBuilder b=new StringBuilder();for(byte x:bytes)b.append(String.format(java.util.Locale.ROOT,"%02x",x&255));return b.toString();}
     private void finishUpdate(){runOnUiThread(()->updateBusy=false);}
     private void checkUpdate(boolean manual){
+        if(!"com.beajom.privatevault".equals(getPackageName())){if(manual)updateMessage("预览版不可覆盖正式版，请安装固定签名版本");return;}
         if(updateBusy)return;updateBusy=true;
         new Thread(()->{
             try{
@@ -237,7 +238,7 @@ public final class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setBlockNetworkLoads(true);
+        // The resource interceptor permits only bundled assets; all other requests are denied.
         s.setSaveFormData(false);
         CookieManager.getInstance().setAcceptCookie(false);
         web.setWebViewClient(new WebViewClient() {

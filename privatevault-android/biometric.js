@@ -86,6 +86,6 @@ window.pvBiometricResult=async(type,value,salt,token)=>{
   }catch(e){pvCancelBiometric();VaultNative.disableBiometric();$('gateError').textContent='指纹密钥失效，请使用主密码解锁后重新开启。';pvRefreshBiometric(true);}
   finally{if(raw)raw.fill(0);}
 };
-document.addEventListener('visibilitychange',()=>{if(document.hidden){pvCancelBiometric();}else if(pvAutoReady)setTimeout(pvMaybeAuto,250);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pvAutoReady)setTimeout(pvMaybeAuto,250);});
 $('checkUpdateButton').addEventListener('click',()=>VaultNative.checkForUpdate());
 function pvAfterUnlock(){if(!pvUpdateChecked){pvUpdateChecked=true;setTimeout(()=>{if(masterKey&&!document.hidden)VaultNative.autoCheckUpdate();},1200);}}
