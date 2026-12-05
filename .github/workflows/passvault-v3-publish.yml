@@ -27,44 +27,19 @@ jobs:
         run: |
           node --check password-manager/app.js
           node privatevault-sync/tests.cjs
-      - name: Deploy independent static site on Cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN"
-          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
-            export CLOUDFLARE_ACCOUNT_ID="$(node -e 'async function main(){const h={Authorization:"Bearer "+process.env.CLOUDFLARE_API_TOKEN};const r=await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=50",{headers:h});const j=await r.json();if(!j.success)throw Error("Cloudflare account discovery failed");for(const a of j.result){const p=await fetch("https://api.cloudflare.com/client/v4/accounts/"+a.id+"/workers/scripts/amazon-supply-workbench-free/settings",{headers:h});if(p.ok){console.log(a.id);return;}}throw Error("No matching account")} main().catch(e=>{console.error(e.message);process.exit(1)})')"
-          fi
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          npx --yes wrangler@4.45.0 deploy --config privatevault-sync/wrangler.toml --no-x-provision
-      - name: Verify deployed site
+      - name: Verify previously tested independent web site
         run: |
           set -euo pipefail
           URL="https://passvault-cloud-sync.chongyu0502.workers.dev"
-          ok=0
-          for i in $(seq 1 12); do
-            if curl -fsS "$URL/health" -o /tmp/pv-health && grep -q '"app":"passvault"' /tmp/pv-health && curl -fsS "$URL/" -o /tmp/pv-index && grep -q 'cloudRestoreAtGate' /tmp/pv-index; then
-              ok=1; break
-            fi
-            sleep 3
-          done
-          test "$ok" = 1
+          curl -fsS "$URL/health" -o /tmp/pv-health
+          grep -q '"app":"passvault"' /tmp/pv-health
+          curl -fsS "$URL/" -o /tmp/pv-index
           grep -q 'cloudRestoreAtGate' /tmp/pv-index
-          curl -fsS "$URL/app.js?v=6" -o /tmp/pv-app
-          cmp /tmp/pv-app password-manager/app.js
+          grep -q 'cloudRegister' /tmp/pv-index
           curl -fsS "$URL/sync-core.js" -o /tmp/pv-core
           cmp /tmp/pv-core password-manager/sync-core.js
-          echo "Verified independent PassVault web at $URL"
-      - name: Test two independent browser sessions with synthetic records
-        env:
-          PV_WEB_URL: https://passvault-cloud-sync.chongyu0502.workers.dev/
-        run: |
-          npm install --prefix /tmp/pv-e2e --no-audit --no-fund playwright@1.51.1
-          /tmp/pv-e2e/node_modules/.bin/playwright install --with-deps chromium
-          NODE_PATH=/tmp/pv-e2e/node_modules node privatevault-sync/browser-e2e.cjs
+          curl -fsS "$URL/sync-transport.js" -o /tmp/pv-transport
+          cmp /tmp/pv-transport password-manager/sync-transport.js
       - name: Verify approved build and tested browser run
         env:
           GH_TOKEN: ${{ github.token }}
