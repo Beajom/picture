@@ -49,10 +49,10 @@ jobs:
           (cd build/dex && zip -j ../unaligned.apk classes.dex)
           "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
           if [ -n "${PV_SIGNING_CONFIG:-}" ]; then
-            python3 -c 'import os,json,base64,pathlib; c=json.loads(os.environ["PV_SIGNING_CONFIG"]); pathlib.Path("build/release.jks").write_bytes(base64.b64decode(c["keystore"])); pathlib.Path("build/pass").write_text(c["password"])'
-            chmod 600 build/release.jks build/pass
-            "$BT/apksigner" sign --ks build/release.jks --ks-key-alias privatevault --ks-pass file:build/pass --key-pass file:build/pass --out output/PrivateVault.apk build/aligned.apk
-            rm -f build/release.jks build/pass
+            python3 -c 'import os,json,base64,pathlib; c=json.loads(os.environ["PV_SIGNING_CONFIG"]); pathlib.Path("build/release.jks").write_bytes(base64.b64decode(c["keystore"])); pathlib.Path("build/store.pass").write_text(c["password"]+"\n"); pathlib.Path("build/key.pass").write_text(c["password"]+"\n")'
+            chmod 600 build/release.jks build/store.pass build/key.pass
+            "$BT/apksigner" sign --ks build/release.jks --ks-key-alias privatevault --ks-pass file:build/store.pass --key-pass file:build/key.pass --out output/PrivateVault.apk build/aligned.apk
+            rm -f build/release.jks build/store.pass build/key.pass
             echo "PV_RELEASE_READY=1" >> "$GITHUB_ENV"
           else
             keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias privatevault-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=PrivateVault Test Build" -noprompt
