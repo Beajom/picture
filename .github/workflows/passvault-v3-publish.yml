@@ -1,0 +1,107 @@
+name: PassVault V3 verified web and signed release
+on:
+  push:
+    branches: [passvault-v3-release]
+    paths:
+      - 'password-manager/**'
+      - 'privatevault-sync/**'
+      - '.github/workflows/passvault-v3-publish.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: passvault-independent-web
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate client and sync rules
+        run: |
+          node --check password-manager/app.js
+          node privatevault-sync/tests.cjs
+      - name: Deploy independent static site on Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            export CLOUDFLARE_ACCOUNT_ID="$(node -e 'async function main(){const h={Authorization:"Bearer "+process.env.CLOUDFLARE_API_TOKEN};const r=await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=50",{headers:h});const j=await r.json();if(!j.success)throw Error("Cloudflare account discovery failed");for(const a of j.result){const p=await fetch("https://api.cloudflare.com/client/v4/accounts/"+a.id+"/workers/scripts/amazon-supply-workbench-free/settings",{headers:h});if(p.ok){console.log(a.id);return;}}throw Error("No matching account")} main().catch(e=>{console.error(e.message);process.exit(1)})')"
+          fi
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4.45.0 deploy --config privatevault-sync/wrangler.toml --no-x-provision
+      - name: Verify deployed site
+        run: |
+          set -euo pipefail
+          URL="https://passvault-cloud-sync.chongyu0502.workers.dev"
+          ok=0
+          for i in $(seq 1 12); do
+            if curl -fsS "$URL/health" -o /tmp/pv-health && grep -q '"app":"passvault"' /tmp/pv-health && curl -fsS "$URL/" -o /tmp/pv-index && grep -q 'cloudRestoreAtGate' /tmp/pv-index; then
+              ok=1; break
+            fi
+            sleep 3
+          done
+          test "$ok" = 1
+          grep -q 'cloudRestoreAtGate' /tmp/pv-index
+          curl -fsS "$URL/app.js?v=6" -o /tmp/pv-app
+          cmp /tmp/pv-app password-manager/app.js
+          curl -fsS "$URL/sync-core.js" -o /tmp/pv-core
+          cmp /tmp/pv-core password-manager/sync-core.js
+          echo "Verified independent PassVault web at $URL"
+      - name: Test two independent browser sessions with synthetic records
+        env:
+          PV_WEB_URL: https://passvault-cloud-sync.chongyu0502.workers.dev/
+        run: |
+          npm install --prefix /tmp/pv-e2e --no-audit --no-fund playwright@1.51.1
+          /tmp/pv-e2e/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/pv-e2e/node_modules node privatevault-sync/browser-e2e.cjs
+      - name: Verify approved build and tested browser run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/47534460009 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/47534460009 --jq .head_sha)" = 8dc0cc639a10235f492c5e915129a12094405448
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/47534318077 --jq .conclusion)" = success
+      - uses: actions/download-artifact@v4
+        with:
+          name: PassVault-V3.0-fixed-signature
+          run-id: 47534460009
+          github-token: ${{ github.token }}
+          path: /tmp/pv-release
+      - name: Verify APK identity and publish approved signed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BT="$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 | sort -V | tail -1 | xargs dirname)"
+          cd /tmp/pv-release
+          test -f PassVault-V3.0.apk
+          "$BT/apksigner" verify --verbose --print-certs PassVault-V3.0.apk > /tmp/pv-certificate
+          grep -qi "certificate SHA-256 digest: 076dddc2cd577a982e9ae3b7949287654f8bff39d4516cc8709e499c7d3aeebc" /tmp/pv-certificate
+          "$BT/aapt2" dump badging PassVault-V3.0.apk > /tmp/pv-badging
+          grep -Fq "package: name='com.beajom.privatevault' versionCode='7' versionName='3.0'" /tmp/pv-badging
+          mv PassVault-V3.0.apk PrivateVault.apk
+          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("PrivateVault.apk"); print(json.dumps({"packageName":"com.beajom.privatevault","versionCode":7,"versionName":"3.0","apkUrl":"https://github.com/Beajom/picture/releases/download/privatevault-v7/PrivateVault.apk","sha256":hashlib.sha256(p.read_bytes()).hexdigest()}))' > privatevault-version.json
+          if gh release view privatevault-v7 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version 7 already exists; refusing to replace an immutable release."
+            exit 1
+          fi
+          gh release create privatevault-v7 PrivateVault.apk -R "$GITHUB_REPOSITORY" --target 8dc0cc639a10235f492c5e915129a12094405448 --title "PassVault 3.0" --notes "Fixed-signature upgrade. Optional encrypted cloud sync; first-use account registration and explicit upload. Mock two-device browser and database isolation tests passed. Actual Android cloud login and independent security audit not yet verified; test with dummy records first." --latest=false
+          gh release upload privatevault-updates privatevault-version.json --clobber -R "$GITHUB_REPOSITORY"
+          BRANCH=passvault-updates
+          CONTENT="$(base64 -w0 privatevault-version.json)"
+          OLD_SHA="$(gh api "repos/$GITHUB_REPOSITORY/contents/passvault-version.json?ref=$BRANCH" --jq .sha)"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/passvault-version.json" -f message="Publish verified PassVault 3.0 update metadata" -f branch="$BRANCH" -f content="$CONTENT" -f sha="$OLD_SHA" >/dev/null
+          echo 'Published signed PassVault 3.0 and both update channels.'
