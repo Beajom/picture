@@ -356,7 +356,7 @@ public final class MainActivity extends Activity {
         String mime;
         switch(file) {
             case "index.html":mime="text/html";break;
-            case "app.js":mime="application/javascript";break;
+            case "app.js":case "sync-core.js":case "sync-transport.js":mime="application/javascript";break;
             case "style.css":mime="text/css";break;
             case "icon.svg":mime="image/svg+xml";break;
             case "icon-192.png":case "icon-512.png":mime="image/png";break;
@@ -365,7 +365,43 @@ public final class MainActivity extends Activity {
         try { return new WebResourceResponse(mime,file.endsWith(".png")?null:"UTF-8",200,"OK",Collections.singletonMap("Cache-Control","no-store"),getAssets().open("web/"+file)); }
         catch(IOException e){ return denied(); }
     }
+    private static final String CLOUD_ORIGIN="https://bsowbjoufjdsvmwxgyim.supabase.co";
+    private static final String CLOUD_PUBLIC_KEY="sb_publishable_zN3tPJ4t7clNruACIkVK-g_UR_AMIPf";
+    private final java.util.concurrent.ExecutorService cloudExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean allowedCloudPath(String path,String method){
+        if("POST".equals(method)&&"/auth/v1/token?grant_type=password".equals(path))return true;
+        if("POST".equals(method)&&"/rest/v1/passvault_vaults".equals(path))return true;
+        if("GET".equals(method))return path.matches("/rest/v1/passvault_vaults[?]user_id=eq[.][0-9a-fA-F-]{36}&select=user_id,revision,envelope");
+        if("PATCH".equals(method))return path.matches("/rest/v1/passvault_vaults[?]user_id=eq[.][0-9a-fA-F-]{36}&revision=eq[.][0-9]{1,16}");
+        return false;
+    }
+    private void cloudResult(String id,int status,String body){
+        runOnUiThread(()->{if(web!=null&&!isFinishing()&&!isDestroyed())web.evaluateJavascript("window.pvCloudResponse&&window.pvCloudResponse("+JSONObject.quote(id)+","+status+","+JSONObject.quote(body)+")",null);});
+    }
+    private void performCloudRequest(String id,String path,String method,String auth,String body){
+        java.net.HttpURLConnection c=null;
+        try{
+            c=(java.net.HttpURLConnection)new java.net.URL(CLOUD_ORIGIN+path).openConnection();
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(10000);c.setUseCaches(false);
+            c.setRequestMethod(method);
+            c.setRequestProperty("apikey",CLOUD_PUBLIC_KEY);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json");c.setRequestProperty("Prefer","return=representation");
+            if(!auth.isEmpty())c.setRequestProperty("Authorization",auth);
+            if(!"GET".equals(method)){c.setDoOutput(true);try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}}
+            int status=c.getResponseCode();
+            if(status<200||status>=300){cloudResult(id,status,"{}");return;}
+            try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>2200000)throw new IOException("response too large");out.write(buf,0,n);}
+                cloudResult(id,status,new String(out.toByteArray(),StandardCharsets.UTF_8));
+            }
+        }catch(Exception e){cloudResult(id,503,"{}");}finally{if(c!=null)c.disconnect();}
+    }
     public final class NativeBridge {
+        @JavascriptInterface public void cloudRequest(String id,String path,String method,String auth,String body){
+            if(id==null||path==null||method==null||auth==null||body==null||id.length()>40||path.length()>250||auth.length()>8192||body.length()>2200000||!allowedCloudPath(path,method)){return;}
+            if(!path.startsWith("/auth/")&&!auth.matches("Bearer [A-Za-z0-9_.-]+")){cloudResult(id,403,"{}");return;}
+            if(path.startsWith("/auth/")&&(!auth.isEmpty()||body.length()>2048)){cloudResult(id,403,"{}");return;}
+            try{cloudExecutor.execute(()->performCloudRequest(id,path,method,auth,body));}catch(Exception e){cloudResult(id,503,"{}");}
+        }
         @JavascriptInterface public void checkForUpdate(){runOnUiThread(()->checkUpdate(true));}
         @JavascriptInterface public void autoCheckUpdate(){runOnUiThread(()->{if(foreground&&!bioActive)checkUpdate(false);});}
         @JavascriptInterface public boolean isForeground(){return foreground;}
@@ -456,6 +492,7 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy(){
+        cloudExecutor.shutdownNow();
         cancelUpdateDownload=true;updateGeneration++;dismissUpdateProgress();
         handler.removeCallbacksAndMessages(null);
         if(web!=null){web.removeJavascriptInterface("VaultNative");web.destroy();}

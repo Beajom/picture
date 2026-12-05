@@ -4,25 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#123f45">
-  <meta name="description" content="PrivateVault 私密密码管家：本机加密、离线使用、无需注册。">
+  <meta name="description" content="PassVault 私密密码管家：本机加密、离线使用、无需注册。">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="PrivateVault">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="apple-mobile-web-app-title" content="PassVault">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://bsowbjoufjdsvmwxgyim.supabase.co; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=5">
-  <title>PrivateVault · 密码管家</title>
+  <link rel="stylesheet" href="./style.css?v=6">
+  <title>PassVault · 密码管家</title>
   <script src="./install-v3.js"></script>
-  <script src="./app.js?v=5" defer></script>
+  <script src="./sync-core.js" defer></script>
+  <script src="./sync-transport.js" defer></script>
+  <script src="./app.js?v=6" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
         <img src="./icon.svg" alt="" class="brand-icon">
-        <div><strong>PrivateVault</strong><small>PRIVATE SECURITY MANAGER</small></div>
+        <div><strong>PassVault</strong><small>PRIVATE SECURITY MANAGER</small></div>
       </div>
       <div class="top-actions"><details id="installGuide" class="install-guide"><summary class="top-lock" id="installApp">安装 APP</summary><div class="install-panel"><h2>安装密码管家</h2><p id="installState" class="install-state" role="status">安装方法取决于当前浏览器。</p><button type="button" class="install-native primary-button full-button" id="nativeInstall" hidden>立即安装到设备</button><div class="install-platform"><strong>安卓手机</strong><p>使用系统 Chrome 浏览器打开本页，点击右上角 ⋮ → 安装应用（或添加到主屏幕）。</p></div><div class="install-platform"><strong>iPhone / iPad</strong><p>使用 Safari 打开本页，点击分享按钮 → 添加到主屏幕 → 添加。</p></div><div class="install-platform"><strong>Windows 电脑</strong><p>使用 Chrome 或 Edge，打开浏览器菜单，选择安装应用。</p></div><p class="install-footnote">微信等内置浏览器可能不支持安装。请使用系统浏览器，不要清除网站数据，以免丢失保险箱。当前是 PWA 网页应用，不是 APK 安装包。</p><button type="button" id="closeInstallGuide" class="secondary-button full-button">关闭</button></div></details><button id="lockNow" class="top-lock" type="button" hidden>锁定</button></div>
     </header>
@@ -47,10 +49,11 @@
             <strong>主密码只由你掌握</strong>
             <span>没有找回入口。请牢记主密码，并定期导出加密备份。</span>
           </div>
+          <button id="cloudRestoreAtGate" class="secondary-button full-button" type="button" hidden>从云端恢复保险箱</button>
           <button id="restoreAtGate" class="text-button full-button" type="button">从加密备份恢复</button>
           <p id="gateError" class="error-text" role="alert"></p>
         </div>
-        <p class="gate-foot">AES-256-GCM · PBKDF2-SHA256 · 本机加密 · 无需注册</p>
+        <p class="gate-foot">AES-256-GCM · PBKDF2-SHA256 · 本机加密 · 可选云同步</p>
       </section>
 
       <section id="appScreen" hidden>
@@ -137,7 +140,7 @@
             <button id="lockFromSettings" class="setting-action" type="button"><span>立即锁定保险箱</span><b>›</b></button>
           </div>
           <div class="settings-card">
-            <div class="settings-title">数据备份</div>
+            <div class="settings-title">多设备加密同步 · V3.0 测试版</div><p class="settings-desc" id="cloudStatus" role="status" aria-live="polite">未登录云同步，本机仍可离线使用</p><button id="cloudConnect" type="button" class="setting-action"><span>登录云同步<small>使用独立云端账户，不是保险箱主密码</small></span><b>›</b></button><button id="cloudNow" type="button" class="setting-action" hidden><span>立即同步<small>已登录并解锁时自动检查</small></span><b>↻</b></button><button id="cloudExport" type="button" class="setting-action" hidden><span>导出云端密文备份<small>用于冲突处理</small></span><b>↓</b></button><button id="cloudDisconnect" type="button" class="setting-action" hidden><span>退出云同步<small>保留本机保险箱</small></span><b>›</b></button></div><div class="settings-card"><div class="settings-title">数据备份</div>
             <p class="settings-desc">备份文件只包含加密数据。换设备时，用同一个主密码恢复。</p>
             <button id="exportBackup" class="setting-action" type="button"><span>导出加密备份 <small>保存 .vault.json 文件</small></span><b>↓</b></button>
             <button id="restoreFromSettings" class="setting-action" type="button"><span>恢复加密备份 <small>验证主密码后再导入</small></span><b>↑</b></button>
@@ -151,7 +154,7 @@
             <div class="settings-title">危险操作</div>
             <button id="deleteVault" class="setting-action danger-action" type="button"><span>删除本机保险箱 <small>删除后只能通过已有备份恢复</small></span><b>›</b></button>
           </div>
-          <div class="about-note"><strong>PrivateVault</strong><span>数据只保存在当前浏览器的本机加密存储中，不提供云端同步。请把加密备份保存在安全的位置。</span></div>
+          <div class="about-note"><strong>PassVault</strong><span>默认仅保存在本机；启用云同步后，仅上传加密保险箱。请把加密备份保存在安全的位置。</span></div>
         </section>
       </section>
     </main>
@@ -165,6 +168,7 @@
     </nav>
   </div>
 
+  <dialog id="cloudDialog" class="modal"><form id="cloudForm" autocomplete="off"><div class="modal-heading"><div><div class="eyebrow">ENCRYPTED SYNC</div><h2 id="cloudTitle">连接云保险箱</h2></div><button type="button" class="close-button" data-close="cloudDialog" aria-label="关闭">×</button></div><p class="modal-intro">云端账户密码与保险箱主密码必须不同。服务器仅保存加密后的保险箱数据。此版本仅用于测试账号。</p><label for="cloudEmail">云端登录邮箱</label><input id="cloudEmail" type="email" maxlength="254" required autocomplete="off"><label for="cloudPassword">云端账户密码</label><input id="cloudPassword" type="password" maxlength="256" required autocomplete="off"><div id="cloudMasterWrap" hidden><label for="cloudMaster">云端保险箱的主密码（仅在本机验证）</label><input id="cloudMaster" type="password" maxlength="1024" autocomplete="off"></div><p class="error-text" id="cloudError" role="alert"></p><div class="modal-actions"><button type="button" class="secondary-button" data-close="cloudDialog">取消</button><button type="submit" class="primary-button">安全连接</button></div></form></dialog>
   <dialog id="entryDialog" class="modal">
     <form id="entryForm">
       <div class="modal-heading"><div><div class="eyebrow">ACCOUNT DETAILS</div><h2 id="entryDialogTitle">新增账号</h2></div><button type="button" class="close-button" data-close="entryDialog">×</button></div>

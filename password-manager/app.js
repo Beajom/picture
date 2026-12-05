@@ -15,6 +15,7 @@ const categories = ['电商平台','邮箱','金融与支付','社交媒体','�
 const categoryIcons = {'电商平台':'▣','邮箱':'✉','金融与支付':'◇','社交媒体':'◎','办公软件':'▤','服务器与网站':'⌘','供应商':'▥','个人生活':'♡','其他':'✦'};
 const filters = ['全部账号','收藏'].concat(categories);
 let dbPromise = null;
+let vaultEpoch=0;
 let masterKey = null;
 let vaultSalt = null;
 let records = [];
@@ -53,6 +54,7 @@ function toast(message) {
   toastTimer = setTimeout(() => { box.hidden = true; }, 3200);
 }
 function showGate(existing) {
+  $('cloudRestoreAtGate').hidden=existing;
   $('gateScreen').hidden = false;
   $('appScreen').hidden = true;
   $('bottomNav').hidden = true;
@@ -69,6 +71,7 @@ function showGate(existing) {
   $('masterPassword').focus();
 }
 function showApp() {
+  cloudRender();
   $('gateScreen').hidden = true;
   $('appScreen').hidden = false;
   $('bottomNav').hidden = false;
@@ -98,7 +101,7 @@ async function readStoredVault() {
     request.onerror = () => reject(request.error || new Error('读取本机数据失败'));
   });
 }
-async function writeStoredVault(envelope, expectedRevision) {
+async function writeStoredVault(envelope, expectedRevision, checkpoint, expectedEpoch=vaultEpoch) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -108,12 +111,13 @@ async function writeStoredVault(envelope, expectedRevision) {
     let conflict = false;
     request.onsuccess = () => {
       const currentRevision = request.result ? request.result.revision : 0;
-      if (currentRevision !== expectedRevision) {
+      if (currentRevision !== expectedRevision || expectedEpoch!==vaultEpoch) {
         conflict = true;
         tx.abort();
         return;
       }
-      store.put({id:VAULT_ID, envelope:envelope, revision:nextRevision});
+      const sync=checkpoint===undefined?(request.result?.sync||null):checkpoint;
+      store.put({id:VAULT_ID, envelope:envelope, revision:nextRevision,sync});
     };
     tx.oncomplete = () => resolve(nextRevision);
     tx.onabort = () => reject(new Error(conflict ? '保险箱已在其他窗口更改，请重新解锁' : '本机保存失败，请重试'));
@@ -295,17 +299,23 @@ $('unlockForm').addEventListener('submit', async event => {
   }
 });
 async function saveRecords(nextRecords) {
-  if (!masterKey) throw new Error('保险箱已锁定');
-  const nextEnvelope = await encryptEnvelope(nextRecords, masterKey, vaultSalt);
-  const nextRevision = await writeStoredVault(nextEnvelope, revision);
-  records = nextRecords;
-  revision = nextRevision;
-  currentEnvelope = nextEnvelope;
-  if (channel) channel.postMessage({type:'changed'});
-  renderAll();
-  resetAutoLock();
+  if (!masterKey || busy) throw new Error('请等待当前操作完成');
+  busy=true;
+  const epoch=vaultEpoch,key=masterKey,expected=revision;
+  try{
+    const nextEnvelope=await encryptEnvelope(nextRecords,key,vaultSalt);
+    if(epoch!==vaultEpoch||key!==masterKey)throw Error('保险箱已锁定');
+    const nextRevision=await writeStoredVault(nextEnvelope,expected,undefined,epoch);
+    if(epoch!==vaultEpoch||key!==masterKey)return;
+    records=nextRecords;revision=nextRevision;currentEnvelope=nextEnvelope;
+    if(channel)channel.postMessage({type:'changed'});
+    renderAll();resetAutoLock();
+  }finally{busy=false;}
+  cloudSchedule();
 }
 function lockVault(showMessage) {
+  vaultEpoch++;
+  cloudEndSession();
   clearTimeout(lockTimer);
   masterKey = null;
   vaultSalt = null;
@@ -317,6 +327,7 @@ function lockVault(showMessage) {
   closeDialog('entryCategorySheet');
   document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
   $('detailFields').replaceChildren();
+  document.querySelectorAll('form').forEach(form=>form.reset());
   $('vaultList').replaceChildren();
   $('favoriteList').replaceChildren();
   $('recentList').replaceChildren();
@@ -383,6 +394,7 @@ function accountRow(record) {
   star.setAttribute('aria-label', record.favorite ? '取消收藏' : '加入收藏');
   star.textContent = record.favorite ? '★' : '☆';
   star.addEventListener('click', async () => {
+    if(busy)return toast('正在处理，请稍后再试');
     try { await saveRecords(records.map(item => item.id === record.id ? {...item, favorite:!item.favorite, updated:new Date().toISOString()} : item)); }
     catch (error) { toast(error.message || '保存失败'); lockVault(false); }
   });
@@ -554,6 +566,7 @@ $('entryCategorySheet').addEventListener('click',event=>{
   if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeDialog('entryCategorySheet');
 });
 function openEditor(record) {
+  if(busy)return toast('正在处理，请稍后再试');
   editingId = record ? record.id : null;
   $('entryForm').reset();
   $('entryDialogTitle').textContent = record ? '编辑账号' : '新增账号';
@@ -667,7 +680,7 @@ $('editEntry').addEventListener('click', () => {
   if (record) openEditor(record);
 });
 $('deleteEntry').addEventListener('click', async () => {
-  if (!selectedId || !confirm('确定删除这条账号记录吗？')) return;
+  if (busy || !selectedId || !confirm('确定删除这条账号记录吗？')) return;
   try {
     await saveRecords(records.filter(item => item.id !== selectedId));
     selectedId = null;
@@ -718,6 +731,7 @@ $('makeEntryPassword').addEventListener('click', () => {
   } catch (error) { toast(error.message); }
 });
 function openRestore() {
+  if(busy)return toast('正在处理，请稍后再试');
   $('restoreForm').reset();
   $('restoreError').textContent = '';
   openDialog('restoreDialog');
@@ -737,6 +751,7 @@ $('restoreForm').addEventListener('submit', async event => {
     const parsed = JSON.parse(await file.text());
     const opened = await decryptEnvelope(parsed, $('backupPassword').value);
     const existing = await readStoredVault();
+    if(existing?.sync)throw Error('已关联云保险箱，暂不支持直接替换，请先导出两端备份并联系处理。');
     if (existing && !confirm('恢复操作会替换当前设备的保险箱。建议先导出当前备份。确定继续吗？')) return;
     const nextEnvelope = await encryptEnvelope(opened.records, opened.key, opened.salt);
     const nextRevision = await writeStoredVault(nextEnvelope, existing ? existing.revision : 0);
@@ -778,6 +793,7 @@ $('changeMasterForm').addEventListener('submit', async event => {
     const newPassword = $('newMasterPassword').value;
     if (newPassword.length < 12) throw new Error('新主密码至少需要 12 位');
     if (newPassword !== $('confirmNewMasterPassword').value) throw new Error('两次输入的新主密码不一致');
+    if((await readStoredVault())?.sync)throw Error('同步保险箱暂不支持更换主密码，请保留现有主密码。');
     await decryptEnvelope(currentEnvelope, oldPassword);
     const newSalt = randomBytes(16);
     const newKey = await deriveKey(newPassword, newSalt);
@@ -812,6 +828,8 @@ $('persistStorage').addEventListener('click', async () => {
   } catch (_) { toast('当前浏览器不支持持久化存储申请'); }
 });
 $('deleteVault').addEventListener('click', async () => {
+  if(busy)return;
+  if((await readStoredVault())?.sync)return toast('已同步保险箱不能直接删除；请先导出加密备份。');
   if (!confirm('确定删除本机保险箱及其中全部账号吗？')) return;
   if (!confirm('最后确认：没有加密备份将无法恢复这些数据。')) return;
   try {
@@ -887,4 +905,153 @@ async function start() {
     renderBootError('初始化失败：' + (error.message || '无法读取本机存储'));
   }
 }
+
+// V3 isolated test client. Cloud tokens are memory-only; never store master password.
+const PV_CONFIG=Object.freeze({url:"https://bsowbjoufjdsvmwxgyim.supabase.co",key:"sb_publishable_zN3tPJ4t7clNruACIkVK-g_UR_AMIPf"});
+const PV_CORE=window.PassVaultSyncCore;
+let pvCloud=null,pvCloudUser=null,pvCloudGeneration=0,pvCloudTimer=null,pvCloudRemote=null,pvCloudStatus='未登录云同步，本机仍可离线使用',pvCloudRestore=false;
+const cloudPending=new Map();
+window.pvCloudResponse=(id,status,body)=>{
+  const cb=cloudPending.get(id);if(!cb)return;
+  cloudPending.delete(id);clearTimeout(cb.timer);cb.resolve({status,ok:status>=200&&status<300,json:async()=>JSON.parse(body)});
+};
+async function pvCloudRequest(address,options){
+  const u=new URL(address);
+  if(u.origin!==PV_CONFIG.url)throw Error('Invalid sync host');
+  if(window.VaultNative){
+    const id=toBase64(randomBytes(18));return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{cloudPending.delete(id);reject(Error('Network timeout'));},18000);
+      cloudPending.set(id,{resolve,reject,timer});
+      try{VaultNative.cloudRequest(id,u.pathname+u.search,options.method,options.headers.Authorization||'',options.body||'');}
+      catch(e){clearTimeout(timer);cloudPending.delete(id);reject(Error('Network unavailable'));}
+    });
+  }
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  try{const r=await fetch(address,{...options,signal:controller.signal});const body=await r.text();if(body.length>2200000)throw Error('Response too large');return {status:r.status,ok:r.ok,json:async()=>JSON.parse(body)};}
+  finally{clearTimeout(timer);}
+}
+function cloudRender(){
+  $('cloudStatus').textContent=pvCloudStatus;
+  $('cloudConnect').hidden=!!pvCloudUser;
+  $('cloudNow').hidden=!pvCloudUser;
+  $('cloudDisconnect').hidden=!pvCloudUser;
+  $('cloudExport').hidden=!pvCloudUser||!pvCloudRemote;
+}
+function cloudStatus(s){pvCloudStatus=s;cloudRender();}
+function cloudEndSession(){
+  pvCloudGeneration++;clearTimeout(pvCloudTimer);pvCloudTimer=null;
+  if(pvCloud)pvCloud.signOut();pvCloud=null;pvCloudUser=null;pvCloudRemote=null;
+  for(const [id,cb] of cloudPending){clearTimeout(cb.timer);cb.reject(Error('Session ended'));}cloudPending.clear();
+  $('cloudForm').reset();cloudStatus('未登录云同步，本机仍可离线使用');
+}
+function cloudSchedule(delay=1500){
+  clearTimeout(pvCloudTimer);
+  if(!masterKey||!pvCloudUser)return;
+  pvCloudTimer=setTimeout(()=>cloudSync(false),delay);
+}
+async function cloudOpen(restore){
+  if(busy)return;
+  if(restore&&(await readStoredVault()||legacyEnvelope))return toast('已有本机数据，请先解锁');
+  if(!restore&&!masterKey)return;
+  pvCloudRestore=restore;
+  $('cloudForm').reset();$('cloudError').textContent='';
+  $('cloudTitle').textContent=restore?'从云端恢复':'连接云保险箱';
+  $('cloudMasterWrap').hidden=!restore;$('cloudMaster').required=restore;
+  openDialog('cloudDialog');
+}
+$('cloudConnect').addEventListener('click',()=>cloudOpen(false));
+$('cloudRestoreAtGate').addEventListener('click',()=>cloudOpen(true));
+$('cloudDialog').addEventListener('close',()=>{if(!busy)$('cloudForm').reset();});
+$('cloudDisconnect').addEventListener('click',()=>cloudEndSession());
+$('cloudNow').addEventListener('click',()=>cloudSync(true));
+$('cloudExport').addEventListener('click',()=>{
+  if(!masterKey||!pvCloudRemote||!pvCloudUser)return;
+  downloadText(JSON.stringify(pvCloudRemote.envelope,null,2),'PassVault-cloud-backup.vault.json','application/json');
+});
+$('cloudForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(busy)return;
+  const restore=pvCloudRestore,epoch=vaultEpoch,gen=++pvCloudGeneration;
+  const cloudPassword=$('cloudPassword').value,master=restore?$('cloudMaster').value:null,email=$('cloudEmail').value.trim();
+  $('cloudPassword').value='';$('cloudMaster').value='';$('cloudError').textContent='';
+  if(cloudPassword.length<12){$('cloudError').textContent='云端账户密码至少12位';return;}
+  busy=true;const submit=$('cloudForm').querySelector('button[type=submit]');submit.disabled=true;
+  try{
+    if(restore){
+      if(cloudPassword===master)throw Error('云端账户密码不能与主密码相同');
+      if(await readStoredVault()||legacyEnvelope)throw Error('本机已有数据，禁止直接覆盖');
+    }else{
+      if(!masterKey||!currentEnvelope)throw Error('保险箱已锁定');
+      let same=false;
+      try{await decryptEnvelope(currentEnvelope,cloudPassword);same=true;}catch(_){}
+      if(same)throw Error('云端账户密码不能与主密码相同');
+    }
+    if(gen!==pvCloudGeneration||epoch!==vaultEpoch||!$('cloudDialog').open||document.hidden)throw Error('登录已取消');
+    const session=window.PassVaultSyncTransport.createTransport(PV_CONFIG,pvCloudRequest);
+    const auth=await session.signIn(email,cloudPassword);
+    if(gen!==pvCloudGeneration||epoch!==vaultEpoch||!$('cloudDialog').open||document.hidden){session.signOut();throw Error('登录已取消');}
+    const stored=await readStoredVault();
+    if(stored?.sync&&stored.sync.userId!==auth.userId)throw Error('本机已绑定其他云账户，禁止覆盖');
+    if(restore){
+      const row=await session.read(PV_CORE);if(!row)throw Error('云端尚无保险箱，请先在原设备上传');
+      const opened=await decryptEnvelope(row.envelope,master);
+      if(gen!==pvCloudGeneration||epoch!==vaultEpoch||!$('cloudDialog').open||document.hidden||await readStoredVault())throw Error('本机状态已改变，恢复已停止');
+      const r=await writeStoredVault(row.envelope,0,{userId:auth.userId,revision:row.revision,envelope:row.envelope},epoch);
+      if(gen!==pvCloudGeneration||epoch!==vaultEpoch)return;
+      pvCloud=session;pvCloudUser=auth.userId;
+      await openUnlocked(row.envelope,opened,r);
+    }else{pvCloud=session;pvCloudUser=auth.userId;}
+    $('cloudForm').reset();closeDialog('cloudDialog');cloudStatus('已连接，准备同步');
+  }catch(err){if(gen===pvCloudGeneration){cloudEndSession();$('cloudError').textContent=err.name==='OperationError'?'主密码错误或密文无法验证':String(err.message||'连接失败');}}
+  finally{busy=false;submit.disabled=false;}
+  if(pvCloudUser)cloudSync(true);
+});
+async function cloudSync(manual){
+  if(!masterKey||!pvCloud||!pvCloudUser)return;
+  if(busy||document.querySelector('dialog[open]')){if(manual)toast('请先关闭编辑窗口');cloudSchedule(10000);return;}
+  const gen=pvCloudGeneration,epoch=vaultEpoch,local=currentEnvelope,localRevision=revision,key=masterKey,user=pvCloudUser,session=pvCloud;
+  const alive=()=>gen===pvCloudGeneration&&epoch===vaultEpoch&&masterKey===key&&revision===localRevision&&currentEnvelope===local&&!document.hidden;
+  busy=true;cloudStatus('正在检查云端版本…');
+  try{
+    const stored=await readStoredVault();
+    if(!alive()||!stored||stored.revision!==localRevision)throw Error('本机版本已改变，请重新解锁');
+    const cp=stored.sync||null;
+    if(cp&&cp.userId!==user)throw Error('云端账户与本机绑定不一致');
+    const remote=await session.read(PV_CORE);
+    if(!alive())return;
+    pvCloudRemote=remote;
+    let plan=PV_CORE.plan(local,remote,cp?{revision:cp.revision,envelope:cp.envelope}:null);
+    if(plan.action==='confirm_initial_upload'){
+      if(!manual){cloudStatus('首次连接，请点击立即同步并确认上传');return;}
+      if(!confirm('云端没有保险箱。是否将本机保险箱加密上传？不会上传明文。')){cloudStatus('首次同步未确认');return;}
+      plan={action:'push',expectedRevision:0};
+    }
+    let next=local,nextRecords=null,base=remote;
+    if(plan.action==='push'){
+      if(!alive())return;
+      base=await session.push(PV_CORE,local,plan.expectedRevision);
+      if(!alive())return;
+      if(base.conflict){cloudStatus('其他设备已更新，本机数据保留，请再次同步');return;}
+    }else if(plan.action==='pull'){
+      if(remote.envelope.salt!==local.salt)throw Error('云端主密码已变化，停止自动同步');
+      const iv=fromBase64(remote.envelope.iv),ct=fromBase64(remote.envelope.ciphertext);
+      if(iv.length!==12||ct.length<16)throw Error('云端密文格式异常');
+      const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:enc.encode(AAD_V2)},key,ct);
+      nextRecords=normalizeRecords(JSON.parse(dec.decode(plain)).records);
+      next=remote.envelope;
+    }else if(plan.action==='noop'){cloudStatus('已同步 · '+new Date().toLocaleTimeString());return;}
+    else if(plan.action!=='checkpoint'){
+      cloudStatus('同步暂停：两端数据不同或密钥已变化。两份数据均保留，请导出本机及云端密文备份。');return;
+    }
+    if(!alive()||!base)return;
+    if(cp&&cp.revision===base.revision&&PV_CORE.canonical(cp.envelope)===PV_CORE.canonical(base.envelope)&&next===local){cloudStatus('已同步 · '+new Date().toLocaleTimeString());return;}
+    const r=await writeStoredVault(next,localRevision,{userId:user,revision:base.revision,envelope:base.envelope},epoch);
+    if(!alive())return;
+    revision=r;currentEnvelope=next;pvCloudRemote=base;if(nextRecords!==null)records=nextRecords;
+    if(channel)channel.postMessage({type:'changed'});
+    renderAll();cloudStatus('已同步 · '+new Date().toLocaleTimeString());
+  }catch(err){if(gen===pvCloudGeneration){const msg=String(err.message||'同步失败');if(/sign-in required|401|403/i.test(msg)){cloudEndSession();cloudStatus('云端会话已失效，请重新登录');}else cloudStatus('同步未完成，本机数据已保留：'+msg);}}
+  finally{busy=false;if(pvCloudUser&&masterKey)cloudSchedule(30000);}
+}
+window.addEventListener('online',()=>cloudSchedule());
+
 start();
