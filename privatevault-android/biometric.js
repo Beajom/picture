@@ -87,5 +87,6 @@ window.pvBiometricResult=async(type,value,salt,token)=>{
   finally{if(raw)raw.fill(0);}
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pvAutoReady)setTimeout(pvMaybeAuto,250);});
-$('checkUpdateButton').addEventListener('click',()=>VaultNative.checkForUpdate());
+window.pvUpdateStatus=(message,isBusy)=>{const status=$('updateStatus');if(status)status.textContent=message;const button=$('checkUpdateButton');if(button)button.setAttribute('aria-busy',String(isBusy));};
+$('checkUpdateButton').addEventListener('click',()=>{window.pvUpdateStatus('正在检查新版本…',true);VaultNative.checkForUpdate();});
 function pvAfterUnlock(){if(!pvUpdateChecked){pvUpdateChecked=true;setTimeout(()=>{if(masterKey&&!document.hidden)VaultNative.autoCheckUpdate();},1200);}}

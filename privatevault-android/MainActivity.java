@@ -36,26 +36,46 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/assets/";
     private WebView web;
     private boolean updateBusy=false;
-    private static final String UPDATE_URL="https://github.com/Beajom/picture/releases/download/privatevault-updates/privatevault-version.json";
-    private void updateMessage(String message){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,message,Toast.LENGTH_LONG).show();});}
-    private java.net.HttpURLConnection openUpdateConnection(String address)throws Exception{
+    private boolean manualUpdateRequested=false;
+    private boolean checkingUpdate=false;
+    private int updateGeneration=0;
+    private volatile boolean cancelUpdateDownload=false;
+    private android.app.ProgressDialog updateProgress;
+    private JSONObject cachedVersion;
+    private long cachedVersionAt=0;
+    private long lastAutoCheck=0;
+    private final String metadataFast="https://raw.githubusercontent.com/Beajom/picture/passvault-updates/passvault-version.json";
+    private final String metadataFallback="https://github.com/Beajom/picture/releases/download/privatevault-updates/privatevault-version.json";
+    private void updateMessage(String message){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,message,Toast.LENGTH_SHORT).show();});}
+    private void updateState(String message,boolean busy){
+        runOnUiThread(()->{if(web!=null&&!isFinishing()&&!isDestroyed())web.evaluateJavascript("if(window.pvUpdateStatus)window.pvUpdateStatus("+JSONObject.quote(message)+","+busy+")",null);});
+    }
+    private java.net.HttpURLConnection openUpdateConnection(String address,boolean metadata,long deadline)throws Exception{
         java.net.URL url=new java.net.URL(address);
         for(int i=0;i<6;i++){
             String host=url.getHost().toLowerCase(java.util.Locale.ROOT);
-            if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||!(url.getPort()==-1||url.getPort()==443)||!(host.equals("github.com")||host.equals("release-assets.githubusercontent.com")||host.equals("objects.githubusercontent.com")))throw new IOException("Unexpected download host");
+            if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||!(url.getPort()==-1||url.getPort()==443)||!(host.equals("github.com")||host.equals("release-assets.githubusercontent.com")||host.equals("objects.githubusercontent.com")||(metadata&&host.equals("raw.githubusercontent.com"))))throw new IOException("Unexpected download host");
+            long remaining=deadline-android.os.SystemClock.elapsedRealtime();
+            if(remaining<=0)throw new java.net.SocketTimeoutException("Update timeout");
+            int limit=(int)Math.min(remaining,metadata?3500:12000);
             java.net.HttpURLConnection c=(java.net.HttpURLConnection)url.openConnection();
-            c.setConnectTimeout(10000);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);
-            int status=c.getResponseCode();
+            c.setConnectTimeout(limit);c.setReadTimeout(limit);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+            int status;
+            try{status=c.getResponseCode();}catch(Exception e){c.disconnect();throw e;}
             if(status>=300&&status<400){String target=c.getHeaderField("Location");c.disconnect();if(target==null)throw new IOException("Missing redirect");url=new java.net.URL(url,target);continue;}
             if(status!=200){c.disconnect();throw new IOException("HTTP "+status);}
             return c;
         }
         throw new IOException("Too many redirects");
     }
-    private byte[] fetchUpdateMetadata()throws Exception{
-        java.net.HttpURLConnection c=openUpdateConnection(UPDATE_URL);
+    private JSONObject fetchUpdateMetadata(String address,long deadline)throws Exception{
+        java.net.HttpURLConnection c=openUpdateConnection(address,true,deadline);
         try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>32768)throw new IOException("Version file too large");out.write(buf,0,n);}return out.toByteArray();
+            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>32768||android.os.SystemClock.elapsedRealtime()>deadline)throw new IOException("Version response exceeded limits");out.write(buf,0,n);}
+            JSONObject o=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
+            long v=o.getLong("versionCode");String label=o.getString("versionName"),digest=o.getString("sha256"),url=o.getString("apkUrl");
+            if(!getPackageName().equals(o.getString("packageName"))||v<1||!digest.matches("(?i)[0-9a-f]{64}")||!url.equals("https://github.com/Beajom/picture/releases/download/privatevault-v"+v+"/PrivateVault.apk")||label.length()>40)throw new IOException("Invalid metadata");
+            return o;
         }finally{c.disconnect();}
     }
     private long installedVersion()throws Exception{
@@ -70,55 +90,113 @@ public final class MainActivity extends Activity {
         return a!=null&&b!=null&&a.length==1&&b.length==1&&a[0].equals(b[0]);
     }
     private String hex(byte[] bytes){StringBuilder b=new StringBuilder();for(byte x:bytes)b.append(String.format(java.util.Locale.ROOT,"%02x",x&255));return b.toString();}
-    private void finishUpdate(){runOnUiThread(()->updateBusy=false);}
+
+    private void clearCheck(int request,String message,boolean toast){
+        if(request!=updateGeneration)return;
+        updateGeneration++;checkingUpdate=false;updateBusy=false;
+        updateState(message,false);if(toast)updateMessage(message);
+        manualUpdateRequested=false;
+    }
     private void checkUpdate(boolean manual){
-        if(!"com.beajom.privatevault".equals(getPackageName())){if(manual)updateMessage("预览版不可覆盖正式版，请安装固定签名版本");return;}
-        if(updateBusy)return;updateBusy=true;
+        if(!"com.beajom.privatevault".equals(getPackageName())){if(manual)updateMessage("请安装正式签名版本");return;}
+        if(updateBusy){
+            if(manual){manualUpdateRequested=true;updateMessage(checkingUpdate?"正在检查新版本…":"更新正在进行中");if(checkingUpdate)updateState("正在检查新版本…",true);}
+            return;
+        }
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!manual&&lastAutoCheck!=0&&now-lastAutoCheck<60000)return;
+        if(!manual)lastAutoCheck=now;
+        updateBusy=true;checkingUpdate=true;manualUpdateRequested=manual;
+        final int request=++updateGeneration;
+        if(manual)updateMessage("正在检查新版本…");
+        updateState("正在检查新版本…",true);
+        if(cachedVersion!=null&&now-cachedVersionAt<15000){
+            showVersionResult(request,cachedVersion);return;
+        }
+        final long deadline=now+12000;
+        handler.postDelayed(()->{if(request==updateGeneration&&checkingUpdate)clearCheck(request,"检查超时，请稍后重试",manualUpdateRequested);},12000);
         new Thread(()->{
             try{
-                JSONObject o=new JSONObject(new String(fetchUpdateMetadata(),StandardCharsets.UTF_8));
-                final long version=o.getLong("versionCode");final String label=o.getString("versionName");
-                final String digest=o.getString("sha256").toLowerCase(java.util.Locale.ROOT);
-                final String url=o.getString("apkUrl");
-                if(!getPackageName().equals(o.getString("packageName"))||!digest.matches("[0-9a-f]{64}")||!url.equals("https://github.com/Beajom/picture/releases/download/privatevault-v"+version+"/PrivateVault.apk")||label.length()>40)throw new IOException("Invalid metadata");
-                if(version<=installedVersion()){if(manual)updateMessage("当前已是最新版本");finishUpdate();return;}
-                runOnUiThread(()->{
-                    if(!foreground||isFinishing()||bioActive){updateBusy=false;return;}
-                    new android.app.AlertDialog.Builder(this).setTitle("发现新版本 "+label).setMessage("下载后由 Android 验证签名并确认安装，保留本机加密数据。").setNegativeButton("稍后",(d,x)->updateBusy=false).setPositiveButton("立即更新",(d,x)->downloadUpdate(url,digest,version)).setOnCancelListener(d->updateBusy=false).show();
-                });
-            }catch(Exception e){if(manual)updateMessage("暂时无法获取正式更新，请稍后重试");finishUpdate();}
+                JSONObject o;
+                try{o=fetchUpdateMetadata(metadataFast+"?t="+(System.currentTimeMillis()/60000),Math.min(deadline,android.os.SystemClock.elapsedRealtime()+4500));}
+                catch(Exception primary){o=fetchUpdateMetadata(metadataFallback,deadline);}
+                final JSONObject result=o;
+                runOnUiThread(()->{if(request!=updateGeneration||!checkingUpdate)return;cachedVersion=result;cachedVersionAt=android.os.SystemClock.elapsedRealtime();showVersionResult(request,result);});
+            }catch(Exception e){runOnUiThread(()->{if(request==updateGeneration&&checkingUpdate)clearCheck(request,"网络连接失败，请重试",manualUpdateRequested);});}
         },"pv-update-check").start();
     }
-    private void downloadUpdate(String url,String digest,long version){
-        updateMessage("正在下载并验证更新");
+    private void showVersionResult(int request,JSONObject o){
+        if(request!=updateGeneration||!checkingUpdate)return;
+        try{
+            long version=o.getLong("versionCode");String label=o.getString("versionName"),digest=o.getString("sha256").toLowerCase(java.util.Locale.ROOT),url=o.getString("apkUrl");
+            if(version<=installedVersion()){clearCheck(request,"当前已是最新版本",manualUpdateRequested);return;}
+            checkingUpdate=false;manualUpdateRequested=false;
+            updateState("发现新版本 "+label,true);
+            if(!foreground||isFinishing()||isDestroyed()||bioActive){clearCheck(request,"发现新版，请在设置中检查更新",false);return;}
+            new android.app.AlertDialog.Builder(this).setTitle("发现新版本 "+label).setMessage("下载并验证签名后，由系统确认安装。原有账号和密码保持不变。").setNegativeButton("稍后",(d,x)->clearCheck(request,"发现新版 "+label,false)).setPositiveButton("立即更新",(d,x)->downloadUpdate(request,url,digest,version)).setOnCancelListener(d->clearCheck(request,"发现新版 "+label,false)).show();
+        }catch(Exception e){clearCheck(request,"版本信息异常，请重试",manualUpdateRequested);}
+    }
+    private void downloadUpdate(int request,String url,String digest,long version){
+        if(request!=updateGeneration)return;
+        cancelUpdateDownload=false;
+        updateState("正在下载更新…",true);
+        updateProgress=new android.app.ProgressDialog(this);
+        updateProgress.setTitle("正在更新 PassVault");
+        updateProgress.setMessage("正在连接下载服务器…");
+        updateProgress.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        updateProgress.setMax(100);updateProgress.setIndeterminate(true);
+        updateProgress.setCancelable(false);
+        updateProgress.setButton(android.content.DialogInterface.BUTTON_NEGATIVE,"取消",(d,x)->{cancelUpdateDownload=true;updateState("正在取消下载…",true);});
+        updateProgress.show();
         new Thread(()->{
             File file=new File(getCacheDir(),"privatevault-update.apk");
+            File part=new File(getCacheDir(),"privatevault-update.part");
             try{
-                java.net.HttpURLConnection c=openUpdateConnection(url);
+                final long deadline=android.os.SystemClock.elapsedRealtime()+120000;
+                java.net.HttpURLConnection c=openUpdateConnection(url,false,deadline);
+                long length=c.getContentLengthLong();
                 java.security.MessageDigest hash=java.security.MessageDigest.getInstance("SHA-256");
-                try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(file)){
-                    byte[] buf=new byte[16384];int n;long total=0;
-                    while((n=in.read(buf))!=-1){total+=n;if(total>40L*1024*1024)throw new IOException("APK too large");hash.update(buf,0,n);out.write(buf,0,n);}
+                try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(part)){
+                    byte[] buf=new byte[16384];int n;long total=0,lastProgress=0;
+                    while((n=in.read(buf))!=-1){
+                        if(cancelUpdateDownload||android.os.SystemClock.elapsedRealtime()>deadline)throw new IOException("Download cancelled or timed out");
+                        total+=n;if(total>40L*1024*1024)throw new IOException("APK too large");hash.update(buf,0,n);out.write(buf,0,n);
+                        long now=android.os.SystemClock.elapsedRealtime();
+                        if(now-lastProgress>=150){
+                            lastProgress=now;final long count=total;final int percent=length>0?(int)Math.min(100,total*100/length):-1;
+                            runOnUiThread(()->{if(request!=updateGeneration||updateProgress==null)return;String status=percent>=0?"下载中 "+percent+"%":"已下载 "+(count/1024)+" KB";updateProgress.setMessage(status);if(percent>=0){updateProgress.setIndeterminate(false);updateProgress.setProgress(percent);}updateState(status,true);});
+                        }
+                    }
                 }finally{c.disconnect();}
+                if(cancelUpdateDownload)throw new IOException("Cancelled");
+                runOnUiThread(()->{if(request==updateGeneration&&updateProgress!=null){updateProgress.setProgress(100);updateProgress.setMessage("正在验证安装包签名…");updateState("正在验证签名…",true);}});
                 if(!digest.equals(hex(hash.digest())))throw new IOException("Hash mismatch");
                 int flags=Build.VERSION.SDK_INT>=28?android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES:android.content.pm.PackageManager.GET_SIGNATURES;
-                android.content.pm.PackageInfo a=getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(),flags);
+                android.content.pm.PackageInfo a=getPackageManager().getPackageArchiveInfo(part.getAbsolutePath(),flags);
                 if(a==null||!getPackageName().equals(a.packageName)||(Build.VERSION.SDK_INT>=28?a.getLongVersionCode():a.versionCode)!=version||version<=installedVersion()||!sameSigner(a))throw new SecurityException("Package or signer mismatch");
+                if(cancelUpdateDownload)throw new IOException("Cancelled");
+                if(file.exists()&&!file.delete())throw new IOException("Unable to replace cached APK");
+                if(!part.renameTo(file))throw new IOException("Unable to stage APK");
                 runOnUiThread(()->{
-                    updateBusy=false;
-                    if(!foreground||isFinishing())return;
+                    if(request!=updateGeneration)return;
+                    dismissUpdateProgress();clearCheck(request,"下载完成，签名验证通过",false);
+                    if(!foreground||isFinishing()||isDestroyed())return;
                     if(!getPackageManager().canRequestPackageInstalls()){
-                        new android.app.AlertDialog.Builder(this).setTitle("允许应用内更新").setMessage("请允许 PrivateVault 安装应用，然后返回设置再次检查更新。").setNegativeButton("取消",null).setPositiveButton("打开系统设置",(d,x)->startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())))).show();return;
+                        new android.app.AlertDialog.Builder(this).setTitle("允许应用内更新").setMessage("请允许 PassVault 安装应用，授权后返回即可继续。").setNegativeButton("取消",null).setPositiveButton("打开系统设置",(d,x)->{try{startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),42);}catch(Exception e){updateMessage("无法打开系统设置");}}).show();return;
                     }
-                    Intent i=new Intent(Intent.ACTION_VIEW);
-                    i.setDataAndType(Uri.parse("content://"+getPackageName()+".updates/verified.apk"),"application/vnd.android.package-archive");
-                    i.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    try{startActivity(i);}catch(Exception e){updateMessage("系统未能打开安装器");}
+                    installVerifiedUpdate();
                 });
-            }catch(Exception e){file.delete();updateMessage("更新未通过安全验证或下载失败，原数据未修改");finishUpdate();}
+            }catch(Exception e){part.delete();runOnUiThread(()->{if(request!=updateGeneration)return;dismissUpdateProgress();clearCheck(request,cancelUpdateDownload?"已取消更新":"下载或安全验证失败，请重试",true);});}
         },"pv-update-download").start();
     }
-
+    private void dismissUpdateProgress(){if(updateProgress!=null){try{updateProgress.dismiss();}catch(Exception ignored){}updateProgress=null;}}
+    private void installVerifiedUpdate(){
+        if(!new File(getCacheDir(),"privatevault-update.apk").isFile()){updateMessage("更新文件不存在，请重新检查");return;}
+        Intent i=new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(Uri.parse("content://"+getPackageName()+".updates/verified.apk"),"application/vnd.android.package-archive");
+        i.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try{startActivity(i);}catch(Exception e){updateMessage("系统未能打开安装器");}
+    }
     private static final String BIO_ALIAS="privatevault_biometric_key_v1";
     private static final String BIO_PREF="privatevault_bio";
     private CancellationSignal bioCancel;
@@ -349,6 +427,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
+        if(req==42){if(getPackageManager().canRequestPackageInstalls())installVerifiedUpdate();else updateMessage("未授权安装，可稍后重试");return;}
         pickerActive=false;
         if(req==31 && fileCallback!=null){
             Uri uri=result==RESULT_OK && data!=null ? data.getData():null;
@@ -377,6 +456,7 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy(){
+        cancelUpdateDownload=true;updateGeneration++;dismissUpdateProgress();
         handler.removeCallbacksAndMessages(null);
         if(web!=null){web.removeJavascriptInterface("VaultNative");web.destroy();}
         super.onDestroy();
