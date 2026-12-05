@@ -1,4 +1,4 @@
-package com.beajom.privatevault.biometric.ui21;
+package com.beajom.privatevault;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -35,6 +35,89 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/assets/";
     private WebView web;
+    private boolean updateBusy=false;
+    private static final String UPDATE_URL="https://github.com/Beajom/picture/releases/latest/download/privatevault-version.json";
+    private void updateMessage(String message){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,message,Toast.LENGTH_LONG).show();});}
+    private java.net.HttpURLConnection openUpdateConnection(String address)throws Exception{
+        java.net.URL url=new java.net.URL(address);
+        for(int i=0;i<6;i++){
+            String host=url.getHost().toLowerCase(java.util.Locale.ROOT);
+            if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||!(url.getPort()==-1||url.getPort()==443)||!(host.equals("github.com")||host.equals("release-assets.githubusercontent.com")||host.equals("objects.githubusercontent.com")))throw new IOException("Unexpected download host");
+            java.net.HttpURLConnection c=(java.net.HttpURLConnection)url.openConnection();
+            c.setConnectTimeout(10000);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);
+            int status=c.getResponseCode();
+            if(status>=300&&status<400){String target=c.getHeaderField("Location");c.disconnect();if(target==null)throw new IOException("Missing redirect");url=new java.net.URL(url,target);continue;}
+            if(status!=200){c.disconnect();throw new IOException("HTTP "+status);}
+            return c;
+        }
+        throw new IOException("Too many redirects");
+    }
+    private byte[] fetchUpdateMetadata()throws Exception{
+        java.net.HttpURLConnection c=openUpdateConnection(UPDATE_URL);
+        try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>32768)throw new IOException("Version file too large");out.write(buf,0,n);}return out.toByteArray();
+        }finally{c.disconnect();}
+    }
+    private long installedVersion()throws Exception{
+        android.content.pm.PackageInfo p=getPackageManager().getPackageInfo(getPackageName(),0);
+        return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;
+    }
+    private boolean sameSigner(android.content.pm.PackageInfo archive)throws Exception{
+        int flags=Build.VERSION.SDK_INT>=28?android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES:android.content.pm.PackageManager.GET_SIGNATURES;
+        android.content.pm.PackageInfo current=getPackageManager().getPackageInfo(getPackageName(),flags);
+        android.content.pm.Signature[] a=Build.VERSION.SDK_INT>=28?archive.signingInfo.getApkContentsSigners():archive.signatures;
+        android.content.pm.Signature[] b=Build.VERSION.SDK_INT>=28?current.signingInfo.getApkContentsSigners():current.signatures;
+        return a!=null&&b!=null&&a.length==1&&b.length==1&&a[0].equals(b[0]);
+    }
+    private String hex(byte[] bytes){StringBuilder b=new StringBuilder();for(byte x:bytes)b.append(String.format(java.util.Locale.ROOT,"%02x",x&255));return b.toString();}
+    private void finishUpdate(){runOnUiThread(()->updateBusy=false);}
+    private void checkUpdate(boolean manual){
+        if(updateBusy)return;updateBusy=true;
+        new Thread(()->{
+            try{
+                JSONObject o=new JSONObject(new String(fetchUpdateMetadata(),StandardCharsets.UTF_8));
+                final long version=o.getLong("versionCode");final String label=o.getString("versionName");
+                final String digest=o.getString("sha256").toLowerCase(java.util.Locale.ROOT);
+                final String url=o.getString("apkUrl");
+                if(!getPackageName().equals(o.getString("packageName"))||!digest.matches("[0-9a-f]{64}")||!url.equals("https://github.com/Beajom/picture/releases/download/privatevault-v"+version+"/PrivateVault.apk")||label.length()>40)throw new IOException("Invalid metadata");
+                if(version<=installedVersion()){if(manual)updateMessage("当前已是最新版本");finishUpdate();return;}
+                runOnUiThread(()->{
+                    if(!foreground||isFinishing()||bioActive){updateBusy=false;return;}
+                    new android.app.AlertDialog.Builder(this).setTitle("发现新版本 "+label).setMessage("下载后由 Android 验证签名并确认安装，保留本机加密数据。").setNegativeButton("稍后",(d,x)->updateBusy=false).setPositiveButton("立即更新",(d,x)->downloadUpdate(url,digest,version)).setOnCancelListener(d->updateBusy=false).show();
+                });
+            }catch(Exception e){if(manual)updateMessage("暂时无法获取正式更新，请稍后重试");finishUpdate();}
+        },"pv-update-check").start();
+    }
+    private void downloadUpdate(String url,String digest,long version){
+        updateMessage("正在下载并验证更新");
+        new Thread(()->{
+            File file=new File(getCacheDir(),"privatevault-update.apk");
+            try{
+                java.net.HttpURLConnection c=openUpdateConnection(url);
+                java.security.MessageDigest hash=java.security.MessageDigest.getInstance("SHA-256");
+                try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(file)){
+                    byte[] buf=new byte[16384];int n;long total=0;
+                    while((n=in.read(buf))!=-1){total+=n;if(total>40L*1024*1024)throw new IOException("APK too large");hash.update(buf,0,n);out.write(buf,0,n);}
+                }finally{c.disconnect();}
+                if(!digest.equals(hex(hash.digest())))throw new IOException("Hash mismatch");
+                int flags=Build.VERSION.SDK_INT>=28?android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES:android.content.pm.PackageManager.GET_SIGNATURES;
+                android.content.pm.PackageInfo a=getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(),flags);
+                if(a==null||!getPackageName().equals(a.packageName)||(Build.VERSION.SDK_INT>=28?a.getLongVersionCode():a.versionCode)!=version||version<=installedVersion()||!sameSigner(a))throw new SecurityException("Package or signer mismatch");
+                runOnUiThread(()->{
+                    updateBusy=false;
+                    if(!foreground||isFinishing())return;
+                    if(!getPackageManager().canRequestPackageInstalls()){
+                        new android.app.AlertDialog.Builder(this).setTitle("允许应用内更新").setMessage("请允许 PrivateVault 安装应用，然后返回设置再次检查更新。").setNegativeButton("取消",null).setPositiveButton("打开系统设置",(d,x)->startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())))).show();return;
+                    }
+                    Intent i=new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(Uri.parse("content://"+getPackageName()+".updates/verified.apk"),"application/vnd.android.package-archive");
+                    i.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try{startActivity(i);}catch(Exception e){updateMessage("系统未能打开安装器");}
+                });
+            }catch(Exception e){file.delete();updateMessage("更新未通过安全验证或下载失败，原数据未修改");finishUpdate();}
+        },"pv-update-download").start();
+    }
+
     private static final String BIO_ALIAS="privatevault_biometric_key_v1";
     private static final String BIO_PREF="privatevault_bio";
     private CancellationSignal bioCancel;
@@ -136,6 +219,7 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        foreground=true;
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setStatusBarColor(0xff123f45);
         getWindow().setNavigationBarColor(0xfff4f8f7);
@@ -153,6 +237,7 @@ public final class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setBlockNetworkLoads(true);
         s.setSaveFormData(false);
         CookieManager.getInstance().setAcceptCookie(false);
         web.setWebViewClient(new WebViewClient() {
@@ -202,6 +287,9 @@ public final class MainActivity extends Activity {
         catch(IOException e){ return denied(); }
     }
     public final class NativeBridge {
+        @JavascriptInterface public void checkForUpdate(){runOnUiThread(()->checkUpdate(true));}
+        @JavascriptInterface public void autoCheckUpdate(){runOnUiThread(()->{if(foreground&&!bioActive)checkUpdate(false);});}
+        @JavascriptInterface public boolean isForeground(){return foreground;}
         @JavascriptInterface public boolean biometricAvailable(){return bioStatus()==1;}
         @JavascriptInterface public boolean biometricEnabled(String salt){return salt!=null&&salt.equals(bioPrefs().getString("salt",""))&&bioPrefs().contains("wrapped");}
         @JavascriptInterface public void enableBiometric(String raw,String salt,String token){
@@ -274,13 +362,13 @@ public final class MainActivity extends Activity {
             }
         }
     }
-    @Override protected void onResume(){super.onResume();foreground=true;}
+    @Override protected void onResume(){super.onResume();foreground=true;if(web!=null)web.evaluateJavascript("if(window.pvForeground)window.pvForeground()",null);}
     @Override protected void onStop(){
         foreground=false;
         bioGeneration++;
         if(bioCancel!=null)bioCancel.cancel();
         bioCancel=null;bioActive=false;clearPending();
-        if(web!=null)web.evaluateJavascript("if(window.pvCancelBiometric)window.pvCancelBiometric();if(typeof lockVault==='function'&&typeof masterKey!=='undefined'&&masterKey)lockVault(false)",null);
+        if(web!=null)web.evaluateJavascript("if(window.pvBackground)window.pvBackground();if(typeof lockVault==='function'&&typeof masterKey!=='undefined'&&masterKey)lockVault(false)",null);
         super.onStop();
     }
     @Override protected void onPause(){

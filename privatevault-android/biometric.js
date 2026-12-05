@@ -3,6 +3,12 @@ let pvBioToken=null;
 let pvBioMode=null;
 let pvBioSalt=null;
 let pvBioRefreshId=0;
+let pvAutoAttempted=false;
+let pvAutoReady=false;
+let pvUpdateChecked=false;
+function pvMaybeAuto(){if(!pvAutoReady||pvAutoAttempted||pvBioToken||busy||masterKey||document.hidden||$('gateScreen').hidden||$('bioGate').hidden||!VaultNative.isForeground())return;pvAutoAttempted=true;$('masterPassword').blur();$('bioUnlock').click();}
+window.pvForeground=()=>{if(pvAutoReady){pvRefreshBiometric(!$('confirmWrap').hidden?false:true);}};
+window.pvBackground=()=>{pvCancelBiometric();pvAutoAttempted=false;};
 function pvCancelBiometric(){pvBioToken=null;pvBioMode=null;pvBioSalt=null;const b=$('bioUnlock');if(b)b.disabled=false;const s=$('bioForm');if(s){s.reset();const t=s.querySelector('button[type=submit]');if(t)t.disabled=false;}}
 async function pvRefreshBiometric(existing){
   const seq=++pvBioRefreshId;
@@ -13,6 +19,7 @@ async function pvRefreshBiometric(existing){
     const enabled=!!(stored&&VaultNative.biometricEnabled(stored.envelope.salt));
     $('bioGate').hidden=!available||!enabled||!existing;
     $('bioState').textContent=!available?'请先在系统设置录入指纹':enabled?'已开启 · 点击关闭':'未开启 · 点击设置';
+    if(!masterKey&&existing) {pvAutoReady=true;setTimeout(pvMaybeAuto,250);}
   }catch(_){$('bioGate').hidden=true;}
 }
 $('bioSetting').addEventListener('click',()=>{
@@ -44,6 +51,7 @@ $('bioForm').addEventListener('submit',async e=>{
 });
 $('bioUnlock').addEventListener('click',async ()=>{
   if(busy||pvBioToken||masterKey)return;
+  pvAutoAttempted=true;
   const token=toBase64(randomBytes(18));pvBioToken=token;pvBioMode='unlock';$('bioUnlock').disabled=true;$('gateError').textContent='';
   try{
     const stored=await readStoredVault();
@@ -78,4 +86,6 @@ window.pvBiometricResult=async(type,value,salt,token)=>{
   }catch(e){pvCancelBiometric();VaultNative.disableBiometric();$('gateError').textContent='指纹密钥失效，请使用主密码解锁后重新开启。';pvRefreshBiometric(true);}
   finally{if(raw)raw.fill(0);}
 };
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pvCancelBiometric();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pvCancelBiometric();}else if(pvAutoReady)setTimeout(pvMaybeAuto,250);});
+$('checkUpdateButton').addEventListener('click',()=>VaultNative.checkForUpdate());
+function pvAfterUnlock(){if(!pvUpdateChecked){pvUpdateChecked=true;setTimeout(()=>{if(masterKey&&!document.hidden)VaultNative.autoCheckUpdate();},1200);}}

@@ -1,4 +1,4 @@
-name: PrivateVault Android test APK
+name: PrivateVault Android build and signed updates
 on:
   workflow_dispatch:
   push:
@@ -7,7 +7,7 @@ on:
       - 'password-manager/**'
       - '.github/workflows/privatevault-android.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,6 +20,8 @@ jobs:
           node --check privatevault-android/assets/web/app.js
       - name: Build offline Android package
         shell: bash
+        env:
+          PV_SIGNING_CONFIG: ${{ secrets.PRIVATEVAULT_SIGNING_CONFIG }}
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -31,19 +33,36 @@ jobs:
           mkdir -p build/classes build/dex output
           "$BT/aapt2" compile --dir res -o build/resources.zip
           "$BT/aapt2" link -I "$PLAT" --manifest AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
-          javac -source 8 -target 8 -classpath "$PLAT" -d build/classes MainActivity.java
+          javac -source 8 -target 8 -classpath "$PLAT" -d build/classes MainActivity.java UpdateProvider.java
           jar cf build/classes.jar -C build/classes .
           "$BT/d8" --min-api 26 --lib "$PLAT" --output build/dex build/classes.jar
           cp build/base.apk build/unaligned.apk
           (cd build/dex && zip -j ../unaligned.apk classes.dex)
           "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
-          keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias privatevault-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=PrivateVault Test Build" -noprompt
-          "$BT/apksigner" sign --ks build/test.jks --ks-key-alias privatevault-test --ks-pass pass:android --key-pass pass:android --out output/PrivateVault-Android-v2.1-test.apk build/aligned.apk
-          "$BT/apksigner" verify --verbose output/PrivateVault-Android-v2.1-test.apk
-          "$BT/aapt2" dump badging output/PrivateVault-Android-v2.1-test.apk | sed -n '1,12p'
-          sha256sum output/PrivateVault-Android-v2.1-test.apk > output/SHA256.txt
+          if [ -n "${PV_SIGNING_CONFIG:-}" ]; then
+            python3 -c 'import os,json,base64,pathlib; c=json.loads(os.environ["PV_SIGNING_CONFIG"]); pathlib.Path("build/release.jks").write_bytes(base64.b64decode(c["keystore"])); pathlib.Path("build/pass").write_text(c["password"])'
+            chmod 600 build/release.jks build/pass
+            "$BT/apksigner" sign --ks build/release.jks --ks-key-alias privatevault --ks-pass file:build/pass --key-pass file:build/pass --out output/PrivateVault.apk build/aligned.apk
+            rm -f build/release.jks build/pass
+            echo "PV_RELEASE_READY=1" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias privatevault-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=PrivateVault Test Build" -noprompt
+            "$BT/apksigner" sign --ks build/test.jks --ks-key-alias privatevault-test --ks-pass pass:android --key-pass pass:android --out output/PrivateVault.apk build/aligned.apk
+            echo "PV_RELEASE_READY=0" >> "$GITHUB_ENV"
+          fi
+          "$BT/apksigner" verify --verbose output/PrivateVault.apk
+          "$BT/aapt2" dump badging output/PrivateVault.apk | sed -n '1,12p'
+          sha256sum output/PrivateVault.apk > output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PrivateVault-Android-v2.1-test
+          name: PrivateVault-Android-v2.2
           path: privatevault-android/output/
           retention-days: 30
+      - name: Publish signed in-app update
+        if: env.PV_RELEASE_READY == '1' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd privatevault-android/output
+          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("PrivateVault.apk"); print(json.dumps({"packageName":"com.beajom.privatevault","versionCode":4,"versionName":"2.2","apkUrl":"https://github.com/Beajom/picture/releases/download/privatevault-v4/PrivateVault.apk","sha256":hashlib.sha256(p.read_bytes()).hexdigest()}))' > privatevault-version.json
+          gh release create privatevault-v4 PrivateVault.apk privatevault-version.json --title "PrivateVault 2.2" --notes "自动指纹与签名验证更新" --latest
