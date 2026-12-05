@@ -313,6 +313,8 @@ function lockVault(showMessage) {
   currentEnvelope = null;
   selectedId = null;
   editingId = null;
+  pendingEntryCategory=null;
+  closeDialog('entryCategorySheet');
   document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
   $('detailFields').replaceChildren();
   $('vaultList').replaceChildren();
@@ -478,12 +480,86 @@ function closeDialog(id) {
   const dialog = $(id);
   if (dialog && dialog.open) dialog.close();
 }
+let pendingEntryCategory=null;
+function entryCategoryGlyph(category){
+  const icon=document.createElement('span');
+  icon.className='category-icon tone-'+categories.indexOf(category);
+  icon.setAttribute('aria-hidden','true');
+  const template=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+categoryDesign[category][3]+'</svg>','image/svg+xml');
+  icon.append(document.importNode(template.documentElement,true));
+  return icon;
+}
+function syncEntryCategory(){
+  const category=categories.includes($('entryCategory').value)?$('entryCategory').value:categories[0];
+  $('entryCategory').value=category;
+  const icon=entryCategoryGlyph(category);
+  $('entryCategoryIcon').className=icon.className;
+  $('entryCategoryIcon').replaceChildren(...icon.childNodes);
+  $('entryCategoryText').textContent=category;
+  $('entryCategoryDescription').textContent=categoryDesign[category][2];
+}
+function renderEntryCategoryOptions(){
+  const grid=$('entryCategoryOptions');
+  grid.replaceChildren();
+  categories.forEach(category=>{
+    const button=document.createElement('button');
+    button.type='button';button.className='category-sheet-option';
+    button.dataset.category=category;
+    button.setAttribute('aria-pressed',String(category===pendingEntryCategory));
+    button.classList.toggle('selected',category===pendingEntryCategory);
+    const icon=entryCategoryGlyph(category);
+    const label=document.createElement('span');label.className='category-sheet-copy';
+    const title=document.createElement('strong');title.textContent=category;
+    const sub=document.createElement('small');sub.textContent=categoryDesign[category][2];
+    label.append(title,sub);
+    const check=document.createElement('span');check.className='category-sheet-check';check.textContent='✓';check.setAttribute('aria-hidden','true');
+    button.append(icon,label,check);
+    button.addEventListener('click',()=>{
+      pendingEntryCategory=category;
+      grid.querySelectorAll('button[data-category]').forEach(item=>{
+        const selected=item.dataset.category===category;
+        item.classList.toggle('selected',selected);
+        item.setAttribute('aria-pressed',String(selected));
+      });
+    });
+    grid.append(button);
+  });
+}
+function openEntryCategorySheet(){
+  if(!masterKey||!$('entryDialog').open||$('entryCategorySheet').open)return;
+  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  pendingEntryCategory=$('entryCategory').value||categories[0];
+  renderEntryCategoryOptions();
+  $('entryCategoryTrigger').setAttribute('aria-expanded','true');
+  openDialog('entryCategorySheet');
+}
+$('entryCategoryTrigger').addEventListener('click',openEntryCategorySheet);
+$('categorySheetClose').addEventListener('click',()=>closeDialog('entryCategorySheet'));
+$('categorySheetCancel').addEventListener('click',()=>closeDialog('entryCategorySheet'));
+$('categorySheetConfirm').addEventListener('click',()=>{
+  if(!masterKey||!$('entryDialog').open||!categories.includes(pendingEntryCategory))return;
+  $('entryCategory').value=pendingEntryCategory;
+  syncEntryCategory();
+  closeDialog('entryCategorySheet');
+});
+$('entryCategorySheet').addEventListener('close',()=>{
+  pendingEntryCategory=null;
+  $('entryCategoryTrigger').setAttribute('aria-expanded','false');
+  $('entryCategoryOptions').replaceChildren();
+  if(masterKey&&$('entryDialog').open)$('entryCategoryTrigger').focus({preventScroll:true});
+});
+$('entryCategorySheet').addEventListener('click',event=>{
+  if(event.target!==$('entryCategorySheet'))return;
+  const r=$('entryCategorySheet').getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeDialog('entryCategorySheet');
+});
 function openEditor(record) {
   editingId = record ? record.id : null;
   $('entryForm').reset();
   $('entryDialogTitle').textContent = record ? '编辑账号' : '新增账号';
   $('entryName').value = record ? record.name : '';
   $('entryCategory').value = record ? record.category : (categories.includes(activeFilter) ? activeFilter : categories[0]);
+  syncEntryCategory();
   $('entryUsername').value = record ? record.username : '';
   $('entryPassword').value = record ? record.password : '';
   $('entryWebsite').value = record ? record.website : '';
@@ -498,6 +574,7 @@ $('entryForm').addEventListener('submit', async event => {
   if (busy) return;
   const name = $('entryName').value.trim();
   if (!name) return toast('请填写账号名称');
+  if(!categories.includes($('entryCategory').value))return toast('请选择有效分类');
   const id = editingId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2));
   const record = {
     id:id,

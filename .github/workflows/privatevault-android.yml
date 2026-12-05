@@ -64,7 +64,7 @@ jobs:
           sha256sum output/PrivateVault.apk > output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PassVault-Android-v2.2-signed
+          name: PassVault-Android-v2.3-signed
           path: privatevault-android/output/
           retention-days: 30
       - name: Publish signed in-app update
@@ -81,7 +81,7 @@ jobs:
             echo "Version already published; increment versionCode before release."
             exit 0
           fi
-          gh release create "$TAG" PrivateVault.apk --title "PrivateVault $LABEL" --notes "Signed PrivateVault update" --latest=false
+          gh release create "$TAG" PrivateVault.apk --title "PrivateVault $LABEL" --notes "PassVault 2.3: redesigned category picker; preserves existing vault and biometric settings." --latest=false
           if ! gh release view privatevault-updates >/dev/null 2>&1; then
             gh release create privatevault-updates --title "PrivateVault update channel" --notes "Version information for the Android updater" --latest=false
           fi

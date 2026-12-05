@@ -12,10 +12,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link rel="stylesheet" href="./style.css?v=5">
   <title>PrivateVault · 密码管家</title>
   <script src="./install-v3.js"></script>
-  <script src="./app.js?v=4" defer></script>
+  <script src="./app.js?v=5" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -169,7 +169,7 @@
     <form id="entryForm">
       <div class="modal-heading"><div><div class="eyebrow">ACCOUNT DETAILS</div><h2 id="entryDialogTitle">新增账号</h2></div><button type="button" class="close-button" data-close="entryDialog">×</button></div>
       <label for="entryName">账号名称 <b>*</b></label><input id="entryName" maxlength="160" required placeholder="例如 Amazon 美国站">
-      <label for="entryCategory">分类</label><select id="entryCategory"></select>
+      <label for="entryCategoryTrigger">分类</label><select id="entryCategory" hidden aria-hidden="true" tabindex="-1"></select><button type="button" id="entryCategoryTrigger" class="entry-category-trigger" aria-haspopup="dialog" aria-controls="entryCategorySheet" aria-expanded="false"><span id="entryCategoryIcon" class="category-icon"></span><span class="entry-category-text"><strong id="entryCategoryText">电商平台</strong><small id="entryCategoryDescription">店铺与购物</small></span><svg class="entry-category-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
       <label for="entryUsername">账号 / 邮箱</label><input id="entryUsername" maxlength="500" autocomplete="off" placeholder="登录账号或邮箱">
       <label for="entryPassword">密码</label><div class="password-input-row"><input id="entryPassword" type="password" maxlength="2048" autocomplete="off"><button id="toggleEntryPassword" type="button" class="mini-button">显示</button><button id="makeEntryPassword" type="button" class="mini-button">生成</button></div>
       <label for="entryWebsite">登录网址</label><input id="entryWebsite" maxlength="1000" inputmode="url" placeholder="https://">
@@ -179,6 +179,7 @@
     </form>
   </dialog>
 
+  <dialog id="entryCategorySheet" class="category-sheet" aria-labelledby="categorySheetTitle" aria-describedby="categorySheetDescription"><div class="category-sheet-handle" aria-hidden="true"></div><header class="category-sheet-header"><div><div class="eyebrow">ACCOUNT CATEGORY</div><h2 id="categorySheetTitle">选择分类</h2><p id="categorySheetDescription">为账号选择合适的分类，方便日后查找。</p></div><button type="button" id="categorySheetClose" class="category-sheet-close" aria-label="关闭分类选择">×</button></header><div class="category-sheet-body"><div id="entryCategoryOptions" class="category-sheet-grid" role="group" aria-label="账号分类"></div></div><footer class="category-sheet-footer"><button type="button" id="categorySheetCancel" class="secondary-button">取消</button><button type="button" id="categorySheetConfirm" class="primary-button">确认分类</button></footer></dialog>
   <dialog id="detailDialog" class="modal">
     <div class="modal-heading"><div><div class="eyebrow">SECURE RECORD</div><h2 id="detailTitle">账号详情</h2></div><button type="button" class="close-button" data-close="detailDialog">×</button></div>
     <div id="detailFields" class="detail-fields"></div>
