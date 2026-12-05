@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#123f45">
+  <meta name="description" content="PrivateVault 私密密码管家：本机加密、离线使用、无需注册。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PrivateVault">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <title>PrivateVault · 密码管家</title>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-icon">
+        <div><strong>PrivateVault</strong><small>PRIVATE SECURITY MANAGER</small></div>
+      </div>
+      <button id="lockNow" class="top-lock" type="button" hidden>锁定</button>
+    </header>
+
+    <main>
+      <section id="gateScreen" class="gate-screen">
+        <div class="gate-card">
+          <div class="eyebrow">PERSONAL SECURITY</div>
+          <div class="gate-mark">✦</div>
+          <h1 id="gateTitle">创建你的密码保险箱</h1>
+          <p id="gateDesc">设置一个主密码，把重要账号安全保存在当前设备。</p>
+          <form id="unlockForm" autocomplete="off">
+            <label for="masterPassword">主密码</label>
+            <input id="masterPassword" type="password" minlength="12" required autocomplete="new-password" placeholder="至少 12 位，建议使用长口令">
+            <div id="confirmWrap">
+              <label for="confirmPassword">确认主密码</label>
+              <input id="confirmPassword" type="password" minlength="12" autocomplete="new-password" placeholder="再次输入主密码">
+            </div>
+            <button id="unlockButton" class="primary-button full-button" type="submit">创建保险箱</button>
+          </form>
+          <div class="security-note">
+            <strong>主密码只由你掌握</strong>
+            <span>没有找回入口。请牢记主密码，并定期导出加密备份。</span>
+          </div>
+          <button id="restoreAtGate" class="text-button full-button" type="button">从加密备份恢复</button>
+          <p id="gateError" class="error-text" role="alert"></p>
+        </div>
+        <p class="gate-foot">AES-256-GCM · PBKDF2-SHA256 · 本机加密 · 无需注册</p>
+      </section>
+
+      <section id="appScreen" hidden>
+        <section class="screen active" data-screen="home">
+          <div class="hero">
+            <div class="hero-label">PRIVATEVAULT · PERSONAL SECURITY</div>
+            <h1>把重要账号，<br>安全收进保险箱</h1>
+            <p>本机加密保存 · 离线也能使用</p>
+            <div class="hero-bottom">
+              <div><span>已保存账号</span><strong id="heroCount">0</strong></div>
+              <button class="hero-add" type="button" data-action="add">＋ 新增账号</button>
+            </div>
+            <div class="hero-orbit">✦</div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card"><span>全部账号</span><strong id="statAll">0</strong><small>安全保存</small></div>
+            <div class="stat-card"><span>我的收藏</span><strong id="statFav">0</strong><small>常用登录</small></div>
+            <div class="stat-card"><span>分类数量</span><strong id="statCats">0</strong><small>清晰整理</small></div>
+          </div>
+
+          <div class="section-heading">
+            <div><h2>常用分类</h2><p>按用途快速查找</p></div>
+            <button class="plain-link" type="button" data-nav="vault">全部分类 ›</button>
+          </div>
+          <div id="categoryGrid" class="category-grid"></div>
+
+          <div class="section-heading">
+            <div><h2>最近添加</h2><p>最近保存的登录信息</p></div>
+            <button class="plain-link" type="button" data-nav="vault">查看全部 ›</button>
+          </div>
+          <div id="recentList" class="account-list"></div>
+        </section>
+
+        <section class="screen" data-screen="vault" hidden>
+          <div class="page-heading">
+            <div><div class="eyebrow">MY ACCOUNTS</div><h1>全部账号</h1><p>集中管理你的登录信息</p></div>
+            <button class="primary-button" type="button" data-action="add">＋ 新增</button>
+          </div>
+          <div class="search-panel">
+            <span>⌕</span><input id="searchInput" type="search" placeholder="搜索名称、账号、网址或备注" autocomplete="off">
+          </div>
+          <div class="filter-row">
+            <select id="categoryFilter" aria-label="按分类筛选"></select>
+            <span id="vaultCount" class="count-label">0 条记录</span>
+          </div>
+          <div id="vaultList" class="account-list"></div>
+        </section>
+
+        <section class="screen" data-screen="favorites" hidden>
+          <div class="page-heading">
+            <div><div class="eyebrow">QUICK ACCESS</div><h1>我的收藏</h1><p>把最常用的账号放在这里</p></div>
+          </div>
+          <div id="favoriteList" class="account-list"></div>
+        </section>
+
+        <section class="screen" data-screen="tools" hidden>
+          <div class="page-heading">
+            <div><div class="eyebrow">SECURITY TOOLS</div><h1>密码工具</h1><p>生成强密码，减少重复使用密码的风险</p></div>
+          </div>
+          <div class="tool-card">
+            <div class="tool-card-head"><div class="tool-symbol">✧</div><div><h2>随机密码生成器</h2><p>使用系统安全随机数生成</p></div></div>
+            <div class="generated-box"><input id="generatedPassword" type="text" readonly spellcheck="false" aria-label="生成的随机密码"><button id="copyGenerated" type="button" class="copy-button">复制</button></div>
+            <div class="range-head"><label for="passwordLength">密码长度</label><strong id="lengthValue">24 位</strong></div>
+            <input id="passwordLength" class="range-input" type="range" min="16" max="64" value="24">
+            <div class="check-grid">
+              <label><input id="useUpper" type="checkbox" checked> 大写字母</label>
+              <label><input id="useLower" type="checkbox" checked> 小写字母</label>
+              <label><input id="useNumbers" type="checkbox" checked> 数字</label>
+              <label><input id="useSymbols" type="checkbox" checked> 特殊符号</label>
+            </div>
+            <button id="generatePassword" class="primary-button full-button" type="button">重新生成密码</button>
+          </div>
+          <div class="tip-card"><strong>安全小建议</strong><p>不同网站尽量使用不同密码。重要账号建议开启双重验证，并把恢复码保存在安全备注中。</p></div>
+        </section>
+
+        <section class="screen" data-screen="settings" hidden>
+          <div class="page-heading">
+            <div><div class="eyebrow">PRIVACY & CONTROL</div><h1>设置与备份</h1><p>管理保险箱的安全和数据</p></div>
+          </div>
+          <div class="settings-card">
+            <div class="settings-title">安全设置</div>
+            <div class="setting-row"><div><strong>自动锁定</strong><small>无操作后自动锁定保险箱</small></div><select id="autoLockSelect"><option value="1">1 分钟</option><option value="3">3 分钟</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option></select></div>
+            <button id="lockFromSettings" class="setting-action" type="button"><span>立即锁定保险箱</span><b>›</b></button>
+          </div>
+          <div class="settings-card">
+            <div class="settings-title">数据备份</div>
+            <p class="settings-desc">备份文件只包含加密数据。换设备时，用同一个主密码恢复。</p>
+            <button id="exportBackup" class="setting-action" type="button"><span>导出加密备份 <small>保存 .vault.json 文件</small></span><b>↓</b></button>
+            <button id="restoreFromSettings" class="setting-action" type="button"><span>恢复加密备份 <small>验证主密码后再导入</small></span><b>↑</b></button>
+          </div>
+          <div class="settings-card">
+            <div class="settings-title">主密码</div>
+            <button id="changeMasterButton" class="setting-action" type="button"><span>修改主密码</span><b>›</b></button>
+            <button id="persistStorage" class="setting-action" type="button"><span>申请保护本机存储 <small>降低浏览器自动清理数据的风险</small></span><b>›</b></button>
+          </div>
+          <div class="settings-card danger-card">
+            <div class="settings-title">危险操作</div>
+            <button id="deleteVault" class="setting-action danger-action" type="button"><span>删除本机保险箱 <small>删除后只能通过已有备份恢复</small></span><b>›</b></button>
+          </div>
+          <div class="about-note"><strong>PrivateVault</strong><span>数据只保存在当前浏览器的本机加密存储中，不提供云端同步。请把加密备份保存在安全的位置。</span></div>
+        </section>
+      </section>
+    </main>
+
+    <nav id="bottomNav" class="bottom-nav" aria-label="主导航" hidden>
+      <button type="button" data-nav="home" class="nav-item active"><span>⌂</span><small>首页</small></button>
+      <button type="button" data-nav="vault" class="nav-item"><span>▤</span><small>账号</small></button>
+      <button type="button" data-nav="favorites" class="nav-item"><span>♡</span><small>收藏</small></button>
+      <button type="button" data-nav="tools" class="nav-item"><span>✧</span><small>工具</small></button>
+      <button type="button" data-nav="settings" class="nav-item"><span>⚙</span><small>设置</small></button>
+    </nav>
+  </div>
+
+  <dialog id="entryDialog" class="modal">
+    <form id="entryForm">
+      <div class="modal-heading"><div><div class="eyebrow">ACCOUNT DETAILS</div><h2 id="entryDialogTitle">新增账号</h2></div><button type="button" class="close-button" data-close="entryDialog">×</button></div>
+      <label for="entryName">账号名称 <b>*</b></label><input id="entryName" maxlength="160" required placeholder="例如 Amazon 美国站">
+      <label for="entryCategory">分类</label><select id="entryCategory"></select>
+      <label for="entryUsername">账号 / 邮箱</label><input id="entryUsername" maxlength="500" autocomplete="off" placeholder="登录账号或邮箱">
+      <label for="entryPassword">密码</label><div class="password-input-row"><input id="entryPassword" type="password" maxlength="2048" autocomplete="off"><button id="toggleEntryPassword" type="button" class="mini-button">显示</button><button id="makeEntryPassword" type="button" class="mini-button">生成</button></div>
+      <label for="entryWebsite">登录网址</label><input id="entryWebsite" maxlength="1000" inputmode="url" placeholder="https://">
+      <label for="entryNotes">安全备注</label><textarea id="entryNotes" rows="3" maxlength="6000" placeholder="恢复码、账户提示或其他信息"></textarea>
+      <label class="favorite-check"><input id="entryFavorite" type="checkbox"> 加入收藏</label>
+      <div class="modal-actions"><button type="button" class="secondary-button" data-close="entryDialog">取消</button><button type="submit" class="primary-button">加密保存</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="detailDialog" class="modal">
+    <div class="modal-heading"><div><div class="eyebrow">SECURE RECORD</div><h2 id="detailTitle">账号详情</h2></div><button type="button" class="close-button" data-close="detailDialog">×</button></div>
+    <div id="detailFields" class="detail-fields"></div>
+    <div class="modal-actions"><button id="deleteEntry" type="button" class="danger-button">删除</button><button id="editEntry" type="button" class="primary-button">编辑</button></div>
+  </dialog>
+
+  <dialog id="restoreDialog" class="modal">
+    <form id="restoreForm">
+      <div class="modal-heading"><div><div class="eyebrow">ENCRYPTED BACKUP</div><h2>恢复保险箱</h2></div><button type="button" class="close-button" data-close="restoreDialog">×</button></div>
+      <p class="modal-intro">选择以前导出的加密备份，并输入该备份对应的主密码。验证成功后才会替换当前数据。</p>
+      <label for="backupFile">加密备份文件</label><input id="backupFile" type="file" accept=".json,.vault.json,application/json" required>
+      <label for="backupPassword">备份主密码</label><input id="backupPassword" type="password" autocomplete="off" required>
+      <div class="modal-actions"><button type="button" class="secondary-button" data-close="restoreDialog">取消</button><button type="submit" class="primary-button">验证并恢复</button></div>
+      <p id="restoreError" class="error-text" role="alert"></p>
+    </form>
+  </dialog>
+
+  <dialog id="changeMasterDialog" class="modal">
+    <form id="changeMasterForm">
+      <div class="modal-heading"><div><div class="eyebrow">MASTER PASSWORD</div><h2>修改主密码</h2></div><button type="button" class="close-button" data-close="changeMasterDialog">×</button></div>
+      <label for="oldMasterPassword">当前主密码</label><input id="oldMasterPassword" type="password" autocomplete="current-password" required>
+      <label for="newMasterPassword">新主密码</label><input id="newMasterPassword" type="password" minlength="12" autocomplete="new-password" required>
+      <label for="confirmNewMasterPassword">确认新主密码</label><input id="confirmNewMasterPassword" type="password" minlength="12" autocomplete="new-password" required>
+      <div class="modal-actions"><button type="button" class="secondary-button" data-close="changeMasterDialog">取消</button><button type="submit" class="primary-button">更新主密码</button></div>
+      <p id="changeMasterError" class="error-text" role="alert"></p>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
