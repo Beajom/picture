@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "PrivateVault 密码管家",
+  "short_name": "PrivateVault",
+  "description": "本机加密、离线使用的个人密码保险箱",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f8f7",
+  "theme_color": "#123f45",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
