@@ -28,6 +28,7 @@ jobs:
           PV_SIGNING_CONFIG: ${{ secrets.PRIVATEVAULT_SIGNING_CONFIG }}
         run: |
           set -euo pipefail
+          if [ -z "${PV_SIGNING_CONFIG:-}" ]; then echo 'Missing PRIVATEVAULT_SIGNING_CONFIG'; exit 1; fi
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           PLAT="$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -1)"
           BT="$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 | sort -V | tail -1 | xargs dirname)"
@@ -58,12 +59,12 @@ jobs:
             "$BT/apksigner" sign --ks build/test.jks --ks-key-alias privatevault-test --ks-pass pass:android --key-pass pass:android --out output/PrivateVault.apk build/aligned.apk
             echo "PV_RELEASE_READY=0" >> "$GITHUB_ENV"
           fi
-          "$BT/apksigner" verify --verbose output/PrivateVault.apk
+          "$BT/apksigner" verify --verbose --print-certs output/PrivateVault.apk
           "$BT/aapt2" dump badging output/PrivateVault.apk | sed -n '1,12p'
           sha256sum output/PrivateVault.apk > output/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PrivateVault-Android-v2.2
+          name: PassVault-Android-v2.2-signed
           path: privatevault-android/output/
           retention-days: 30
       - name: Publish signed in-app update
