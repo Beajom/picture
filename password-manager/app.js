@@ -318,6 +318,11 @@ function lockVault(showMessage) {
   $('vaultList').replaceChildren();
   $('favoriteList').replaceChildren();
   $('recentList').replaceChildren();
+  $('categoryGrid').replaceChildren();
+  $('allCategoryGrid').replaceChildren();
+  $('categoryTotal').textContent='0';
+  $('categoryFilter').value='';
+  activeFilter='全部账号';
   $('searchInput').value = '';
   $('generatedPassword').value = '';
   $('masterPassword').value = '';
@@ -335,7 +340,7 @@ function setView(view) {
     section.hidden = section.dataset.screen !== view;
     section.classList.toggle('active', section.dataset.screen === view);
   });
-  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.nav === view));
+  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.nav === (view==='categories'?'vault':view)));
   renderAll();
   window.scrollTo({top:0, behavior:'smooth'});
 }
@@ -390,37 +395,42 @@ function renderList(container, list, emptyTitle, emptyMessage) {
   }
   list.forEach(record => container.append(accountRow(record)));
 }
-function renderHome() {
-  $('heroCount').textContent = String(records.length);
-  $('statAll').textContent = String(records.length);
-  $('statFav').textContent = String(records.filter(item => item.favorite).length);
-  $('statCats').textContent = String(new Set(records.map(item => item.category)).size);
-  const grid = $('categoryGrid');
-  grid.replaceChildren();
-  categories.forEach(category => {
-    const count = records.filter(item => item.category === category).length;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'category-card';
-    const icon = document.createElement('span');
-    icon.className = 'category-icon';
-    icon.textContent = categoryIcons[category] || '✦';
-    const text = document.createElement('span');
-    const title = document.createElement('strong');
-    title.textContent = category;
-    const sub = document.createElement('small');
-    sub.textContent = count + ' 个账号';
-    text.append(title, sub);
-    button.append(icon, text);
-    button.addEventListener('click', () => {
-      activeFilter = category;
-      $('categoryFilter').value = category;
-      setView('vault');
-    });
+const categoryDesign={"电商平台":["#e6f0ff","#416ca9","店铺与购物","<path d='M4 8h16l-1 12H5L4 8Z'/><path d='M8 9V6a4 4 0 0 1 8 0v3'/>"],"邮箱":["#e3f2ef","#278174","邮件与通讯","<rect x='3' y='5' width='18' height='14' rx='3'/><path d='m4 7 8 6 8-6'/>"],"金融与支付":["#fff0df","#a96b32","银行与支付","<rect x='3' y='5' width='18' height='14' rx='3'/><path d='M3 10h18M7 15h4'/>"],"社交媒体":["#f1eafd","#8664ad","社交与聊天","<path d='M20 11a8 8 0 0 1-8 8H5l2-4a8 8 0 1 1 13-4Z'/><path d='M8 11h.01M12 11h.01M16 11h.01' stroke-width='3'/>"],"办公软件":["#e8eff5","#4f7891","效率与工作","<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M9 8h6M9 12h6M9 16h4'/>"],"服务器与网站":["#e8edf9","#576ba5","域名与云服务","<rect x='3' y='4' width='18' height='7' rx='2'/><rect x='3' y='13' width='18' height='7' rx='2'/><path d='M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6'/>"],"供应商":["#f6eee4","#9a7746","采购与合作","<path d='m3 7 9-4 9 4v10l-9 4-9-4V7Z'/><path d='m3 7 9 4 9-4M12 11v10M7.5 5l9 4'/>"],"个人生活":["#fbe9eb","#ae6371","日常与个人","<path d='M20 8c0-4-5-5-8-1-3-4-8-3-8 1 0 5 8 11 8 11s8-6 8-11Z'/>"],"其他":["#e9eeee","#68817d","其他安全记录","<rect x='4' y='4' width='6' height='6' rx='1.5'/><rect x='14' y='4' width='6' height='6' rx='1.5'/><rect x='4' y='14' width='6' height='6' rx='1.5'/><rect x='14' y='14' width='6' height='6' rx='1.5'/>"]};
+let categoryReturn='home';
+function renderCategoryCards(id, full){
+  const grid=$(id);grid.replaceChildren();
+  categories.forEach(category=>{
+    const count=records.filter(item=>item.category===category).length;
+    const design=categoryDesign[category];
+    const button=document.createElement('button');button.type='button';button.className='category-card polished-category';
+    const icon=document.createElement('span');icon.className='category-icon tone-'+categories.indexOf(category);
+    const template=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+design[3]+'</svg>','image/svg+xml');
+    icon.append(document.importNode(template.documentElement,true));
+    const text=document.createElement('span');text.className='category-card-copy';
+    const title=document.createElement('strong');title.textContent=category;
+    const sub=document.createElement('small');sub.textContent=full?design[2]:count+' 个账号';
+    text.append(title,sub);
+    button.append(icon,text);
+    if(full){const meta=document.createElement('span');meta.className='category-card-count';meta.textContent=String(count);button.append(meta);}
+    const arrow=document.createElement('span');arrow.className='category-chevron';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');button.append(arrow);
+    button.setAttribute('aria-label',category+'，'+count+' 个账号');
+    button.addEventListener('click',()=>{activeFilter=category;$('categoryFilter').value=category;$('searchInput').value='';setView('vault');});
     grid.append(button);
   });
-  const recent = records.slice().sort((a,b) => b.updated.localeCompare(a.updated)).slice(0,4);
-  renderList($('recentList'), recent, '还没有保存账号', '点击「新增账号」，开始建立你的私人密码库。');
+}
+function renderCategoryPage(){
+  $('categoryTotal').textContent=String(records.length);
+  $('categorySummary').textContent=categories.length+' 个分类';
+  renderCategoryCards('allCategoryGrid',true);
+}
+function renderHome() {
+  $('heroCount').textContent=String(records.length);
+  $('statAll').textContent=String(records.length);
+  $('statFav').textContent=String(records.filter(item=>item.favorite).length);
+  $('statCats').textContent=String(new Set(records.map(item=>item.category)).size);
+  renderCategoryCards('categoryGrid',false);
+  const recent=records.slice().sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,4);
+  renderList($('recentList'),recent,'还没有保存账号','点击「新增账号」，开始建立你的私人密码库。');
 }
 function populateCategorySelects() {
   $('entryCategory').replaceChildren(...categories.map(category => {
@@ -439,6 +449,7 @@ function populateCategorySelects() {
 function renderVault() {
   const query = $('searchInput').value.trim().toLowerCase();
   const category = $('categoryFilter').value;
+  $('categoryFilterLabel').textContent=category||'全部分类';
   const list = records.filter(record => {
     const categoryMatch = !category || record.category === category;
     const searchMatch = !query || [record.name,record.username,record.website,record.notes,record.category].some(value => value.toLowerCase().includes(query));
@@ -454,6 +465,7 @@ function renderFavorites() {
 function renderAll() {
   if (!masterKey) return;
   renderHome();
+  renderCategoryPage();
   renderVault();
   renderFavorites();
   $('autoLockSelect').value = String(autoLockMinutes);
@@ -737,9 +749,15 @@ $('deleteVault').addEventListener('click', async () => {
 });
 document.addEventListener('click', event => {
   const nav = event.target.closest('[data-nav]');
-  if (nav && masterKey) setView(nav.dataset.nav);
+  if (nav && masterKey) {
+    if(nav.dataset.nav==='categories') categoryReturn=activeView==='vault'?'vault':'home';
+    if(nav.dataset.nav==='vault'&&nav.classList.contains('nav-item')){$('categoryFilter').value='';activeFilter='全部账号';$('searchInput').value='';}
+    setView(nav.dataset.nav);
+  }
   const action = event.target.closest('[data-action]');
   if (action && action.dataset.action === 'add' && masterKey) openEditor(null);
+  if(action&&masterKey&&action.dataset.action==='all-accounts'){$('categoryFilter').value='';activeFilter='全部账号';$('searchInput').value='';setView('vault');}
+  if(action&&masterKey&&action.dataset.action==='category-back')setView(categoryReturn);
   const close = event.target.closest('[data-close]');
   if (close) closeDialog(close.dataset.close);
 });
@@ -748,7 +766,7 @@ function setView(view) {
   document.querySelectorAll('[data-screen]').forEach(section => {
     section.hidden = section.dataset.screen !== view;
   });
-  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.nav === view));
+  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.nav === (view==='categories'?'vault':view)));
   renderAll();
   window.scrollTo({top:0,behavior:'smooth'});
 }

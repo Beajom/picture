@@ -1,4 +1,4 @@
-package com.beajom.privatevault.biometric;
+package com.beajom.privatevault.biometric.ui21;
 
 import android.app.Activity;
 import android.os.Bundle;

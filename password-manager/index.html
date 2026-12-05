@@ -12,10 +12,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
   <title>PrivateVault · 密码管家</title>
   <script src="./install-v3.js"></script>
-  <script src="./app.js?v=3" defer></script>
+  <script src="./app.js?v=4" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -74,18 +74,18 @@
 
           <div class="section-heading">
             <div><h2>常用分类</h2><p>按用途快速查找</p></div>
-            <button class="plain-link" type="button" data-nav="vault">全部分类 ›</button>
+            <button class="plain-link" type="button" data-nav="categories">全部分类 ›</button>
           </div>
           <div id="categoryGrid" class="category-grid"></div>
 
           <div class="section-heading">
             <div><h2>最近添加</h2><p>最近保存的登录信息</p></div>
-            <button class="plain-link" type="button" data-nav="vault">查看全部 ›</button>
+            <button class="plain-link" type="button" data-action="all-accounts">查看全部 ›</button>
           </div>
           <div id="recentList" class="account-list"></div>
         </section>
 
-        <section class="screen" data-screen="vault" hidden>
+        <section class="screen" data-screen="categories" hidden><div class="category-page-heading"><button type="button" class="category-back" data-action="category-back" aria-label="返回">‹</button><div><div class="eyebrow">YOUR COLLECTION</div><h1>全部分类</h1><p>每一类账号，都井然有序</p></div></div><div class="category-overview"><div><span>密码保险箱</span><strong id="categoryTotal">0</strong><small>个已加密账号</small></div><div class="category-overview-art" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="16" width="46" height="35" rx="8"/><path d="M18 16V9h28v7M9 28h46"/><rect x="26" y="25" width="12" height="8" rx="2" fill="currentColor"/></svg></div></div><div class="category-section-label"><h2>按用途管理</h2><span id="categorySummary">9 个分类</span></div><div id="allCategoryGrid" class="category-grid full-category-grid"></div><button class="all-records-button" type="button" data-action="all-accounts"><span>查看全部账号</span><span aria-hidden="true">›</span></button></section><section class="screen" data-screen="vault" hidden>
           <div class="page-heading">
             <div><div class="eyebrow">MY ACCOUNTS</div><h1>全部账号</h1><p>集中管理你的登录信息</p></div>
             <button class="primary-button" type="button" data-action="add">＋ 新增</button>
@@ -94,7 +94,7 @@
             <span>⌕</span><input id="searchInput" type="search" placeholder="搜索名称、账号、网址或备注" autocomplete="off">
           </div>
           <div class="filter-row">
-            <select id="categoryFilter" aria-label="按分类筛选"></select>
+            <select id="categoryFilter" aria-label="按分类筛选" hidden></select><button id="categoryFilterButton" type="button" class="category-filter-button" data-nav="categories"><span id="categoryFilterLabel">全部分类</span><span aria-hidden="true">⌄</span></button>
             <span id="vaultCount" class="count-label">0 条记录</span>
           </div>
           <div id="vaultList" class="account-list"></div>
