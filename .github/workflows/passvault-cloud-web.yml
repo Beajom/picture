@@ -43,7 +43,14 @@ jobs:
         run: |
           set -euo pipefail
           URL="https://passvault-cloud-sync.chongyu0502.workers.dev"
-          curl --retry 3 --retry-delay 2 -fsS "$URL/" -o /tmp/pv-index
+          ok=0
+          for i in $(seq 1 12); do
+            if curl -fsS "$URL/health" -o /tmp/pv-health && grep -q '"app":"passvault"' /tmp/pv-health && curl -fsS "$URL/" -o /tmp/pv-index && grep -q 'cloudRestoreAtGate' /tmp/pv-index; then
+              ok=1; break
+            fi
+            sleep 3
+          done
+          test "$ok" = 1
           grep -q 'cloudRestoreAtGate' /tmp/pv-index
           curl -fsS "$URL/app.js?v=6" -o /tmp/pv-app
           cmp /tmp/pv-app password-manager/app.js
