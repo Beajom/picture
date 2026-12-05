@@ -1,0 +1,48 @@
+name: PrivateVault Android test APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'privatevault-android/**'
+      - '.github/workflows/privatevault-android.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle local application assets
+        run: |
+          python3 privatevault-android/prepare.py
+          node --check privatevault-android/assets/web/app.js
+      - name: Build offline Android package
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          PLAT="$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -1)"
+          BT="$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 | sort -V | tail -1 | xargs dirname)"
+          test -f "$PLAT"
+          test -x "$BT/aapt2"
+          cd privatevault-android
+          mkdir -p build/classes build/dex output
+          "$BT/aapt2" compile --dir res -o build/resources.zip
+          "$BT/aapt2" link -I "$PLAT" --manifest AndroidManifest.xml -A assets -o build/base.apk build/resources.zip
+          javac -source 8 -target 8 -bootclasspath "$PLAT" -d build/classes MainActivity.java
+          jar cf build/classes.jar -C build/classes .
+          "$BT/d8" --min-api 26 --lib "$PLAT" --output build/dex build/classes.jar
+          cp build/base.apk build/unaligned.apk
+          (cd build/dex && zip -j ../unaligned.apk classes.dex)
+          "$BT/zipalign" -f 4 build/unaligned.apk build/aligned.apk
+          keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias privatevault-test -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=PrivateVault Test Build" -noprompt
+          "$BT/apksigner" sign --ks build/test.jks --ks-key-alias privatevault-test --ks-pass pass:android --key-pass pass:android --out output/PrivateVault-Android-test.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose output/PrivateVault-Android-test.apk
+          "$BT/aapt2" dump badging output/PrivateVault-Android-test.apk | head -12
+          sha256sum output/PrivateVault-Android-test.apk > output/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrivateVault-Android-test
+          path: privatevault-android/output/
+          retention-days: 30
