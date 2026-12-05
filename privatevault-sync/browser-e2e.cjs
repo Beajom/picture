@@ -32,21 +32,21 @@ const assert=require('node:assert/strict');
  }
  async function visible(p,id){await p.locator(id).waitFor({state:'visible',timeout:20000});}
  async function fill(p,id,value){await p.locator(id).fill(value);}
- async function status(p,re){await p.waitForFunction(pattern=>new RegExp(pattern).test(document.querySelector('#cloudStatus').textContent),re,{timeout:25000});}
+ async function status(p,re){await p.locator('#cloudStatus').filter({hasText:new RegExp(re)}).waitFor({state:'visible',timeout:25000});}
  const d1=await newDevice(),a=d1.page;
  await fill(a,'#masterPassword',master);await fill(a,'#confirmPassword',master);await a.locator('#unlockButton').click();
  await visible(a,'#bottomNav');await a.locator('.hero-add').click();await fill(a,'#entryName','Test account A');await fill(a,'#entryUsername','fake-account');await fill(a,'#entryPassword','dummy-password-123');await a.locator('#entryForm button[type=submit]').click();
- await a.waitForFunction(()=>document.querySelector('#heroCount').textContent==='1');
+ await a.locator('#heroCount').filter({hasText:/^1$/}).waitFor({state:'visible'});
  await a.locator('#bottomNav [data-nav=settings]').click();await a.locator('#cloudConnect').click();
  await fill(a,'#cloudEmail',email);await fill(a,'#cloudPassword',cloudPass);await a.locator('#cloudForm button[type=submit]').click();await status(a,'已同步');assert.equal(row.revision,1);
  const d2=await newDevice(),b=d2.page;await b.locator('#cloudRestoreAtGate').click();
  await fill(b,'#cloudEmail',email);await fill(b,'#cloudPassword',cloudPass);await fill(b,'#cloudMaster',master);await b.locator('#cloudForm button[type=submit]').click();
- await b.waitForFunction(()=>document.querySelector('#heroCount').textContent==='1'&&!document.querySelector('#appScreen').hidden);
+ await b.locator('#heroCount').filter({hasText:/^1$/}).waitFor({state:'visible'});
  await b.locator('.hero-add').click();await fill(b,'#entryName','Test account B');await fill(b,'#entryPassword','dummy-password-456');await b.locator('#entryForm button[type=submit]').click();
- await b.waitForFunction(()=>document.querySelector('#heroCount').textContent==='2');
+ await b.locator('#heroCount').filter({hasText:/^2$/}).waitFor({state:'visible'});
  await b.locator('#bottomNav [data-nav=settings]').click();await b.locator('#cloudNow').click();await status(b,'已同步');assert.equal(row.revision,2);
  await a.locator('#cloudNow').click();await status(a,'已同步');
- await a.locator('#bottomNav [data-nav=home]').click();await a.waitForFunction(()=>document.querySelector('#heroCount').textContent==='2');
+ await a.locator('#bottomNav [data-nav=home]').click();await a.locator('#heroCount').filter({hasText:/^2$/}).waitFor({state:'visible'});
  await d1.context.close();await d2.context.close();await browser.close();
  console.log('E2E PASS: first device upload, second device recovery, second device edit, first device pull; mock transport; encrypted envelope verified.');
 })().catch(e=>{console.error(e);process.exitCode=1;process.exit(1)});
