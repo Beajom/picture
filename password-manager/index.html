@@ -11,7 +11,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="stylesheet" href="./style.css">
   <title>PrivateVault · 密码管家</title>
   <script src="./app.js" defer></script>
@@ -23,7 +23,7 @@
         <img src="./icon.svg" alt="" class="brand-icon">
         <div><strong>PrivateVault</strong><small>PRIVATE SECURITY MANAGER</small></div>
       </div>
-      <button id="lockNow" class="top-lock" type="button" hidden>锁定</button>
+      <div class="top-actions"><button id="installApp" class="top-lock" type="button">安装 APP</button><button id="lockNow" class="top-lock" type="button" hidden>锁定</button></div>
     </header>
 
     <main>

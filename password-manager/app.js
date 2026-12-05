@@ -761,7 +761,20 @@ function installInteractions() {
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     installPrompt = event;
+    $('installApp').textContent = '安装 APP';
   });
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  $('installApp').hidden = standalone;
+  $('installApp').addEventListener('click', async () => {
+    if (installPrompt) {
+      const prompt = installPrompt;
+      installPrompt = null;
+      try { await prompt.prompt(); const result = await prompt.userChoice; if (result.outcome === 'accepted') $('installApp').hidden = true; } catch (_) { toast('请从浏览器菜单选择安装应用'); }
+    } else {
+      alert(/iPhone|iPad|iPod/i.test(navigator.userAgent) ? '请在 Safari 中打开本页面，点击分享 → 添加到主屏幕。' : '请使用系统 Chrome 或 Edge 浏览器打开本网址。在菜单中选择「安装应用」或「添加到主屏幕」。如果没有该选项，请刷新页面并检查是否已安装。');
+    }
+  });
+  window.addEventListener('appinstalled', () => { installPrompt = null; $('installApp').hidden = true; });
 }
 if ('BroadcastChannel' in window) {
   try {
