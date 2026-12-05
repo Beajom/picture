@@ -1,4 +1,4 @@
-package com.beajom.privatevault.trial;
+package com.beajom.privatevault.biometric;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -18,10 +18,119 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import org.json.JSONObject;
+import android.hardware.biometrics.BiometricPrompt;
+import android.hardware.biometrics.BiometricManager;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.security.KeyStore;
+import java.util.Arrays;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/assets/";
     private WebView web;
+    private static final String BIO_ALIAS="privatevault_biometric_key_v1";
+    private static final String BIO_PREF="privatevault_bio";
+    private CancellationSignal bioCancel;
+    private boolean bioActive=false;
+    private boolean foreground=false;
+    private int bioGeneration=0;
+    private byte[] bioPending;
+    private void clearPending(){
+        if(bioPending!=null){Arrays.fill(bioPending,(byte)0);bioPending=null;}
+    }
+    private android.content.SharedPreferences bioPrefs(){return getSharedPreferences(BIO_PREF,MODE_PRIVATE);}
+    private KeyStore bioStore() throws Exception {KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);return store;}
+    private int bioStatus(){
+        if(Build.VERSION.SDK_INT<28)return 0;
+        try{
+            if(Build.VERSION.SDK_INT>=30){
+                BiometricManager m=getSystemService(BiometricManager.class);
+                return m!=null && m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS?1:0;
+            }
+            android.hardware.fingerprint.FingerprintManager m=getSystemService(android.hardware.fingerprint.FingerprintManager.class);
+            return m!=null&&m.isHardwareDetected()&&m.hasEnrolledFingerprints()?1:0;
+        }catch(Exception e){return 0;}
+    }
+    private void bioNotify(String type,String value,String salt,String token){
+        if(web==null||!foreground)return;
+        web.evaluateJavascript("window.pvBiometricResult&&window.pvBiometricResult("+JSONObject.quote(type)+","+JSONObject.quote(value)+","+JSONObject.quote(salt)+","+JSONObject.quote(token)+")",null);
+    }
+    private void removeBio(){
+        bioGeneration++;
+        if(bioCancel!=null)bioCancel.cancel();
+        bioCancel=null;bioActive=false;clearPending();
+        bioPrefs().edit().clear().commit();
+        try{bioStore().deleteEntry(BIO_ALIAS);}catch(Exception ignored){}
+    }
+    private String b64(byte[] b){return Base64.encodeToString(b,Base64.NO_WRAP);}
+    private byte[] unb64(String s){return Base64.decode(s,Base64.NO_WRAP);}
+    private void startBio(boolean enroll,String raw,String salt,String token){
+        if(!foreground||bioActive||bioStatus()!=1){bioNotify("error","设备暂不支持安全指纹验证，或尚未录入指纹。",salt,token);return;}
+        try{
+            if(unb64(salt).length!=16)throw new Exception("salt");
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            if(enroll){
+                byte[] data=unb64(raw);
+                if(data.length!=32){Arrays.fill(data,(byte)0);throw new Exception("key");}
+                removeBio();bioPending=data;
+                KeyGenerator gen=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+                KeyGenParameterSpec.Builder spec=new KeyGenParameterSpec.Builder(BIO_ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256).setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true);
+                if(Build.VERSION.SDK_INT>=30)spec.setUserAuthenticationParameters(0,KeyProperties.AUTH_BIOMETRIC_STRONG);
+                else spec.setUserAuthenticationValidityDurationSeconds(-1);
+                gen.init(spec.build());SecretKey k=gen.generateKey();cipher.init(Cipher.ENCRYPT_MODE,k);
+            }else{
+                if(!salt.equals(bioPrefs().getString("salt","")))throw new Exception("vault changed");
+                SecretKey k=(SecretKey)bioStore().getKey(BIO_ALIAS,null);
+                if(k==null)throw new Exception("key missing");
+                cipher.init(Cipher.DECRYPT_MODE,k,new GCMParameterSpec(128,unb64(bioPrefs().getString("iv",""))));
+            }
+            cipher.updateAAD(salt.getBytes(StandardCharsets.UTF_8));
+            bioActive=true;bioCancel=new CancellationSignal();
+            final int request=++bioGeneration;
+            BiometricPrompt.Builder b=new BiometricPrompt.Builder(this).setTitle(enroll?"启用指纹解锁":"解锁密码保险箱").setSubtitle("PrivateVault · 本机安全验证").setNegativeButton("使用主密码",getMainExecutor(),(d,w)->{});
+            if(Build.VERSION.SDK_INT>=30)b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+            b.build().authenticate(new BiometricPrompt.CryptoObject(cipher),bioCancel,getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
+                @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r){
+                    if(request!=bioGeneration||!foreground||!bioActive)return;
+                    bioActive=false;bioCancel=null;
+                    byte[] plaintext=null;
+                    try{
+                        Cipher c=r.getCryptoObject().getCipher();
+                        if(enroll){
+                            if(bioPending==null)throw new Exception("cancelled");
+                            byte[] ct=c.doFinal(bioPending);
+                            boolean ok=bioPrefs().edit().putString("salt",salt).putString("iv",b64(c.getIV())).putString("wrapped",b64(ct)).commit();
+                            if(!ok)throw new Exception("save");
+                            bioNotify("enabled","指纹解锁已开启",salt,token);
+                        }else{
+                            plaintext=c.doFinal(unb64(bioPrefs().getString("wrapped","")));
+                            if(plaintext.length!=32)throw new Exception("key");
+                            bioNotify("unlock",b64(plaintext),salt,token);
+                        }
+                    }catch(Exception e){removeBio();bioNotify("error","指纹密钥已失效，请使用主密码并重新开启指纹。",salt,token);}
+                    finally{clearPending();if(plaintext!=null)Arrays.fill(plaintext,(byte)0);}
+                }
+                @Override public void onAuthenticationError(int code,CharSequence msg){
+                    if(request!=bioGeneration)return;
+                    bioActive=false;bioCancel=null;clearPending();
+                    if(enroll)removeBio();
+                    bioNotify("error","指纹验证未完成，可使用主密码解锁。",salt,token);
+                }
+            });
+        }catch(Exception e){
+            removeBio();bioNotify("error","指纹安全密钥不可用，请使用主密码重新开启。",salt,token);
+        }
+    }
+
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingBackup;
     private boolean pickerActive;
@@ -94,6 +203,18 @@ public final class MainActivity extends Activity {
         catch(IOException e){ return denied(); }
     }
     public final class NativeBridge {
+        @JavascriptInterface public boolean biometricAvailable(){return bioStatus()==1;}
+        @JavascriptInterface public boolean biometricEnabled(String salt){return salt!=null&&salt.equals(bioPrefs().getString("salt",""))&&bioPrefs().contains("wrapped");}
+        @JavascriptInterface public void enableBiometric(String raw,String salt,String token){
+            if(raw==null||salt==null||token==null||raw.length()>64||salt.length()>40||token.length()>80)return;
+            runOnUiThread(()->startBio(true,raw,salt,token));
+        }
+        @JavascriptInterface public void unlockBiometric(String salt,String token){
+            if(salt==null||token==null||salt.length()>40||token.length()>80)return;
+            runOnUiThread(()->startBio(false,null,salt,token));
+        }
+        @JavascriptInterface public void disableBiometric(){runOnUiThread(()->removeBio());}
+
         @JavascriptInterface public void exportBackup(String payload) {
             if(payload==null || payload.length()>30000000) return;
             try {
@@ -154,8 +275,17 @@ public final class MainActivity extends Activity {
             }
         }
     }
+    @Override protected void onResume(){super.onResume();foreground=true;}
+    @Override protected void onStop(){
+        foreground=false;
+        bioGeneration++;
+        if(bioCancel!=null)bioCancel.cancel();
+        bioCancel=null;bioActive=false;clearPending();
+        if(web!=null)web.evaluateJavascript("if(window.pvCancelBiometric)window.pvCancelBiometric();if(typeof lockVault==='function'&&typeof masterKey!=='undefined'&&masterKey)lockVault(false)",null);
+        super.onStop();
+    }
     @Override protected void onPause(){
-        if(web!=null && !pickerActive) web.evaluateJavascript("if(typeof lockVault==='function' && typeof masterKey!=='undefined' && masterKey)lockVault(false)",null);
+        if(web!=null && !pickerActive && !bioActive) web.evaluateJavascript("if(typeof lockVault==='function' && typeof masterKey!=='undefined' && masterKey)lockVault(false)",null);
         super.onPause();
     }
     @Override protected void onDestroy(){
