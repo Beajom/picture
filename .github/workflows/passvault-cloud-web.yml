@@ -1,0 +1,52 @@
+name: PassVault independent cloud web preview
+on:
+  push:
+    branches: [passvault-v3-sync]
+    paths:
+      - 'password-manager/**'
+      - 'privatevault-sync/**'
+      - '.github/workflows/passvault-cloud-web.yml'
+permissions:
+  contents: read
+concurrency:
+  group: passvault-independent-web
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate client and sync rules
+        run: |
+          node --check password-manager/app.js
+          node privatevault-sync/tests.cjs
+      - name: Deploy independent static site on Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            export CLOUDFLARE_ACCOUNT_ID="$(node -e 'async function main(){const h={Authorization:"Bearer "+process.env.CLOUDFLARE_API_TOKEN};const r=await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=50",{headers:h});const j=await r.json();if(!j.success)throw Error("Cloudflare account discovery failed");for(const a of j.result){const p=await fetch("https://api.cloudflare.com/client/v4/accounts/"+a.id+"/workers/scripts/amazon-supply-workbench-free/settings",{headers:h});if(p.ok){console.log(a.id);return;}}throw Error("No matching account")} main().catch(e=>{console.error(e.message);process.exit(1)})')"
+          fi
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4.45.0 deploy --config privatevault-sync/wrangler.toml --no-x-provision
+      - name: Verify deployed site
+        run: |
+          set -euo pipefail
+          URL="https://passvault-cloud-sync.chongyu0502.workers.dev"
+          curl --retry 3 --retry-delay 2 -fsS "$URL/" -o /tmp/pv-index
+          grep -q 'cloudRestoreAtGate' /tmp/pv-index
+          curl -fsS "$URL/app.js?v=6" -o /tmp/pv-app
+          cmp /tmp/pv-app password-manager/app.js
+          curl -fsS "$URL/sync-core.js" -o /tmp/pv-core
+          cmp /tmp/pv-core password-manager/sync-core.js
+          echo "Verified independent PassVault web preview at $URL"

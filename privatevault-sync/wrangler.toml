@@ -1,0 +1,6 @@
+name = "passvault-cloud-sync"
+compatibility_date = "2026-12-05"
+workers_dev = true
+[assets]
+directory = "../password-manager"
+not_found_handling = "404-page"
