@@ -1,0 +1,52 @@
+const { chromium }=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ let row=null;
+ const user='12345678-1234-1234-1234-123456789abc',master='Test-master-passphrase-2026!',cloudPass='Test-cloud-passphrase-2026!',email='test@example.invalid';
+ const base=process.env.PV_WEB_URL;
+ const syncHost='https://bsowbjoufjdsvmwxgyim.supabase.co';
+ async function newDevice(){
+  const context=await browser.newContext({serviceWorkers:'block'});
+  const page=await context.newPage();page.on('dialog',d=>d.accept());page.on('pageerror',e=>console.error('PAGE ERROR',e.message));
+  await page.route(syncHost+'/**',async route=>{
+   const r=route.request(),u=new URL(r.url()),method=r.method();
+   const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PATCH,OPTIONS','access-control-allow-headers':'*','content-type':'application/json'};
+   const send=(status,body)=>route.fulfill({status,headers,body:JSON.stringify(body)});
+   if(method==='OPTIONS')return route.fulfill({status:204,headers});
+   if(u.pathname==='/auth/v1/token'){
+    const data=r.postDataJSON();assert.equal(data.password,cloudPass);assert.equal(data.email,email);
+    return send(200,{user:{id:user,email,email_confirmed_at:'2026-12-05T00:00:00Z'},access_token:'mock-token',expires_in:3600});
+   }
+   assert.equal(r.headers().authorization,'Bearer mock-token');
+   if(method==='GET')return send(200,row?[row]:[]);
+   const data=r.postDataJSON();
+   assert.equal(data.envelope.format,'private-vault');assert.equal(data.envelope.version,2);assert.ok(data.envelope.ciphertext);
+   assert.ok(!JSON.stringify(data).includes('dummy-password'));assert.ok(!JSON.stringify(data).includes(master));
+   if(method==='POST'){if(row)return send(409,{});row={user_id:user,revision:data.revision,envelope:data.envelope};return send(201,[row]);}
+   if(method==='PATCH'){if(!row||u.searchParams.get('revision')!=='eq.'+row.revision)return send(200,[]);row={...row,revision:data.revision,envelope:data.envelope};return send(200,[row]);}
+   return send(404,{});
+  });
+  await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#unlockButton').waitFor({state:'visible'});
+  return {context,page};
+ }
+ async function visible(p,id){await p.locator(id).waitFor({state:'visible',timeout:20000});}
+ async function fill(p,id,value){await p.locator(id).fill(value);}
+ async function status(p,re){await p.waitForFunction(pattern=>new RegExp(pattern).test(document.querySelector('#cloudStatus').textContent),re,{timeout:25000});}
+ const d1=await newDevice(),a=d1.page;
+ await fill(a,'#masterPassword',master);await fill(a,'#confirmPassword',master);await a.locator('#unlockButton').click();
+ await visible(a,'#bottomNav');await a.locator('.hero-add').click();await fill(a,'#entryName','Test account A');await fill(a,'#entryUsername','fake-account');await fill(a,'#entryPassword','dummy-password-123');await a.locator('#entryForm button[type=submit]').click();
+ await a.waitForFunction(()=>document.querySelector('#heroCount').textContent==='1');
+ await a.locator('#bottomNav [data-nav=settings]').click();await a.locator('#cloudConnect').click();
+ await fill(a,'#cloudEmail',email);await fill(a,'#cloudPassword',cloudPass);await a.locator('#cloudForm button[type=submit]').click();await status(a,'已同步');assert.equal(row.revision,1);
+ const d2=await newDevice(),b=d2.page;await b.locator('#cloudRestoreAtGate').click();
+ await fill(b,'#cloudEmail',email);await fill(b,'#cloudPassword',cloudPass);await fill(b,'#cloudMaster',master);await b.locator('#cloudForm button[type=submit]').click();
+ await b.waitForFunction(()=>document.querySelector('#heroCount').textContent==='1'&&!document.querySelector('#appScreen').hidden);
+ await b.locator('.hero-add').click();await fill(b,'#entryName','Test account B');await fill(b,'#entryPassword','dummy-password-456');await b.locator('#entryForm button[type=submit]').click();
+ await b.waitForFunction(()=>document.querySelector('#heroCount').textContent==='2');
+ await b.locator('#bottomNav [data-nav=settings]').click();await b.locator('#cloudNow').click();await status(b,'已同步');assert.equal(row.revision,2);
+ await a.locator('#cloudNow').click();await status(a,'已同步');
+ await a.locator('#bottomNav [data-nav=home]').click();await a.waitForFunction(()=>document.querySelector('#heroCount').textContent==='2');
+ await d1.context.close();await d2.context.close();await browser.close();
+ console.log('E2E PASS: first device upload, second device recovery, second device edit, first device pull; mock transport; encrypted envelope verified.');
+})().catch(e=>{console.error(e);process.exitCode=1;process.exit(1)});

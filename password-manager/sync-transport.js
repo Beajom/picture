@@ -24,6 +24,11 @@ function createTransport(config,request){
     session={userId:s.user.id,token:s.access_token,expiresAt:Date.now()+s.expires_in*1000};
     return {userId:session.userId};
   }
+  async function signUp(email,cloudPassword){
+    session=null;
+    await call('/auth/v1/signup','POST',{email,password:cloudPassword},false);
+    return true;
+  }
   function signOut(){session=null;}
   const table='/rest/v1/passvault_vaults';
   function filter(){if(!session)throw Error('Cloud sign-in required');return '?user_id=eq.'+encodeURIComponent(session.userId);}
@@ -50,7 +55,7 @@ function createTransport(config,request){
     if(row.revision!==expectedRevision+1||core.canonical(row.envelope)!==core.canonical(envelope))throw Error('Cloud write verification failed');
     return row;
   }
-  return Object.freeze({signIn,signOut,read,push});
+  return Object.freeze({signIn,signUp,signOut,read,push});
 }
 const api={createTransport};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.PassVaultSyncTransport=Object.freeze(api);

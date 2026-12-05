@@ -369,7 +369,7 @@ public final class MainActivity extends Activity {
     private static final String CLOUD_PUBLIC_KEY="sb_publishable_zN3tPJ4t7clNruACIkVK-g_UR_AMIPf";
     private final java.util.concurrent.ExecutorService cloudExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean allowedCloudPath(String path,String method){
-        if("POST".equals(method)&&"/auth/v1/token?grant_type=password".equals(path))return true;
+        if("POST".equals(method)&&("/auth/v1/token?grant_type=password".equals(path)||"/auth/v1/signup".equals(path)))return true;
         if("POST".equals(method)&&"/rest/v1/passvault_vaults".equals(path))return true;
         if("GET".equals(method))return path.matches("/rest/v1/passvault_vaults[?]user_id=eq[.][0-9a-fA-F-]{36}&select=user_id,revision,envelope");
         if("PATCH".equals(method))return path.matches("/rest/v1/passvault_vaults[?]user_id=eq[.][0-9a-fA-F-]{36}&revision=eq[.][0-9]{1,16}");

@@ -956,7 +956,7 @@ async function cloudOpen(restore){
   pvCloudRestore=restore;
   $('cloudForm').reset();$('cloudError').textContent='';
   $('cloudTitle').textContent=restore?'从云端恢复':'连接云保险箱';
-  $('cloudMasterWrap').hidden=!restore;$('cloudMaster').required=restore;
+  $('cloudMasterWrap').hidden=!restore;$('cloudMaster').required=restore;$('cloudRegister').hidden=restore;
   openDialog('cloudDialog');
 }
 $('cloudConnect').addEventListener('click',()=>cloudOpen(false));
@@ -967,6 +967,25 @@ $('cloudNow').addEventListener('click',()=>cloudSync(true));
 $('cloudExport').addEventListener('click',()=>{
   if(!masterKey||!pvCloudRemote||!pvCloudUser)return;
   downloadText(JSON.stringify(pvCloudRemote.envelope,null,2),'PassVault-cloud-backup.vault.json','application/json');
+});
+$('cloudRegister').addEventListener('click',async()=>{
+  if(busy||!masterKey||!currentEnvelope||pvCloudRestore)return;
+  if(!$('cloudForm').reportValidity())return;
+  const email=$('cloudEmail').value.trim(),pass=$('cloudPassword').value,epoch=vaultEpoch;
+  if(pass.length<12){$('cloudError').textContent='云端账户密码至少12位';return;}
+  if(!confirm('注册独立云端账户？请使用与保险箱主密码不同的密码，并完成邮箱验证。'))return;
+  $('cloudPassword').value='';$('cloudError').textContent='正在注册…';busy=true;
+  try{
+    let same=false;
+    try{await decryptEnvelope(currentEnvelope,pass);same=true;}catch(_){}
+    if(same)throw Error('云端账户密码不能与保险箱主密码相同');
+    if(epoch!==vaultEpoch||!masterKey||document.hidden||!$('cloudDialog').open)return;
+    const s=window.PassVaultSyncTransport.createTransport(PV_CONFIG,pvCloudRequest);
+    await s.signUp(email,pass);
+    s.signOut();
+    if(epoch===vaultEpoch&&$('cloudDialog').open)$('cloudError').textContent='注册请求已提交。请查收验证邮件；验证完成后重新填写云端密码并登录。';
+  }catch(e){if(epoch===vaultEpoch)$('cloudError').textContent='注册未完成：'+String(e.message||'请检查邮箱和网络');}
+  finally{busy=false;}
 });
 $('cloudForm').addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;
