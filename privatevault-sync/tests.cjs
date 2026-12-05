@@ -27,13 +27,13 @@ const request=async(url,options)=>{requests.push({url,options});return {status:2
 (async()=>{
 const t=createTransport({url:'https://example.supabase.co',key:'sb_publishable_test'},request);
 await assert.rejects(()=>t.read(core),/sign-in/);
-next={user:{id:user},access_token:'mock-token',expires_in:3600};await t.signIn('test@example.invalid','test-cloud-password');
+next={user:{id:user},access_token:'mock-token',refresh_token:'mock-refresh',expires_in:3600};await t.signIn('test@example.invalid','test-cloud-password');
 assert.equal(requests.at(-1).options.headers.Authorization,undefined);
 next=[{user_id:user,revision:2,envelope:B}];assert.equal((await t.push(core,B,1)).revision,2);
 assert.match(requests.at(-1).url,/revision=eq.1/);
 assert.deepEqual(Object.keys(JSON.parse(requests.at(-1).options.body)).sort(),['envelope','revision']);
 next=[];assert.deepEqual(await t.push(core,C,1),{conflict:true});
 next=[{user_id:'other',revision:2,envelope:B}];await assert.rejects(()=>t.read(core),/Invalid cloud response/);
-t.signOut();await assert.rejects(()=>t.read(core),/sign-in/);
+const saved=t.exportSession();assert.equal(saved.refreshToken,'mock-refresh');const other=createTransport({url:'https://example.supabase.co',key:'sb_publishable_test'},request);await other.resume(saved);next=[{user_id:user,revision:2,envelope:B}];assert.equal((await other.read(core)).revision,2);t.signOut();await assert.rejects(()=>t.read(core),/sign-in/);
 console.log('PassVault sync tests passed: '+cases.length+' planning cases plus envelope, auth and CAS checks');
 })().catch(e=>{console.error(e);process.exitCode=1;});

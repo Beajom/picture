@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
    if(method==='OPTIONS')return route.fulfill({status:204,headers});
    if(u.pathname==='/auth/v1/token'){
     const data=r.postDataJSON();assert.equal(data.password,cloudPass);assert.equal(data.email,email);
-    return send(200,{user:{id:user,email,email_confirmed_at:'2026-12-05T00:00:00Z'},access_token:'mock-token',expires_in:3600});
+    return send(200,{user:{id:user,email,email_confirmed_at:'2026-12-05T00:00:00Z'},access_token:'mock-token',refresh_token:'mock-refresh',expires_in:3600});
    }
    assert.equal(r.headers().authorization,'Bearer mock-token');
    if(method==='GET')return send(200,row?[row]:[]);
@@ -47,6 +47,6 @@ const assert=require('node:assert/strict');
  await b.locator('#bottomNav [data-nav=settings]').click();await b.locator('#cloudNow').click();await status(b,'已同步');assert.equal(row.revision,2);
  await a.locator('#cloudNow').click();await status(a,'已同步');
  await a.locator('#bottomNav [data-nav=home]').click();await a.locator('#heroCount').filter({hasText:/^2$/}).waitFor({state:'visible'});
- await d1.context.close();await d2.context.close();await browser.close();
+ await a.locator('#lockNow').click();await fill(a,'#masterPassword',master);await a.locator('#unlockButton').click();await a.locator('#bottomNav').waitFor({state:'visible'});await a.locator('#bottomNav [data-nav=settings]').click();await status(a,'已同步');await d1.context.close();await d2.context.close();await browser.close();
  console.log('E2E PASS: first device upload, second device recovery, second device edit, first device pull; mock transport; encrypted envelope verified.');
 })().catch(e=>{console.error(e);process.exitCode=1;process.exit(1)});

@@ -72,6 +72,7 @@ function showGate(existing) {
 }
 function showApp() {
   cloudRender();
+  setTimeout(()=>cloudReconnect(),300);
   $('gateScreen').hidden = true;
   $('appScreen').hidden = false;
   $('bottomNav').hidden = false;
@@ -129,6 +130,7 @@ async function deleteStoredVault() {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).delete(VAULT_ID);
+    tx.objectStore(STORE_NAME).delete('cloud-session-v1');
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error || new Error('删除失败'));
   });
@@ -910,7 +912,63 @@ async function start() {
 const PV_CONFIG=Object.freeze({url:"https://bsowbjoufjdsvmwxgyim.supabase.co",key:"sb_publishable_zN3tPJ4t7clNruACIkVK-g_UR_AMIPf"});
 const PV_CORE=window.PassVaultSyncCore;
 const PV_CLOUD_ORIGIN_OK=!!window.VaultNative||location.origin==='https://passvault-cloud-sync.chongyu0502.workers.dev';
+let pvRemember=false,pvReconnecting=false;
 let pvCloud=null,pvCloudUser=null,pvCloudGeneration=0,pvCloudTimer=null,pvCloudRemote=null,pvCloudStatus='未登录云同步，本机仍可离线使用',pvCloudRestore=false;
+
+// Cloud session is encrypted with the local vault key, distinct AAD.
+// No cloud password or master password is persisted. No session is synced.
+const PV_SESSION_ID='cloud-session-v1',PV_SESSION_AAD=enc.encode('passvault-device-session-v1');
+async function readCloudSessionRow(){
+  const db=await openDatabase();return new Promise((resolve,reject)=>{
+    const req=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).get(PV_SESSION_ID);
+    req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);
+  });
+}
+async function storeCloudSession(session,epoch=vaultEpoch){
+  const data=session?.exportSession();
+  if(!pvRemember||!data||!masterKey)return;
+  const key=masterKey,iv=randomBytes(12),salt=toBase64(vaultSalt);
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:PV_SESSION_AAD},key,enc.encode(JSON.stringify(data)));
+  if(epoch!==vaultEpoch||key!==masterKey)return;
+  const db=await openDatabase();return new Promise((resolve,reject)=>{
+    if(epoch!==vaultEpoch||key!==masterKey){resolve();return;}
+    const tx=db.transaction(STORE_NAME,'readwrite');
+    tx.objectStore(STORE_NAME).put({id:PV_SESSION_ID,salt,iv:toBase64(iv),ciphertext:toBase64(new Uint8Array(ct))});
+    tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('会话保存失败'));tx.onerror=()=>reject(tx.error);
+  });
+}
+async function deleteCloudSession(){
+  const db=await openDatabase();return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).delete(PV_SESSION_ID);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  });
+}
+async function withCloudSessionLock(fn){
+  if(navigator.locks&&navigator.locks.request)return navigator.locks.request('passvault-cloud-session-v1',fn);
+  return fn();
+}
+async function cloudReconnect(){
+  if(!masterKey||pvCloudUser||pvReconnecting||busy||document.hidden||!PV_CLOUD_ORIGIN_OK)return;
+  const epoch=vaultEpoch,gen=pvCloudGeneration,key=masterKey;
+  pvReconnecting=true;
+  const alive=()=>epoch===vaultEpoch&&gen===pvCloudGeneration&&key===masterKey&&!document.hidden;
+  try{
+    await withCloudSessionLock(async()=>{
+      if(!alive()||pvCloudUser)return;
+      const row=await readCloudSessionRow();if(!row||row.salt!==toBase64(vaultSalt)||!alive())return;
+      const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromBase64(row.iv),additionalData:PV_SESSION_AAD},key,fromBase64(row.ciphertext));
+      const data=JSON.parse(dec.decode(plain));if(!alive())return;
+      const session=window.PassVaultSyncTransport.createTransport(PV_CONFIG,pvCloudRequest);
+      const auth=await session.resume(data);if(!alive()){session.signOut();return;}
+      const stored=await readStoredVault();
+      if(!alive()||(stored?.sync&&stored.sync.userId!==auth.userId)){session.signOut();return;}
+      pvCloud=session;pvCloudUser=auth.userId;pvRemember=true;
+      await storeCloudSession(session,epoch);if(alive())cloudStatus('已自动连接 · 正在同步');
+    });
+  }catch(err){if(alive())cloudStatus('自动连接未完成，请联网或重新登录云账户。');}
+  finally{pvReconnecting=false;if(pvCloudUser&&masterKey)cloudSchedule(500);}
+}
+
 const cloudPending=new Map();
 window.pvCloudResponse=(id,status,body)=>{
   const cb=cloudPending.get(id);if(!cb)return;
@@ -942,7 +1000,7 @@ function cloudRender(){
 function cloudStatus(s){pvCloudStatus=s;cloudRender();}
 function cloudEndSession(){
   pvCloudGeneration++;clearTimeout(pvCloudTimer);pvCloudTimer=null;
-  if(pvCloud)pvCloud.signOut();pvCloud=null;pvCloudUser=null;pvCloudRemote=null;
+  if(pvCloud)pvCloud.signOut();pvCloud=null;pvCloudUser=null;pvCloudRemote=null;pvRemember=false;
   for(const [id,cb] of cloudPending){clearTimeout(cb.timer);cb.reject(Error('Session ended'));}cloudPending.clear();
   $('cloudForm').reset();cloudStatus('未登录云同步，本机仍可离线使用');
 }
@@ -953,7 +1011,7 @@ function cloudSchedule(delay=1500){
 }
 async function cloudOpen(restore){
   if(!PV_CLOUD_ORIGIN_OK)return toast('请使用 PassVault 独立网站或正式 APP');
-  if(busy)return;
+  if(busy||pvReconnecting)return;
   if(restore&&(await readStoredVault()||legacyEnvelope))return toast('已有本机数据，请先解锁');
   if(!restore&&!masterKey)return;
   pvCloudRestore=restore;
@@ -965,7 +1023,7 @@ async function cloudOpen(restore){
 $('cloudConnect').addEventListener('click',()=>cloudOpen(false));
 $('cloudRestoreAtGate').addEventListener('click',()=>cloudOpen(true));
 $('cloudDialog').addEventListener('close',()=>{if(!busy)$('cloudForm').reset();});
-$('cloudDisconnect').addEventListener('click',()=>cloudEndSession());
+$('cloudDisconnect').addEventListener('click',async()=>{cloudEndSession();try{await deleteCloudSession();cloudStatus('已退出云同步，本机数据保留');}catch(_){cloudStatus('清除本机登录状态失败，请重试');}});
 $('cloudNow').addEventListener('click',()=>cloudSync(true));
 $('cloudExport').addEventListener('click',()=>{
   if(!masterKey||!pvCloudRemote||!pvCloudUser)return;
@@ -976,7 +1034,7 @@ $('cloudRegister').addEventListener('click',async()=>{
   if(!$('cloudForm').reportValidity())return;
   const email=$('cloudEmail').value.trim(),pass=$('cloudPassword').value,epoch=vaultEpoch;
   if(pass.length<12){$('cloudError').textContent='云端账户密码至少12位';return;}
-  if(!confirm('注册独立云端账户？请使用与保险箱主密码不同的密码，并完成邮箱验证。'))return;
+  
   $('cloudPassword').value='';$('cloudError').textContent='正在注册…';busy=true;
   try{
     let same=false;
@@ -992,7 +1050,7 @@ $('cloudRegister').addEventListener('click',async()=>{
 });
 $('cloudForm').addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;
-  const restore=pvCloudRestore,epoch=vaultEpoch,gen=++pvCloudGeneration;
+  const restore=pvCloudRestore,remember=$('cloudRemember').checked,epoch=vaultEpoch,gen=++pvCloudGeneration;
   const cloudPassword=$('cloudPassword').value,master=restore?$('cloudMaster').value:null,email=$('cloudEmail').value.trim();
   $('cloudPassword').value='';$('cloudMaster').value='';$('cloudError').textContent='';
   if(cloudPassword.length<12){$('cloudError').textContent='云端账户密码至少12位';return;}
@@ -1022,6 +1080,10 @@ $('cloudForm').addEventListener('submit',async e=>{
       pvCloud=session;pvCloudUser=auth.userId;
       await openUnlocked(row.envelope,opened,r);
     }else{pvCloud=session;pvCloudUser=auth.userId;}
+    if(gen!==pvCloudGeneration||epoch!==vaultEpoch||!masterKey)return;
+    pvRemember=remember;
+    if(remember){try{await storeCloudSession(session,epoch);}catch(_){pvRemember=false;}}
+    else await deleteCloudSession();
     $('cloudForm').reset();closeDialog('cloudDialog');cloudStatus('已连接，准备同步');
   }catch(err){if(gen===pvCloudGeneration){cloudEndSession();$('cloudError').textContent=err.name==='OperationError'?'主密码错误或密文无法验证':String(err.message||'连接失败');}}
   finally{busy=false;submit.disabled=false;}
@@ -1038,6 +1100,12 @@ async function cloudSync(manual){
     if(!alive()||!stored||stored.revision!==localRevision)throw Error('本机版本已改变，请重新解锁');
     const cp=stored.sync||null;
     if(cp&&cp.userId!==user)throw Error('云端账户与本机绑定不一致');
+    await withCloudSessionLock(async()=>{
+      if(!alive())return;
+      const refreshed=await session.refreshIfNeeded();
+      if(refreshed&&alive())await storeCloudSession(session,epoch);
+    });
+    if(!alive())return;
     const remote=await session.read(PV_CORE);
     if(!alive())return;
     pvCloudRemote=remote;
@@ -1071,9 +1139,9 @@ async function cloudSync(manual){
     revision=r;currentEnvelope=next;pvCloudRemote=base;if(nextRecords!==null)records=nextRecords;
     if(channel)channel.postMessage({type:'changed'});
     renderAll();cloudStatus('已同步 · '+new Date().toLocaleTimeString());
-  }catch(err){if(gen===pvCloudGeneration){const msg=String(err.message||'同步失败');if(/sign-in required|401|403/i.test(msg)){cloudEndSession();cloudStatus('云端会话已失效，请重新登录');}else cloudStatus('同步未完成，本机数据已保留：'+msg);}}
+  }catch(err){if(gen===pvCloudGeneration){const msg=String(err.message||'同步失败');if(err.status===401||err.status===403||/sign-in required|登录会话已失效/i.test(msg)){cloudEndSession();cloudStatus('云端会话已失效，请重新登录');}else cloudStatus('同步未完成，本机数据已保留：'+msg);}}
   finally{busy=false;if(pvCloudUser&&masterKey)cloudSchedule(30000);}
 }
-window.addEventListener('online',()=>cloudSchedule());
+window.addEventListener('online',()=>{if(pvCloudUser)cloudSchedule();else cloudReconnect();});
 
 start();

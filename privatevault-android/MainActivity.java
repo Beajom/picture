@@ -369,7 +369,7 @@ public final class MainActivity extends Activity {
     private static final String CLOUD_PUBLIC_KEY="sb_publishable_zN3tPJ4t7clNruACIkVK-g_UR_AMIPf";
     private final java.util.concurrent.ExecutorService cloudExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean allowedCloudPath(String path,String method){
-        if("POST".equals(method)&&("/auth/v1/token?grant_type=password".equals(path)||"/auth/v1/signup".equals(path)))return true;
+        if("POST".equals(method)&&("/auth/v1/token?grant_type=password".equals(path)||"/auth/v1/token?grant_type=refresh_token".equals(path)||"/auth/v1/signup".equals(path)))return true;
         if("POST".equals(method)&&"/rest/v1/passvault_vaults".equals(path))return true;
         if("GET".equals(method))return path.matches("/rest/v1/passvault_vaults[?]user_id=eq[.][0-9a-fA-F-]{36}&select=user_id,revision,envelope");
         if("PATCH".equals(method))return path.matches("/rest/v1/passvault_vaults[?]user_id=eq[.][0-9a-fA-F-]{36}&revision=eq[.][0-9]{1,16}");
@@ -388,7 +388,15 @@ public final class MainActivity extends Activity {
             if(!auth.isEmpty())c.setRequestProperty("Authorization",auth);
             if(!"GET".equals(method)){c.setDoOutput(true);try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}}
             int status=c.getResponseCode();
-            if(status<200||status>=300){cloudResult(id,status,"{}");return;}
+            if(status<200||status>=300){
+                String safe="{}";
+                try(InputStream err=c.getErrorStream()){
+                    if(err!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[1024];int n;while((n=err.read(buf))!=-1&&b.size()+n<=8192)b.write(buf,0,n);
+                    JSONObject raw=new JSONObject(new String(b.toByteArray(),StandardCharsets.UTF_8));String code=raw.optString("error_code",raw.optString("code",""));
+                    if(code.matches("[A-Za-z0-9_]{1,80}"))safe=new JSONObject().put("error_code",code).toString();}
+                }catch(Exception ignored){}
+                cloudResult(id,status,safe);return;
+            }
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>2200000)throw new IOException("response too large");out.write(buf,0,n);}
                 cloudResult(id,status,new String(out.toByteArray(),StandardCharsets.UTF_8));
