@@ -28,7 +28,7 @@ $('bioForm').addEventListener('submit',async e=>{
   if(busy||pvBioToken||!masterKey||!currentEnvelope)return;
   const envelope=currentEnvelope, salt=envelope.salt;
   let raw;
-  const token=crypto.randomUUID();
+  const token=toBase64(randomBytes(18));
   pvBioToken=token;pvBioMode='enroll';pvBioSalt=salt;
   const submit=$('bioForm').querySelector('button[type=submit]');submit.disabled=true;$('bioError').textContent='';
   try{
@@ -44,7 +44,7 @@ $('bioForm').addEventListener('submit',async e=>{
 });
 $('bioUnlock').addEventListener('click',async ()=>{
   if(busy||pvBioToken||masterKey)return;
-  const token=crypto.randomUUID();pvBioToken=token;pvBioMode='unlock';$('bioUnlock').disabled=true;$('gateError').textContent='';
+  const token=toBase64(randomBytes(18));pvBioToken=token;pvBioMode='unlock';$('bioUnlock').disabled=true;$('gateError').textContent='';
   try{
     const stored=await readStoredVault();
     if(pvBioToken!==token||!stored||!VaultNative.biometricEnabled(stored.envelope.salt)||document.hidden)throw Error('请使用主密码解锁');

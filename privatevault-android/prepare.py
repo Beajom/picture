@@ -34,7 +34,7 @@ js=js.replace("await deleteStoredVault();","await deleteStoredVault();\n    Vaul
 js=js.replace("    closeDialog('restoreDialog');","    $('restoreForm').reset();\n    closeDialog('restoreDialog');")
 js=js.replace("    closeDialog('changeMasterDialog');","    $('changeMasterForm').reset();\n    closeDialog('changeMasterDialog');\n    pvRefreshBiometric(true);")
 js=js.replace("  document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());","  document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());\n  document.querySelectorAll('form').forEach(form=>form.reset());")
-js=js.replace("    renderAll();\n    showApp();\n    toast('保险箱创建成功", "    $('unlockForm').reset();\n    renderAll();\n    showApp();\n    toast('保险箱创建成功")
+js=js.replace("      renderAll();\n      showApp();\n      toast('保险箱创建成功", "      $('unlockForm').reset();\n      renderAll();\n      showApp();\n      toast('保险箱创建成功")
 js=js.replace("start();", (Path('privatevault-android/biometric.js').read_text()+'\nstart();'))
 (out/'app.js').write_text(js)
 assert 'install-v3.js' not in html and 'id="installGuide"' not in html

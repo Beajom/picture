@@ -48,14 +48,13 @@ public final class MainActivity extends Activity {
     private android.content.SharedPreferences bioPrefs(){return getSharedPreferences(BIO_PREF,MODE_PRIVATE);}
     private KeyStore bioStore() throws Exception {KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);return store;}
     private int bioStatus(){
-        if(Build.VERSION.SDK_INT<28)return 0;
+        if(Build.VERSION.SDK_INT<30)return 0;
         try{
             if(Build.VERSION.SDK_INT>=30){
                 BiometricManager m=getSystemService(BiometricManager.class);
                 return m!=null && m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS?1:0;
             }
-            android.hardware.fingerprint.FingerprintManager m=getSystemService(android.hardware.fingerprint.FingerprintManager.class);
-            return m!=null&&m.isHardwareDetected()&&m.hasEnrolledFingerprints()?1:0;
+            return 0;
         }catch(Exception e){return 0;}
     }
     private void bioNotify(String type,String value,String salt,String token){
@@ -93,7 +92,6 @@ public final class MainActivity extends Activity {
                 if(k==null)throw new Exception("key missing");
                 cipher.init(Cipher.DECRYPT_MODE,k,new GCMParameterSpec(128,unb64(bioPrefs().getString("iv",""))));
             }
-            cipher.updateAAD(salt.getBytes(StandardCharsets.UTF_8));
             bioActive=true;bioCancel=new CancellationSignal();
             final int request=++bioGeneration;
             BiometricPrompt.Builder b=new BiometricPrompt.Builder(this).setTitle(enroll?"启用指纹解锁":"解锁密码保险箱").setSubtitle("PrivateVault · 本机安全验证").setNegativeButton("使用主密码",getMainExecutor(),(d,w)->{});
@@ -105,6 +103,7 @@ public final class MainActivity extends Activity {
                     byte[] plaintext=null;
                     try{
                         Cipher c=r.getCryptoObject().getCipher();
+                        c.updateAAD(salt.getBytes(StandardCharsets.UTF_8));
                         if(enroll){
                             if(bioPending==null)throw new Exception("cancelled");
                             byte[] ct=c.doFinal(bioPending);
