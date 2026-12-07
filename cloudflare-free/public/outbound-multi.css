@@ -1,0 +1,62 @@
+/* Amazon Supply - multi-SKU outbound composer */
+#mb:has(.outmulti-form) .modal,
+#mb:has(.outmulti-detail) .modal{width:min(1230px,98vw);max-height:95vh}
+#mb:has(.outmulti-form) .modalbody{padding:18px 20px}
+.outmulti-form{gap:13px}
+.outmulti-form label{font-size:12px;color:#52647f;min-width:0}
+.outmulti-section{border:1px solid #dce6f4;border-radius:13px;padding:15px;background:#fcfdff;min-width:0}
+.outmulti-section-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:13px}
+.outmulti-section-head h3{font-size:16px;color:#1c365c;margin:0 0 4px}
+.outmulti-section-head p{font-size:11px;color:#74839a;margin:0;line-height:1.5}
+.outmulti-section-head button{flex:none}
+.outmulti-mode{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;background:#eef5ff;border:1px solid #dbe9fb;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.outmulti-mode label{min-width:185px;flex:0 1 220px;font-size:11px}
+.outmulti-mode .field{width:100%}
+.outmulti-mode span{font-size:11px;color:#5b718e;flex:1;line-height:1.5}
+.outmulti-mode [hidden],.outmulti-excel [hidden]{display:none!important}
+.outmulti-lines{display:flex;flex-direction:column;gap:10px}
+.outmulti-line{border:1px solid #dfe7f2;border-radius:12px;background:#fff;padding:11px 13px}
+.outmulti-line-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.outmulti-line-head strong{font-size:13px;color:#25436e}
+.outmulti-sku{font-size:11px;color:#607694;font-family:ui-monospace,Consolas,monospace;word-break:break-word;flex:1}
+.outmulti-remove{font-size:11px;color:#c13737;border-color:#f4caca!important}
+.outmulti-line-fields{display:grid;grid-template-columns:1fr 1fr minmax(175px,1.6fr) .85fr .95fr .95fr .8fr;gap:8px;align-items:end}
+.outmulti-line-fields label{display:block;font-size:11px;color:#5b6d89}
+.outmulti-line-fields .field{width:100%;padding:8px 7px;margin-top:6px;min-height:37px}
+.outmulti-stock,.outmulti-boxes{min-height:37px;padding:9px 7px;background:#f2f6fc;border:1px solid #e5ecf7;border-radius:8px;font-weight:650;font-size:12px;color:#304e73;white-space:nowrap}
+.outmulti-stock.invalid,.outmulti-boxes.invalid{background:#fff5f1;color:#c2410c;border-color:#fed7aa}
+.outmulti-more{margin-top:10px;border-top:1px dashed #dae3ef;padding-top:9px}
+.outmulti-more summary{cursor:pointer;color:#3262a5;font-size:11px;font-weight:600}
+.outmulti-pack-fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:12px}
+.outmulti-pack-fields label{font-size:11px;min-width:0}
+.outmulti-pack-fields .field{width:100%;padding:8px 6px}
+.outmulti-summary{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:9px;margin:12px 0;padding:11px 13px;background:#f0f6ff;border:1px solid #dce9fc;border-radius:10px;color:#43617f;font-size:12px}
+.outmulti-summary span{display:inline-flex;align-items:center;gap:6px}
+.outmulti-summary b{color:#204eac;font-size:15px}
+.outmulti-excel{border-top:1px solid #e7edf5;padding-top:10px}
+.outmulti-excel summary{font-weight:650;font-size:12px;color:#3262a5;cursor:pointer}
+.outmulti-excel p{font-size:11px;color:#667995;line-height:1.6}
+.outmulti-excel textarea{display:block;width:100%;font-size:12px;font-family:Consolas,monospace;resize:vertical}
+.outmulti-excel>div{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+#outmulti-import-msg{font-size:11px;color:#16805b;line-height:1.5}
+#outmulti-import-msg.invalid,.outmulti-error{color:#bd342b!important}
+.outmulti-error{padding:9px 12px;background:#fff1f1;border:1px solid #fecaca;border-radius:9px;font-size:12px}
+.outmulti-actions{position:sticky;bottom:-18px;background:#fff;border-top:1px solid #e5eaf1;padding:14px 0 5px;margin-top:8px;z-index:3}
+.outmulti-detail>p{font-size:12px;color:#526783}
+.outmulti-table{min-width:950px}
+.outmulti-table th{white-space:nowrap}
+.outmulti-total{background:#f3f6fc;font-weight:700}
+@media(max-width:1050px){
+ .outmulti-line-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .outmulti-pack-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:650px){
+ #mb:has(.outmulti-form) .modalbody{padding:12px}
+ .outmulti-section{padding:11px}
+ .outmulti-section-head{flex-direction:column;align-items:flex-start}
+ .outmulti-line-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .outmulti-pack-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .outmulti-line-head{align-items:flex-start}
+ .outmulti-sku{width:100%;order:3}
+ .outmulti-actions{bottom:-12px}
+}
