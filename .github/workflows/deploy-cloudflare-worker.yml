@@ -70,6 +70,10 @@ jobs:
           node --check cloudflare-free/public/material-purchase-ui.js
           node --check cloudflare-free/public/professional-purchase-contract.js
           node --check cloudflare-free/public/outbound-multi-ui.js
+          node --check "cloudflare-free/functions/api/[[path]].js"
+          grep -Fq "OUTBOUND_INLINE_EDIT_V6" cloudflare-free/public/outbound-multi-ui.js
+          grep -Fq "method:'PATCH'" cloudflare-free/public/outbound-multi-ui.js
+          grep -Fq "outbound_edit_inventory_guard" "cloudflare-free/functions/api/[[path]].js"
           node --check cloudflare-free/public/outbound-xlsx-import.js
           node --check cloudflare-free/functions/api/material-purchase.js
           grep -q "变体显示管理" cloudflare-free/public/index.html
@@ -80,7 +84,7 @@ jobs:
           grep -q "function previewSimplePOPDF(id)" cloudflare-free/public/index.html
           grep -q "正式购货合同 / PDF" cloudflare-free/public/index.html
           grep -q "OUTBOUND_MULTI_SKU_V1" cloudflare-free/public/index.html
-          grep -q "outbound-multi-ui.js?v=20261207-no-sku-v5" cloudflare-free/public/index.html
+          grep -q "outbound-multi-ui.js?v=20261207-edit-v6" cloudflare-free/public/index.html
           grep -q "outbound-xlsx-import.js?v=20261207-no-sku-v5" cloudflare-free/public/index.html
           grep -q "contractPaper" cloudflare-free/public/professional-purchase-contract.js
           grep -q "保存到云端" cloudflare-free/public/professional-purchase-contract.js
@@ -153,8 +157,8 @@ jobs:
                grep -q "openProfessionalPurchaseContract" /tmp/index.html &&
                grep -q "previewSimplePOPDF" /tmp/index.html &&
                grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html &&
-               grep -q "outbound-multi-ui.js?v=20261207-no-sku-v5" /tmp/index.html &&
-               grep -q "outbound-multi.css?v=20261207-no-sku-v5" /tmp/index.html &&
+               grep -q "outbound-multi-ui.js?v=20261207-edit-v6" /tmp/index.html &&
+               grep -q "outbound-multi.css?v=20261207-edit-v6" /tmp/index.html &&
                grep -q "outbound-xlsx-import.js?v=20261207-no-sku-v5" /tmp/index.html; then
               ok=1
               break
@@ -246,7 +250,7 @@ jobs:
           python - <<'PY'
           import json
           h=json.load(open('/tmp/outbound-health.json'))
-          assert h.get('ui_version')=='outbound-photo-sets-v5'
+          assert h.get('ui_version')=='outbound-direct-edit-v6'
           print('Current outbound build and anti-cache headers verified')
           PY
           echo "Multi-SKU outbound UI and A4 PDF stylesheet verified."
@@ -265,11 +269,20 @@ jobs:
           grep -Fq "OUTBOUND_DUAL_XLSX_STYLE_V1" /tmp/outbound-multi.css
           grep -Fq "OUTBOUND_XLSX_DROP_V3" /tmp/outbound-multi.css
           grep -Fq "OUTBOUND_PHOTO_SETS_SCREEN_V3" /tmp/outbound-multi.css
+          grep -Fq "OUTBOUND_INLINE_EDIT_CSS_V6" /tmp/outbound-multi.css
+          grep -Fq "OUTBOUND_EDIT_PRINT_NOTES_V6" /tmp/outbound-multi-print.css
+          grep -Fq "window.editOutbound=async function" /tmp/outbound-multi-ui.js
+          grep -Fq "保存修改到云端" /tmp/outbound-multi-ui.js
+          grep -Fq "outedit-form" /tmp/outbound-multi-ui.js
+          if grep -Fq "table(o)+forwarderManifest(o)" /tmp/outbound-multi-ui.js; then
+            echo "::error::Extraneous freight manifest is still visible in outbound preview"
+            exit 1
+          fi
           grep -Fq "outboundPhoto" /tmp/outbound-multi-ui.js
           grep -Fq "outboundSets" /tmp/outbound-multi-ui.js
           grep -Fq "套数" /tmp/outbound-multi-ui.js
           grep -Fq "printWithImages" /tmp/outbound-multi-ui.js
-          grep -Fq "outbound-multi-print.css?v=20261207-no-sku-v5" /tmp/outbound-multi-ui.js
+          grep -Fq "outbound-multi-print.css?v=20261207-edit-v6" /tmp/outbound-multi-ui.js
           grep -Fq "setItemField(row,'.outmulti-per-set',ratio)" /tmp/outbound-xlsx-import.js
           grep -Fq "outxlsx-dropzone" /tmp/outbound-xlsx-import.js
           grep -Fq "dragenter" /tmp/outbound-xlsx-import.js
@@ -368,6 +381,7 @@ jobs:
           import json
           x=json.load(open('/tmp/outbound-detail.json'))
           assert isinstance(x.get('items'),list)
+          assert isinstance(x.get('edit_revision'),int)
           assert x.get('packing_mode') in ('独立装箱','混装')
           for i in x['items']:
             assert 'units_per_box' in i and 'number_of_boxes' in i
@@ -389,7 +403,7 @@ jobs:
           TARGET_OUTBOUND_ID="$(python - <<'PY'
           import json
           rows=json.load(open('/tmp/outbound-bootstrap.json')).get('outbound_orders',[])
-          print(next((x['id'] for x in rows if x.get('outbound_no')=='OUT-13472307'),''))
+          print(next((x['id'] for x in rows if x.get('outbound_no')=='OUT-15003516'),''))
           PY
           )"
           if [ -n "$TARGET_OUTBOUND_ID" ]; then
@@ -415,5 +429,6 @@ jobs:
           assert isinstance(profile['has_stamp'],bool)
           print('Contract company details API verified')
           PY
+          echo "Outbound direct-edit v6 verified. No live-order write was performed."
           echo "Deployment verified."
 
