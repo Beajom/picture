@@ -44,6 +44,8 @@ jobs:
           PY
           for f in /tmp/supply-script-*.js; do node --check "$f"; done
           node --check amazon-supply-full/store-extension.js
+          node --check amazon-supply-full/store-workspace.js
+          grep -q "store-workspace.js" amazon-supply-full/index.html
           grep -q 'store-extension.js' amazon-supply-full/index.html
           grep -q 'supply_v2_stores' amazon-supply-full/store-extension.js
       - name: Verify live website and legacy assets
