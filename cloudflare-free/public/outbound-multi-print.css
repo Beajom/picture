@@ -139,3 +139,15 @@ html,body{margin:0;background:#eef2f7}
     print-color-adjust:exact!important;
   }
 }
+
+/* OUTBOUND_EDIT_PRINT_NOTES_V6 */
+.outedit-saved-notes{
+ border:1px solid #dae1eb;
+ padding:2.5mm 3mm;
+ margin:4mm 0;
+ font-size:8.5pt;
+ line-height:1.55;
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+ break-inside:avoid;
+}
