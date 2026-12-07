@@ -82,6 +82,35 @@ async function ensureOutboundMetaTables(env){
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
+  // Keep the original outbound_order_items schema untouched; all per-line box
+  // details are additive and remain compatible with existing single-SKU orders.
+  await exec(env.DB,`CREATE TABLE IF NOT EXISTS outbound_item_packing(
+    item_id TEXT PRIMARY KEY REFERENCES outbound_order_items(id) ON DELETE CASCADE,
+    units_per_box INTEGER NOT NULL DEFAULT 200,
+    number_of_boxes INTEGER NOT NULL DEFAULT 0,
+    box_length_in REAL,
+    box_width_in REAL,
+    box_height_in REAL,
+    box_weight_lb REAL,
+    expiration_date TEXT NOT NULL DEFAULT '',
+    manufacturing_lot TEXT NOT NULL DEFAULT ''
+  )`);
+  await exec(env.DB,`CREATE TABLE IF NOT EXISTS outbound_pack_config(
+    outbound_order_id TEXT PRIMARY KEY REFERENCES outbound_orders(id) ON DELETE CASCADE,
+    packing_mode TEXT NOT NULL DEFAULT '独立装箱'
+  )`);
+  // A batch is atomic in D1. This guard aborts the whole transaction if a SKU
+  // has insufficient inventory, including when it appears on multiple lines.
+  await exec(env.DB,`CREATE TRIGGER IF NOT EXISTS outbound_multi_stock_guard
+    BEFORE INSERT ON outbound_order_items BEGIN
+      SELECT CASE WHEN
+        (SELECT COALESCE(SUM(quantity),0) FROM outbound_order_items
+         WHERE outbound_order_id=NEW.outbound_order_id AND product_id=NEW.product_id)
+          + NEW.quantity >
+        COALESCE((SELECT available_qty FROM inventory WHERE product_id=NEW.product_id),-1)
+        THEN RAISE(ABORT,'库存不足，出库未创建')
+      END;
+    END`);
 }
 async function ensureProfessionalPurchaseContractTable(env){
   await exec(env.DB,`CREATE TABLE IF NOT EXISTS purchase_contract_documents(
@@ -643,21 +672,83 @@ export async function onRequest(ctx){
     }
 
     if(p==='/outbound-orders'&&method==='POST'){
+      const d=await request.json();
+      const lines=Array.isArray(d.items)?d.items:[{
+        product_id:d.product_id,quantity:d.quantity,units_per_box:d.units_per_carton||200
+      }];
+      if(!lines.length||lines.length>120)return err('出库明细必须为1至120行',400);
+      if(!/^.{1,80}$/.test(String(d.outbound_no||'').trim()))return err('请填写有效的出库单号',400);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d.outbound_date||'')))return err('请选择出库日期',400);
+      const mode=d.packing_mode==='混装'?'混装':'独立装箱';
+      const cleanNum=(v,desc,min,max)=>{
+        const n=Number(v);
+        if(!Number.isFinite(n)||!Number.isInteger(n)||n<min||n>max)throw new Error(desc+'必须是'+min+'到'+max+'之间的整数');
+        return n;
+      };
+      const optionalSize=(v,desc)=>{
+        if(v===null||v===undefined||v==='')return null;
+        const n=Number(v);
+        if(!Number.isFinite(n)||n<=0||n>2000)throw new Error(desc+'必须为有效的正数');
+        return Math.round(n*1000)/1000;
+      };
+      const items=[],grouped=new Map();
+      for(let i=0;i<lines.length;i++){
+        const it=lines[i],productId=String(it?.product_id||'').trim();
+        if(!/^[a-zA-Z0-9-]{8,100}$/.test(productId))return err('第'+(i+1)+'行没有选择有效的商品',400);
+        const quantity=cleanNum(it.quantity,'第'+(i+1)+'行数量',1,5000000);
+        const unitsPerBox=cleanNum(it.units_per_box||200,'第'+(i+1)+'行每箱装量',1,5000000);
+        const expectedBoxes=Math.ceil(quantity/unitsPerBox);
+        const boxes=mode==='混装'?0:expectedBoxes;
+        const expire=String(it.expiration_date||'').trim();
+        if(expire&&!/^\d{4}-\d{2}-\d{2}$/.test(expire))return err('第'+(i+1)+'行到期日期格式应为YYYY-MM-DD',400);
+        const lot=String(it.manufacturing_lot||'').trim().slice(0,120);
+        const row={
+          product_id:productId,quantity,units_per_box:unitsPerBox,number_of_boxes:boxes,
+          box_length_in:optionalSize(it.box_length_in,'箱长'),
+          box_width_in:optionalSize(it.box_width_in,'箱宽'),
+          box_height_in:optionalSize(it.box_height_in,'箱高'),
+          box_weight_lb:optionalSize(it.box_weight_lb,'箱重'),
+          expiration_date:expire,manufacturing_lot:lot
+        };
+        items.push(row);
+        grouped.set(productId,(grouped.get(productId)||0)+quantity);
+      }
+      const ids=[...grouped.keys()],marks=ids.map(()=>'?').join(',');
+      const stock=await all(env.DB,'SELECT product_id,available_qty FROM inventory WHERE product_id IN ('+marks+')',...ids);
+      const byId=new Map(stock.map(x=>[x.product_id,Number(x.available_qty)]));
+      const tooMuch=ids.find(productId=>!byId.has(productId)||grouped.get(productId)>byId.get(productId));
+      if(tooMuch)return err('所选 SKU 的出库合计数量超过云端可用库存，请刷新并检查',409);
+      const totalQty=items.reduce((sum,x)=>sum+x.quantity,0);
+      const computedBoxes=items.reduce((sum,x)=>sum+x.number_of_boxes,0);
+      const boxes=mode==='混装'?cleanNum(d.actual_box_count,'混装实际总箱数',1,100000):computedBoxes;
+      if(totalQty>100000000)return err('出库数量过大，请分批创建',400);
       await ensureOutboundMetaTables(env);
-      const d=await request.json(), q=Math.trunc(num(d.quantity)), inv=await one(env.DB,'SELECT available_qty FROM inventory WHERE product_id=?',d.product_id);
-      if(!inv)throw new Error('库存不存在');if(q<=0)throw new Error('出库数量必须大于0');if(num(inv.available_qty)<q)throw new Error('库存不足');
-      const after=num(inv.available_qty)-q, oid=id(), unitsPerCarton=200, box=Math.ceil(q/unitsPerCarton);
-      await env.DB.batch([
+      const oid=id(),batch=[
         env.DB.prepare('INSERT INTO outbound_orders(id,outbound_no,outbound_date,destination,carrier,total_qty,units_per_carton,box_count,status) VALUES(?,?,?,?,?,?,?,?,?)')
-          .bind(oid,d.outbound_no,d.outbound_date,d.destination||'',d.carrier||'',q,unitsPerCarton,box,'已出库'),
+          .bind(oid,String(d.outbound_no).trim(),d.outbound_date,String(d.destination||'').slice(0,300),String(d.carrier||'').slice(0,200),totalQty,items.length===1?items[0].units_per_box:0,boxes,'已出库'),
         env.DB.prepare('INSERT INTO outbound_shipping_meta(outbound_order_id,transport_method,fba_shipment_id,tracking_no,warehouse_code,ship_from_address,ship_to_address,raw_fba_text) VALUES(?,?,?,?,?,?,?,?)')
-          .bind(oid,d.transport_method||'',d.fba_shipment_id||'',d.tracking_no||'',d.warehouse_code||'',d.ship_from_address||'',d.ship_to_address||'',d.raw_fba_text||''),
-        env.DB.prepare('INSERT INTO outbound_order_items(id,outbound_order_id,product_id,quantity) VALUES(?,?,?,?)').bind(id(),oid,d.product_id,q),
-        env.DB.prepare('UPDATE inventory SET available_qty=?,updated_at=CURRENT_TIMESTAMP WHERE product_id=?').bind(after,d.product_id),
-        env.DB.prepare('INSERT INTO inventory_ledger(id,business_type,reference_no,product_id,qty_change,balance_after,notes) VALUES(?,?,?,?,?,?,?)')
-          .bind(id(),'出库',d.outbound_no,d.product_id,-q,after,'出库单扣减库存')
-      ]);
-      return json({id:oid,box_count:box});
+          .bind(oid,String(d.transport_method||'').slice(0,100),String(d.fba_shipment_id||'').slice(0,100),String(d.tracking_no||'').slice(0,120),
+            String(d.warehouse_code||'').slice(0,100),String(d.ship_from_address||'').slice(0,1000),String(d.ship_to_address||'').slice(0,1000),String(d.raw_fba_text||'').slice(0,8000)),
+        env.DB.prepare('INSERT INTO outbound_pack_config(outbound_order_id,packing_mode) VALUES(?,?)').bind(oid,mode)
+      ];
+      for(const it of items){
+        const lineId=id();
+        batch.push(env.DB.prepare('INSERT INTO outbound_order_items(id,outbound_order_id,product_id,quantity) VALUES(?,?,?,?)')
+          .bind(lineId,oid,it.product_id,it.quantity));
+        batch.push(env.DB.prepare('INSERT INTO outbound_item_packing(item_id,units_per_box,number_of_boxes,box_length_in,box_width_in,box_height_in,box_weight_lb,expiration_date,manufacturing_lot) VALUES(?,?,?,?,?,?,?,?,?)')
+          .bind(lineId,it.units_per_box,it.number_of_boxes,it.box_length_in,it.box_width_in,it.box_height_in,it.box_weight_lb,it.expiration_date,it.manufacturing_lot));
+      }
+      // Group duplicate SKU rows and deduct each unique product only once.
+      for(const [productId,quantity] of grouped){
+        batch.push(env.DB.prepare('UPDATE inventory SET available_qty=available_qty-?,updated_at=CURRENT_TIMESTAMP WHERE product_id=? AND available_qty>=?')
+          .bind(quantity,productId,quantity));
+        batch.push(env.DB.prepare(`INSERT INTO inventory_ledger(id,business_type,reference_no,product_id,qty_change,balance_after,notes)
+          SELECT ?,?,?,?,-?,available_qty,? FROM inventory WHERE product_id=?`)
+          .bind(id(),'出库',String(d.outbound_no).trim(),productId,quantity,'一票多SKU出库，按型号颜色尺码扣减',productId));
+      }
+      try{await env.DB.batch(batch)}
+      catch(e){return err('出库失败，库存未扣减：'+String(e?.message||e),409)}
+      return json({id:oid,total_qty:totalQty,box_count:boxes,sku_count:grouped.size,packing_mode:mode});
     }
     m=p.match(/^\/outbound-orders\/([^/]+)$/);
     if(m&&method==='GET'){
@@ -665,26 +756,43 @@ export async function onRequest(ctx){
       const o=await one(env.DB,`SELECT o.*,COALESCE(x.transport_method,'') transport_method,COALESCE(x.fba_shipment_id,'') fba_shipment_id,
         COALESCE(x.tracking_no,'') tracking_no,COALESCE(x.warehouse_code,'') warehouse_code,
         COALESCE(x.ship_from_address,'') ship_from_address,COALESCE(x.ship_to_address,'') ship_to_address,
-        COALESCE(x.raw_fba_text,'') raw_fba_text
-        FROM outbound_orders o LEFT JOIN outbound_shipping_meta x ON x.outbound_order_id=o.id WHERE o.id=?`,m[1]);
-      if(!o)return err('出库单不存在',404);o.units_per_carton=200;o.box_count=Math.ceil(num(o.total_qty)/200);
-      o.items=await all(env.DB,`SELECT i.*,p.sku,p.internal_code,p.product_name,p.color,p.size,p.image_url,p.parent_asin,p.child_asin
-        FROM outbound_order_items i JOIN products p ON p.id=i.product_id WHERE i.outbound_order_id=? ORDER BY p.internal_code`,m[1]);
+        COALESCE(x.raw_fba_text,'') raw_fba_text,COALESCE(c.packing_mode,'独立装箱') packing_mode
+        FROM outbound_orders o
+        LEFT JOIN outbound_shipping_meta x ON x.outbound_order_id=o.id
+        LEFT JOIN outbound_pack_config c ON c.outbound_order_id=o.id
+        WHERE o.id=?`,m[1]);
+      if(!o)return err('出库单不存在',404);
+      // Old one-SKU records have no packing metadata and retain their original 200-pair rule.
+      o.items=await all(env.DB,`SELECT i.*,p.sku,p.internal_code,p.product_name,p.color,p.size,p.image_url,p.parent_asin,p.child_asin,
+        COALESCE(pk.units_per_box,200) units_per_box,
+        COALESCE(pk.number_of_boxes,CAST((i.quantity+199)/200 AS INTEGER)) number_of_boxes,
+        pk.box_length_in,pk.box_width_in,pk.box_height_in,pk.box_weight_lb,pk.expiration_date,pk.manufacturing_lot
+        FROM outbound_order_items i JOIN products p ON p.id=i.product_id
+        LEFT JOIN outbound_item_packing pk ON pk.item_id=i.id
+        WHERE i.outbound_order_id=? ORDER BY p.internal_code,i.rowid`,m[1]);
       return json(o);
     }
     if(m&&method==='DELETE'){
-      const o=await one(env.DB,'SELECT * FROM outbound_orders WHERE id=?',m[1]);if(!o)return err('出库单不存在',404);
-      const items=await all(env.DB,'SELECT * FROM outbound_order_items WHERE outbound_order_id=?',o.id),batch=[];
+      await ensureOutboundMetaTables(env);
+      const o=await one(env.DB,'SELECT * FROM outbound_orders WHERE id=?',m[1]);
+      if(!o)return err('出库单不存在',404);
+      const items=await all(env.DB,`SELECT product_id,SUM(quantity) quantity
+        FROM outbound_order_items WHERE outbound_order_id=? GROUP BY product_id`,o.id);
+      const batch=[];
       for(const it of items){
-        const inv=await one(env.DB,'SELECT available_qty FROM inventory WHERE product_id=?',it.product_id),after=num(inv?.available_qty)+num(it.quantity);
-        batch.push(env.DB.prepare('UPDATE inventory SET available_qty=?,updated_at=CURRENT_TIMESTAMP WHERE product_id=?').bind(after,it.product_id));
-        batch.push(env.DB.prepare('INSERT INTO inventory_ledger(id,business_type,reference_no,product_id,qty_change,balance_after,notes) VALUES(?,?,?,?,?,?,?)')
-          .bind(id(),'撤销出库',o.outbound_no,it.product_id,num(it.quantity),after,'删除错误出库单，自动恢复库存'));
+        const quantity=num(it.quantity);
+        batch.push(env.DB.prepare('UPDATE inventory SET available_qty=available_qty+?,updated_at=CURRENT_TIMESTAMP WHERE product_id=?').bind(quantity,it.product_id));
+        batch.push(env.DB.prepare(`INSERT INTO inventory_ledger(id,business_type,reference_no,product_id,qty_change,balance_after,notes)
+          SELECT ?,?,?,?, ?,available_qty,? FROM inventory WHERE product_id=?`)
+          .bind(id(),'撤销出库',o.outbound_no,it.product_id,quantity,'撤销多SKU出库单，自动恢复库存',it.product_id));
       }
+      batch.push(env.DB.prepare('DELETE FROM outbound_item_packing WHERE item_id IN (SELECT id FROM outbound_order_items WHERE outbound_order_id=?)').bind(o.id));
+      batch.push(env.DB.prepare('DELETE FROM outbound_pack_config WHERE outbound_order_id=?').bind(o.id));
       batch.push(env.DB.prepare('DELETE FROM outbound_shipping_meta WHERE outbound_order_id=?').bind(o.id));
+      batch.push(env.DB.prepare('DELETE FROM outbound_order_items WHERE outbound_order_id=?').bind(o.id));
       batch.push(env.DB.prepare('DELETE FROM outbound_orders WHERE id=?').bind(o.id));
       await env.DB.batch(batch);
-      return json({ok:true});
+      return json({ok:true,restored_sku_count:items.length});
     }
 
     return err('Not found',404);
