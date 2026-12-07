@@ -118,6 +118,7 @@ async function ensureOutboundMetaTables(env){
   await exec(env.DB,"CREATE TABLE IF NOT EXISTS outbound_edit_revisions(outbound_order_id TEXT PRIMARY KEY REFERENCES outbound_orders(id) ON DELETE CASCADE,version INTEGER NOT NULL DEFAULT 0,modified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
   await exec(env.DB,"CREATE TABLE IF NOT EXISTS outbound_edit_inventory_guard(id TEXT PRIMARY KEY,product_id TEXT NOT NULL,delta_qty INTEGER NOT NULL)");
   await exec(env.DB,"CREATE TRIGGER IF NOT EXISTS outbound_edit_stock_guard BEFORE INSERT ON outbound_edit_inventory_guard BEGIN SELECT CASE WHEN COALESCE((SELECT available_qty FROM inventory WHERE product_id=NEW.product_id),-1)<NEW.delta_qty THEN RAISE(ABORT,'库存不足，整张出库单未保存') END; END");
+  await exec(env.DB,"CREATE TRIGGER IF NOT EXISTS outbound_edit_stock_guard_v2 BEFORE INSERT ON outbound_edit_inventory_guard BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM inventory WHERE product_id=NEW.product_id) OR COALESCE((SELECT available_qty FROM inventory WHERE product_id=NEW.product_id),-1)<NEW.delta_qty THEN RAISE(ABORT,'SKU库存记录不存在或可用库存不足，未保存') END; END");
   await exec(env.DB,`CREATE TRIGGER IF NOT EXISTS outbound_multi_stock_guard
     BEFORE INSERT ON outbound_order_items BEGIN
       SELECT CASE WHEN
