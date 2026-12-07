@@ -36,7 +36,7 @@ async function loadShops(){
  // The old Cloudflare shop is already selectable as "__legacy__".
  // Its 72-row Supabase mirror is retained as backup, not shown as a duplicate third shop.
  shops=(res.data||[]).filter(x=>x.name!=="BSERA 美国站（原有商品）");
- if(active!==LEGACY&&!shops.some(s=>s.id===active))active=LEGACY;
+ if(active!==LEGACY&&!shops.some(s=>s.id===active))saveActive(LEGACY);
  if(active!==LEGACY)await loadItems();
  if(route==="products"||window.__supplyWorkspaceReady)render();
 }
@@ -272,6 +272,10 @@ window.supplyOpenImport=()=>{
 window.supplyApplyImport=async()=>{
  if(previewErrors.length||!parsed.length)return;
  let rows=getRows();
+ if(active!==LEGACY && rows.some(r=>resolveStore(r)===LEGACY)){
+   notify("本表包含 Cloudflare 原店铺商品。请先切换到“原有店铺（Cloudflare）”再执行混合店铺导入，避免错用新店铺缓存。");
+   return;
+ }
  const missingNames=[...new Set(rows.filter(r=>!resolveStore(r)).map(r=>cleanStoreName(r.store_name)))];
  if(missingNames.length&&!q("supplyAutoStore")?.checked){notify("部分店铺尚未创建，请启用自动创建或先手动创建");return}
  const newMarketplace=q("supplyNewMarketplace")?.value||"US";
