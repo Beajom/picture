@@ -95,6 +95,12 @@ function productView(){
  '<div id="supplyGroups">'+(cards||'<div class="panel"><div class="empty">此店铺暂无商品。点击“批量导入”或“新增商品”即可添加。</div></div>')+'</div>';
 }
 views.products=productView;
+const originalEditProduct=window.editProduct;
+window.editProduct=function(id){
+ if(active!==LEGACY)return window.supplyEdit(id);
+ originalEditProduct(id);
+ if(!id&&q("f"))q("f").insertAdjacentHTML("afterbegin",'<div class="supply-status full" style="margin:0 0 10px"><b>当前店铺：</b>原有店铺（Cloudflare）。也可以先切换店铺，再新增该店铺下的父体 / 子体。<div style="margin-top:8px"><button type="button" class="btn" onclick="closeModal();supplyOpenImport()">⬆ Excel / CSV 批量导入</button></div></div>');
+};
 window.supplyToggleGroup=i=>{let e=q("supplyGroup"+i);if(e)e.hidden=!e.hidden};
 window.supplyFilter=term=>{term=String(term).toLowerCase().trim();document.querySelectorAll("[data-supply-key]").forEach(e=>{let yes=!term||e.dataset.supplyKey.includes(term);e.style.display=yes?"":"none";if(term&&yes){let body=e.querySelector(".supply-table-scroll");if(body)body.hidden=false}})};
 window.supplySelectStore=async id=>{
@@ -126,7 +132,7 @@ window.supplyEdit=async id=>{
  formField("图片网址（https）","image_url",p.image_url)+
  '<label class="full">商品图片<input class="field" name="imageFile" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
  '<div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>';
- openModal(id?"编辑子体商品":"新增子体商品",html);
+ openModal((id?"编辑子体商品":"新增子体商品")+" · "+(current()?.name||"当前店铺"),html);
  q("supplyEditForm").onsubmit=async e=>{
   e.preventDefault();let button=e.currentTarget.querySelector("button.primary");button.disabled=true;
   try{
