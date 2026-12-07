@@ -1599,6 +1599,7 @@ async function viewOutbound(id){
       '</div><p>日期：'+esc(o.outbound_date||'')+' · 货件：'+esc(o.fba_shipment_id||'—')+
       ' · 仓库：'+esc(o.warehouse_code||'—')+'</p>'+t.html+
       '<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
+      '<button class="btn" onclick="typeof editOutbound===\'function\'&&editOutbound(\''+esc(o.id)+'\')">直接编辑 / 补充</button>'+
       '<button class="btn primary" onclick="printOutbound(\''+esc(o.id)+'\')">A4 打印 / PDF</button>'+
       '</div></div>');
   }catch(ex){toastMsg('无法读取出库单：'+ex.message)}
@@ -2357,8 +2358,8 @@ window.receiveMaterialPurchase=async function(id){
 load().then(render).catch(e=>{setCloudSyncStatus(false,e.message);root.innerHTML='<div class="panel"><div class="empty" style="color:#b42318">云端数据加载失败：'+esc(e.message)+'<div class="small muted" style="margin-top:12px">为避免显示错误库存，已暂停使用浏览器旧缓存。请检查网络并点击刷新。</div><button class="btn" style="margin-top:12px" onclick="location.reload()">重新加载</button></div></div>';renderNav()})
 </script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
-<link rel="stylesheet" href="/outbound-multi.css?v=20261207-no-sku-v5">
-<script src="/outbound-multi-ui.js?v=20261207-no-sku-v5"></script>
+<link rel="stylesheet" href="/outbound-multi.css?v=20261207-edit-v6">
+<script src="/outbound-multi-ui.js?v=20261207-edit-v6"></script>
 <script src="/outbound-xlsx-import.js?v=20261207-no-sku-v5"></script>
 <!-- PURCHASE_CONTRACT_DEFAULT_ENTRY_V2: primary PDF actions open formal contracts; procurement list remains separate. -->
 <script src="/professional-purchase-contract.js?v=20261124-product-image-v4"></script>
