@@ -9,6 +9,28 @@ const db=window.__supplyDB;
 const current=()=>window.__supplyCurrentStore?.()||OLD;
 let originalSnapshot=null;
 let loading=null, loadingStore=null;
+const SNAPSHOT_PREFIX='asw_secondary_snapshot_v1_';
+const SNAPSHOT_TTL=30*24*60*60*1000;
+function snapshotKey(uid,store){return SNAPSHOT_PREFIX+uid+'_'+store}
+function persistShopSnapshot(uid,store,payload){
+ try{localStorage.setItem(snapshotKey(uid,store),JSON.stringify({owner:uid,store,time:Date.now(),data:payload}))}
+ catch(e){ /* Read-through cache is optional. Supabase remains authoritative. */ }
+}
+window.__supplyWorkspaceRestoreSnapshot=(uid,store)=>{
+ if(!uid||!store||store===OLD||current()!==store)return false;
+ try{
+  const raw=localStorage.getItem(snapshotKey(uid,store));
+  if(!raw)return false;
+  const saved=JSON.parse(raw);
+  if(saved?.owner!==uid||saved?.store!==store||!saved.data||Date.now()-saved.time>SNAPSHOT_TTL)return false;
+  cache=clone(saved.data);
+  window.__supplySyncItemsFromCache?.();
+  lastCloudSync=saved.time;
+  supplyCloudFresh=false;
+  setCloudSyncStatus(false,'本地记录 · 按需同步');
+  return true;
+ }catch(e){return false}
+};
 const keys=["products","inventory","suppliers","purchase_orders","materials","production_orders","outbound_orders","ledger"];
 const clone=data=>normalizeCache(data);
 const user=async()=>{if(!db)throw Error("Supabase 登录不可用");const {data,error}=await db.auth.getUser();if(error||!data.user)throw Error("请先登录 Bsera Supabase 账号");return data.user;};
@@ -66,8 +88,12 @@ window.__supplyWorkspaceRefresh=async function(){
    outbound_orders:outbounds,ledger:[...stockMovements,...ledger]
   });
   cache=incoming;
+  window.__supplySyncItemsFromCache?.();
   supplyCloudFresh=true;
   lastCloudSync=Date.now();
+  const session=await db.auth.getSession();
+  const uid=session.data?.session?.user?.id;
+  if(uid)persistShopSnapshot(uid,store,incoming);
   setCloudSyncStatus(true);
   const badge=document.getElementById("cloudDataStatus");
   if(badge)badge.textContent="Supabase · "+new Date(lastCloudSync).toLocaleTimeString("zh-CN",{hour12:false});
@@ -97,26 +123,40 @@ async function selectStore(next){
  closeModal();
  window.__supplyStoreChoose(next);
  supplyCloudFresh=false;
- setCloudSyncStatus(false,"正在切换店铺…");
+ setCloudSyncStatus(false,'本地记录 · 按需同步');
  if(next===OLD){
-   if(originalSnapshot){
-     cache=clone(originalSnapshot);
-     supplyCloudFresh=false;
+   // Switching shops does not require a fresh Cloudflare bootstrap.
+   let restored=originalSnapshot;
+   if(!restored){
+     const session=await db.auth.getSession();
+     const uid=session.data?.session?.user?.id;
+     const saved=uid && supplyReadSnapshot(uid);
+     if(saved)restored=saved.cache;
+   }
+   if(restored){
+     cache=clone(restored);
      render();
+     return;
    }
-   try{await load(true);render();}catch(e){
-     if(!originalSnapshot)throw e;
-     toastMsg("旧店铺暂时无法同步；当前是只读缓存："+e.message);
-   }
+   cache=clone(Object.fromEntries(keys.map(x=>[x,[]])));
+   render();
+   try{await load(true);if(current()===OLD)render();}
+   catch(e){toastMsg('首次读取 Bsera·US 失败：'+e.message)}
  }else{
-   try{
-     await window.__supplyWorkspaceRefresh();
+   const session=await db.auth.getSession();
+   const uid=session.data?.session?.user?.id;
+   if(uid && window.__supplyWorkspaceRestoreSnapshot(uid,next)){
      render();
-   }catch(e){
-     // Never show Cloudflare's rows if the Supabase fetch fails.
-     cache=clone(Object.fromEntries(keys.map(x=>[x,[]])));
-     render();
-     toastMsg("新店铺数据加载失败："+e.message);
+     return;
+   }
+   cache=clone(Object.fromEntries(keys.map(x=>[x,[]])));
+   render();
+   try{await window.__supplyWorkspaceRefresh();if(current()===next)render();}
+   catch(e){
+     if(current()===next){
+       render();
+       toastMsg('店铺数据加载失败：'+e.message);
+     }
    }
  }
 }
@@ -272,4 +312,6 @@ window.uploadParentImage=async function(parent){
  toastMsg("新店铺请在子 SKU 的编辑窗口上传图片；不会覆盖旧店铺的父体图片");
 };
 window.__supplyWorkspaceReady=true;
+// Start only after both the store selector and business adapters are installed.
+window.__supplyStartBoot?.();
 })();
