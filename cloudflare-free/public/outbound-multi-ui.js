@@ -270,7 +270,7 @@ window.printOutbound=function(id){
     if(w.closed)return;
     const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'+
       '<title>出库单 '+e(o.outbound_no)+' · A4</title>'+
-      '<link rel="stylesheet" href="/outbound-multi-print.css?v=20261207-v1"></head><body>'+
+      '<link rel="stylesheet" href="/outbound-multi-print.css?v=20261207-v2"></head><body>'+
       '<nav class="outmulti-print-bar"><strong>Amazon Supply · 出库明细预览</strong>'+
       '<div><button onclick="window.close()">关闭</button>'+
       '<button class="primary" onclick="window.print()">打印 / 保存PDF</button></div></nav>'+
