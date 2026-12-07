@@ -60,3 +60,32 @@
  .outmulti-sku{width:100%;order:3}
  .outmulti-actions{bottom:-12px}
 }
+
+
+/* OUTBOUND_DUAL_XLSX_STYLE_V1 */
+.outxlsx-panel{padding:15px;margin:0 0 18px;background:#f3f8ff;border:1px solid #bfd5f4;border-radius:12px}
+.outxlsx-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.outxlsx-head strong{font-size:14px;color:#143d75}
+.outxlsx-head>span{font-size:11px;color:#167454;background:#e1f7eb;padding:5px 8px;border-radius:8px}
+.outxlsx-inputs{display:grid;grid-template-columns:1fr 1fr .75fr;gap:11px;margin-top:13px}
+.outxlsx-inputs label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:#365675}
+.outxlsx-inputs .field{background:white;width:100%;padding:8px 9px}
+.outxlsx-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:13px}
+.outxlsx-actions>span{font-size:12px;color:#526783;line-height:1.5;flex:1}
+.outxlsx-result{margin-top:12px;background:#eafaf1;border:1px solid #bee8ce;border-radius:10px;padding:11px 12px;color:#155e49;font-size:12px;line-height:1.55}
+.outxlsx-result[hidden]{display:none!important}
+.outxlsx-result p{margin:5px 0 0}
+.outxlsx-result.outxlsx-needs-check{background:#fff8ea;color:#92400e;border-color:#f9dfae}
+.outxlsx-risk{font-weight:700}
+#outxlsx-count{font-weight:700;color:#215f9c;margin-top:5px}
+.outxlsx-specs{display:flex;gap:6px;flex-wrap:wrap;padding-top:9px}
+.outxlsx-specs span{font-size:10px;color:#566a86;border:1px solid #d8e4f4;background:white;padding:6px 8px;border-radius:6px}
+.outxlsx-tracking{font-size:11px;color:#966015;line-height:1.45;margin:8px 0}
+.outxlsx-confirm{display:flex!important;align-items:flex-start;gap:9px;padding-top:6px;color:#233f64!important;font-weight:650;font-size:11px!important;line-height:1.5}
+.outxlsx-confirm input{flex:0 0 16px;width:16px;height:16px;margin:0}
+.outxlsx-conversion{border:1px solid #e0ebfc;background:#f2f7ff;padding:8px 11px;border-radius:9px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px;font-size:11px;color:#35577b}
+.outxlsx-conversion label{display:inline-flex;align-items:center;gap:5px;font-size:11px}
+.outxlsx-conversion select{width:77px!important;margin:0!important;padding:5px 7px!important}
+.outxlsx-conversion b{color:#1753ac;font-size:13px}
+@media(max-width:850px){.outxlsx-inputs{grid-template-columns:1fr 1fr}.outxlsx-inputs label:last-child{grid-column:1/-1}}
+@media(max-width:530px){.outxlsx-inputs{grid-template-columns:1fr}.outxlsx-inputs label:last-child{grid-column:auto}}
