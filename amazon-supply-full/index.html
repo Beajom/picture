@@ -817,6 +817,7 @@ async function supplyFastBoot(){
     if(!uid){
       root.innerHTML='<div class="panel"><div class="empty">请登录后打开工作台。原始数据未被删除。</div></div>';
       window.__supplyShowLogin?.();
+      window.__supplyBootCompleted=true;
       return;
     }
     window.__supplyAuthUserId=uid;
@@ -836,6 +837,7 @@ async function supplyFastBoot(){
       supplyCloudFresh=false;
       setCloudSyncStatus(false,'本地记录 · 按需同步');
       render();
+      window.__supplyBootCompleted=true;
       return;
     }
   }catch(e){console.warn('无法恢复本地工作台快照',e)}
@@ -844,7 +846,9 @@ async function supplyFastBoot(){
     root.innerHTML='<div class="panel" style="padding:22px;text-align:center;color:#64748b">首次读取此店铺数据…<div class="small muted" style="margin-top:8px">以后会直接显示本地记录，只有手动刷新或执行操作才同步。</div></div>';
     await load(true);
     if(!document.getElementById('mb')?.classList.contains('open'))render();
+    window.__supplyBootCompleted=true;
   }catch(e){
+    window.__supplyBootCompleted=true;
     if(!hasSnapshot){
       root.innerHTML='<div class="panel"><div class="empty" style="color:#b42318">首次读取失败：'+esc(e.message)+'<div class="small muted" style="margin:10px 0">请检查账号及网络连接，原业务记录没有被清空。</div><button class="btn" onclick="refresh()">重新读取</button></div></div>';
       renderNav();
@@ -2653,8 +2657,8 @@ window.receiveMaterialPurchase=async function(id){
 /* MATERIAL_PURCHASE_JS_BUNDLE_END */
 window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-8"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261207-2"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-fast1"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261207-fast1"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="/outbound-multi.css?v=20261207-edit-v6">
 <script src="/outbound-multi-ui.js?v=20261207-edit-v6"></script>
