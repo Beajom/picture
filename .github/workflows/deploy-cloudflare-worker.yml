@@ -81,7 +81,7 @@ jobs:
           grep -q "正式购货合同 / PDF" cloudflare-free/public/index.html
           grep -q "OUTBOUND_MULTI_SKU_V1" cloudflare-free/public/index.html
           grep -q "outbound-multi-ui.js?v=20261207-v2" cloudflare-free/public/index.html
-          grep -q "outbound-xlsx-import.js?v=20261207-auto-v2" cloudflare-free/public/index.html
+          grep -q "outbound-xlsx-import.js?v=20261207-auto-v3" cloudflare-free/public/index.html
           grep -q "contractPaper" cloudflare-free/public/professional-purchase-contract.js
           grep -q "保存到云端" cloudflare-free/public/professional-purchase-contract.js
 
@@ -154,8 +154,8 @@ jobs:
                grep -q "previewSimplePOPDF" /tmp/index.html &&
                grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html &&
                grep -q "outbound-multi-ui.js?v=20261207-v2" /tmp/index.html &&
-               grep -q "outbound-multi.css?v=20261207-v2" /tmp/index.html &&
-               grep -q "outbound-xlsx-import.js?v=20261207-auto-v2" /tmp/index.html; then
+               grep -q "outbound-multi.css?v=20261207-dnd-v3" /tmp/index.html &&
+               grep -q "outbound-xlsx-import.js?v=20261207-auto-v3" /tmp/index.html; then
               ok=1
               break
             fi
@@ -235,6 +235,12 @@ jobs:
           grep -Fq "forwarder_boxes" /tmp/outbound-multi-ui.js
           grep -Fq "fba_units" /tmp/outbound-multi-ui.js
           grep -Fq "OUTBOUND_DUAL_XLSX_STYLE_V1" /tmp/outbound-multi.css
+          grep -Fq "OUTBOUND_XLSX_DROP_V3" /tmp/outbound-multi.css
+          grep -Fq "outxlsx-dropzone" /tmp/outbound-xlsx-import.js
+          grep -Fq "dragenter" /tmp/outbound-xlsx-import.js
+          grep -Fq "dragover" /tmp/outbound-xlsx-import.js
+          grep -Fq "event.dataTransfer?.files" /tmp/outbound-xlsx-import.js
+          grep -Fq "auto" /tmp/outbound-xlsx-import.js
           echo "Two XLSX file auto-import and unit conversion verified."
 
 
