@@ -101,6 +101,20 @@ async function ensureOutboundMetaTables(env){
   )`);
   // A batch is atomic in D1. This guard aborts the whole transaction if a SKU
   // has insufficient inventory, including when it appears on multiple lines.
+  // Additive migrations for imported FBA units and forwarder carton specifications.
+  for(const [table,column,type] of [
+    ['outbound_shipping_meta','forwarder_box_manifest',"TEXT NOT NULL DEFAULT '[]'"],
+    ['outbound_item_packing','fba_units','INTEGER'],
+    ['outbound_item_packing','pairs_per_sale_unit','INTEGER'],
+    ['outbound_item_packing','fba_units_per_box','INTEGER'],
+    ['outbound_item_packing','source_box_count','INTEGER']
+  ]){
+    const columns=new Set((await all(env.DB,'PRAGMA table_info('+table+')')).map(x=>x.name));
+    if(!columns.has(column)){
+      try{await exec(env.DB,'ALTER TABLE '+table+' ADD COLUMN '+column+' '+type)}
+      catch(e){if(!/duplicate column/i.test(String(e?.message||e)))throw e}
+    }
+  }
   await exec(env.DB,`CREATE TRIGGER IF NOT EXISTS outbound_multi_stock_guard
     BEFORE INSERT ON outbound_order_items BEGIN
       SELECT CASE WHEN
@@ -702,8 +716,19 @@ export async function onRequest(ctx){
         const expire=String(it.expiration_date||'').trim();
         if(expire&&!/^\d{4}-\d{2}-\d{2}$/.test(expire))return err('第'+(i+1)+'行到期日期格式应为YYYY-MM-DD',400);
         const lot=String(it.manufacturing_lot||'').trim().slice(0,120);
+        let fbaUnits=null,pairsPerUnit=null,fbaPerBox=null,sourceBoxes=null;
+        if(it.fba_units!==undefined&&it.fba_units!==null&&it.fba_units!==''){
+          fbaUnits=cleanNum(it.fba_units,'第'+(i+1)+'行FBA商品单位数量',1,5000000);
+          pairsPerUnit=cleanNum(it.pairs_per_sale_unit,'第'+(i+1)+'行每件双数',1,20);
+          fbaPerBox=cleanNum(it.fba_units_per_box,'第'+(i+1)+'行FBA每箱件数',1,5000000);
+          sourceBoxes=cleanNum(it.source_box_count,'第'+(i+1)+'行FBA原始箱数',1,100000);
+          if(fbaUnits*pairsPerUnit!==quantity||fbaPerBox*pairsPerUnit!==unitsPerBox||
+             Math.ceil(fbaUnits/fbaPerBox)!==sourceBoxes)
+            throw new Error('第'+(i+1)+'行 FBA件数和国内库存双数的换算不一致');
+        }
         const row={
           product_id:productId,quantity,units_per_box:unitsPerBox,number_of_boxes:boxes,
+          fba_units:fbaUnits,pairs_per_sale_unit:pairsPerUnit,fba_units_per_box:fbaPerBox,source_box_count:sourceBoxes,
           box_length_in:optionalSize(it.box_length_in,'箱长'),
           box_width_in:optionalSize(it.box_width_in,'箱宽'),
           box_height_in:optionalSize(it.box_height_in,'箱高'),
@@ -723,20 +748,29 @@ export async function onRequest(ctx){
       const boxes=mode==='混装'?cleanNum(d.actual_box_count,'混装实际总箱数',1,100000):computedBoxes;
       if(totalQty>100000000)return err('出库数量过大，请分批创建',400);
       await ensureOutboundMetaTables(env);
+      const rawManifest=Array.isArray(d.forwarder_boxes)?d.forwarder_boxes:[];
+      if(rawManifest.length>200)return err('货代箱规记录不能超过200条',400);
+      const manifest=rawManifest.map(x=>({
+        length_cm:optionalSize(x.length_cm,'货代箱长'),
+        width_cm:optionalSize(x.width_cm,'货代箱宽'),
+        height_cm:optionalSize(x.height_cm,'货代箱高'),
+        weight_kg:optionalSize(x.weight_kg,'货代箱重'),
+        declaration_qty_per_box:Math.max(0,Math.trunc(num(x.declaration_qty_per_box)))
+      }));
       const oid=id(),batch=[
         env.DB.prepare('INSERT INTO outbound_orders(id,outbound_no,outbound_date,destination,carrier,total_qty,units_per_carton,box_count,status) VALUES(?,?,?,?,?,?,?,?,?)')
           .bind(oid,String(d.outbound_no).trim(),d.outbound_date,String(d.destination||'').slice(0,300),String(d.carrier||'').slice(0,200),totalQty,items.length===1?items[0].units_per_box:0,boxes,'已出库'),
-        env.DB.prepare('INSERT INTO outbound_shipping_meta(outbound_order_id,transport_method,fba_shipment_id,tracking_no,warehouse_code,ship_from_address,ship_to_address,raw_fba_text) VALUES(?,?,?,?,?,?,?,?)')
+        env.DB.prepare('INSERT INTO outbound_shipping_meta(outbound_order_id,transport_method,fba_shipment_id,tracking_no,warehouse_code,ship_from_address,ship_to_address,raw_fba_text,forwarder_box_manifest) VALUES(?,?,?,?,?,?,?,?,?)')
           .bind(oid,String(d.transport_method||'').slice(0,100),String(d.fba_shipment_id||'').slice(0,100),String(d.tracking_no||'').slice(0,120),
-            String(d.warehouse_code||'').slice(0,100),String(d.ship_from_address||'').slice(0,1000),String(d.ship_to_address||'').slice(0,1000),String(d.raw_fba_text||'').slice(0,8000)),
+            String(d.warehouse_code||'').slice(0,100),String(d.ship_from_address||'').slice(0,1000),String(d.ship_to_address||'').slice(0,1000),String(d.raw_fba_text||'').slice(0,8000),JSON.stringify(manifest)),
         env.DB.prepare('INSERT INTO outbound_pack_config(outbound_order_id,packing_mode) VALUES(?,?)').bind(oid,mode)
       ];
       for(const it of items){
         const lineId=id();
         batch.push(env.DB.prepare('INSERT INTO outbound_order_items(id,outbound_order_id,product_id,quantity) VALUES(?,?,?,?)')
           .bind(lineId,oid,it.product_id,it.quantity));
-        batch.push(env.DB.prepare('INSERT INTO outbound_item_packing(item_id,units_per_box,number_of_boxes,box_length_in,box_width_in,box_height_in,box_weight_lb,expiration_date,manufacturing_lot) VALUES(?,?,?,?,?,?,?,?,?)')
-          .bind(lineId,it.units_per_box,it.number_of_boxes,it.box_length_in,it.box_width_in,it.box_height_in,it.box_weight_lb,it.expiration_date,it.manufacturing_lot));
+        batch.push(env.DB.prepare('INSERT INTO outbound_item_packing(item_id,units_per_box,number_of_boxes,box_length_in,box_width_in,box_height_in,box_weight_lb,expiration_date,manufacturing_lot,fba_units,pairs_per_sale_unit,fba_units_per_box,source_box_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .bind(lineId,it.units_per_box,it.number_of_boxes,it.box_length_in,it.box_width_in,it.box_height_in,it.box_weight_lb,it.expiration_date,it.manufacturing_lot,it.fba_units,it.pairs_per_sale_unit,it.fba_units_per_box,it.source_box_count));
       }
       // Group duplicate SKU rows and deduct each unique product only once.
       for(const [productId,quantity] of grouped){
@@ -756,7 +790,7 @@ export async function onRequest(ctx){
       const o=await one(env.DB,`SELECT o.*,COALESCE(x.transport_method,'') transport_method,COALESCE(x.fba_shipment_id,'') fba_shipment_id,
         COALESCE(x.tracking_no,'') tracking_no,COALESCE(x.warehouse_code,'') warehouse_code,
         COALESCE(x.ship_from_address,'') ship_from_address,COALESCE(x.ship_to_address,'') ship_to_address,
-        COALESCE(x.raw_fba_text,'') raw_fba_text,COALESCE(c.packing_mode,'独立装箱') packing_mode
+        COALESCE(x.raw_fba_text,'') raw_fba_text,COALESCE(x.forwarder_box_manifest,'[]') forwarder_box_manifest,COALESCE(c.packing_mode,'独立装箱') packing_mode
         FROM outbound_orders o
         LEFT JOIN outbound_shipping_meta x ON x.outbound_order_id=o.id
         LEFT JOIN outbound_pack_config c ON c.outbound_order_id=o.id
@@ -766,7 +800,8 @@ export async function onRequest(ctx){
       o.items=await all(env.DB,`SELECT i.*,p.sku,p.internal_code,p.product_name,p.color,p.size,p.image_url,p.parent_asin,p.child_asin,
         COALESCE(pk.units_per_box,200) units_per_box,
         COALESCE(pk.number_of_boxes,CAST((i.quantity+199)/200 AS INTEGER)) number_of_boxes,
-        pk.box_length_in,pk.box_width_in,pk.box_height_in,pk.box_weight_lb,pk.expiration_date,pk.manufacturing_lot
+        pk.box_length_in,pk.box_width_in,pk.box_height_in,pk.box_weight_lb,pk.expiration_date,pk.manufacturing_lot,
+        pk.fba_units,pk.pairs_per_sale_unit,pk.fba_units_per_box,pk.source_box_count
         FROM outbound_order_items i JOIN products p ON p.id=i.product_id
         LEFT JOIN outbound_item_packing pk ON pk.item_id=i.id
         WHERE i.outbound_order_id=? ORDER BY p.internal_code,i.rowid`,m[1]);
