@@ -308,13 +308,132 @@ function table(o){
     '<td class="outmulti-number">'+fmt(o.total_qty)+'</td><td></td><td>'+fmt(o.box_count)+'</td><td colspan="2"></td></tr>'+
     '</tbody></table></div>'
 }
-function forwarderManifest(o){
-  let rows=[];try{rows=JSON.parse(o.forwarder_box_manifest||'[]')}catch(_){}
-  if(!Array.isArray(rows)||!rows.length)return '';
-  return '<div class="outmulti-forwarder"><strong>货代箱规原始记录（未分配给具体SKU）</strong>'+
-    '<p>'+rows.map((row,i)=>(i+1)+'. '+e([row.length_cm,row.width_cm,row.height_cm].join('×'))+
-      ' cm，'+e(row.weight_kg)+' kg，申报数量（单箱）'+e(row.declaration_qty_per_box)).join('；　')+'</p></div>';
+// OUTBOUND_INLINE_EDIT_V6: a clean document, with an explicit edit mode that
+// saves corrections to the existing order rather than creating another shipment.
+const editInput=(name,value,type='text',attr='')=>
+  '<input class="field outedit-input" name="'+name+'" type="'+type+'" '+attr+' value="'+e(value??'')+'">';
+const editCell=(key,item,label,width='')=>'<label class="outedit-field">'+
+  '<span>'+label+'</span>'+editInput(key,item[key]??'','text',width)+'</label>';
+function editRow(item,index){
+  const val=(key)=>item[key]??'';
+  const sets=outboundSets(item);
+  return '<tr class="outedit-row" data-id="'+e(item.id)+'" data-original-qty="'+e(item.quantity)+'">'+
+    '<td>'+(index+1)+'</td><td class="outmulti-photo-cell">'+outboundPhoto(item)+'</td>'+
+    '<td><strong>'+e(model(item))+'</strong><small class="outmulti-product-name">'+e(item.product_name||'')+'</small></td>'+
+    '<td>'+e(item.color||'—')+'</td><td>'+e(item.size||'—')+'</td>'+
+    '<td>'+editInput('sets',sets===null?'':sets,'number','min="1" step="1" required')+'</td>'+
+    '<td>'+editInput('quantity',val('quantity'),'number','min="1" step="1" required')+'</td>'+
+    '<td>'+editInput('units_per_box',val('units_per_box')||200,'number','min="1" step="1" required')+'</td>'+
+    '<td>'+editInput('number_of_boxes',val('number_of_boxes'),'number','min="0" step="1" required')+'</td>'+
+    '<td><div class="outedit-dimensions">'+
+       editInput('box_length_in',val('box_length_in'),'number','min="0.001" step="0.001" placeholder="长"')+
+       editInput('box_width_in',val('box_width_in'),'number','min="0.001" step="0.001" placeholder="宽"')+
+       editInput('box_height_in',val('box_height_in'),'number','min="0.001" step="0.001" placeholder="高"')+
+     '</div></td>'+
+    '<td>'+editInput('box_weight_lb',val('box_weight_lb'),'number','min="0.001" step="0.001" placeholder="lb"')+'</td>'+
+  '</tr>';
 }
+function editSummary(){
+  const rows=qs(document,'.outedit-row');
+  const qty=rows.reduce((sum,x)=>sum+(Number(x.querySelector('[name="quantity"]')?.value)||0),0);
+  const sets=rows.reduce((sum,x)=>sum+(Number(x.querySelector('[name="sets"]')?.value)||0),0);
+  const mode=document.querySelector('#outedit-mode')?.value;
+  const cartons=mode==='混装'?Number(document.querySelector('#outedit-actual')?.value||0):
+    rows.reduce((sum,x)=>sum+(Number(x.querySelector('[name="number_of_boxes"]')?.value)||0),0);
+  const sum=document.querySelector('#outedit-summary');
+  if(sum)sum.innerHTML='<span>产品 <b>'+rows.length+' 行</b></span>'+
+    '<span>合计 <b>'+fmt(sets)+' 套</b></span><span>合计 <b>'+fmt(qty)+' 双</b></span>'+
+    '<span>总箱数 <b>'+fmt(cartons)+' 箱</b></span>';
+  const mixed=document.querySelector('#outedit-mixed-wrap');
+  if(mixed)mixed.hidden=mode!=='混装';
+}
+function collectEditOutbound(o){
+  const f=document.querySelector('#outedit-form');
+  const form=new FormData(f);
+  const values=Object.fromEntries(form.entries());
+  const items=qs(f,'.outedit-row').map(row=>{
+    const val=name=>row.querySelector('[name="'+name+'"]')?.value??'';
+    return {id:row.dataset.id,quantity:Number(val('quantity')),sets:Number(val('sets')),
+      units_per_box:Number(val('units_per_box')),number_of_boxes:Number(val('number_of_boxes')),
+      box_length_in:val('box_length_in'),box_width_in:val('box_width_in'),
+      box_height_in:val('box_height_in'),box_weight_lb:val('box_weight_lb')};
+  });
+  const updated={
+    expected_revision:Number(o.edit_revision||0),
+    outbound_date:values.outbound_date,destination:values.destination,
+    transport_method:values.transport_method,carrier:values.carrier,
+    fba_shipment_id:values.fba_shipment_id,tracking_no:values.tracking_no,
+    warehouse_code:values.warehouse_code,ship_from_address:values.ship_from_address,
+    ship_to_address:values.ship_to_address,notes:values.notes,
+    packing_mode:values.packing_mode,actual_box_count:Number(values.actual_box_count||0),items
+  };
+  const modified=items.some(row=>{
+    const orig=(o.items||[]).find(x=>x.id===row.id);
+    return orig&&row.quantity!==Number(orig.quantity)
+  });
+  return {updated,modified};
+}
+window.editOutbound=async function(id){
+  try{
+    const o=await api('/outbound-orders/'+id);
+    const summary='<div id="outedit-summary" class="outmulti-summary outedit-summary"></div>';
+    const header='<div class="outedit-meta">'+
+      '<label>出库日期'+editInput('outbound_date',o.outbound_date,'date','required')+'</label>'+
+      '<label>FBA 货件编号'+editInput('fba_shipment_id',o.fba_shipment_id)+'</label>'+
+      '<label>亚马逊仓库'+editInput('warehouse_code',o.warehouse_code)+'</label>'+
+      '<label>物流追踪号'+editInput('tracking_no',o.tracking_no)+'</label>'+
+      '<label>运输方式<select class="field" name="transport_method">'+
+        ['海运','空运','快递','其他'].map(x=>'<option value="'+x+'"'+(o.transport_method===x?' selected':'')+'>'+x+'</option>').join('')+
+      '</select></label>'+
+      '<label>承运商 / 货代'+editInput('carrier',o.carrier)+'</label>'+
+      '<label>目的地'+editInput('destination',o.destination)+'</label>'+
+      '<label>装箱方式<select id="outedit-mode" class="field" name="packing_mode">'+
+        ['独立装箱','混装'].map(x=>'<option value="'+x+'"'+(o.packing_mode===x?' selected':'')+'>'+x+'</option>').join('')+
+      '</select></label>'+
+      '<label id="outedit-mixed-wrap" hidden>混装总箱数'+editInput('actual_box_count',o.box_count,'number','min="1" step="1"')+'</label>'+
+    '</div>';
+    const detail='<div class="outedit-addresses">'+
+      '<label>发货地址<textarea class="field" name="ship_from_address" rows="2">'+e(o.ship_from_address||'')+'</textarea></label>'+
+      '<label>收货地址<textarea class="field" name="ship_to_address" rows="2">'+e(o.ship_to_address||'')+'</textarea></label>'+
+      '<label class="outedit-notes">备注 / 需要补充的内容<textarea class="field" name="notes" rows="2">'+e(o.notes||'')+'</textarea></label>'+
+    '</div>';
+    const tbl='<div class="table outedit-table-scroll"><table class="outmulti-table outedit-table">'+
+      '<thead><tr><th>序号</th><th>图片</th><th>型号 / 品名</th><th>颜色</th><th>尺码</th>'+
+      '<th>套数</th><th>双数</th><th>每箱装量(双)</th><th>箱数</th><th>箱规 长×宽×高 (in)</th><th>重量(lb)</th>'+
+      '</tr></thead><tbody>'+(o.items||[]).map(editRow).join('')+'</tbody></table></div>';
+    openModal('编辑出库单 '+e(o.outbound_no),
+      '<form id="outedit-form" class="outedit-form">'+
+      '<p class="outedit-tip">直接在下表修改套数、双数、每箱装量、箱数、箱规和重量，保存后立即更新云端。商品图片及型号来自商品档案。</p>'+
+      summary+header+tbl+detail+
+      '<p class="outedit-inventory-note">只改装箱资料或备注不会扣减库存；如修改双数，会核对云端库存并自动记录更正流水。</p>'+
+      '<div id="outedit-error" class="outedit-error" hidden></div>'+
+      '<div class="actions outedit-actions"><button type="button" class="btn" id="outedit-cancel">取消</button>'+
+      '<button type="submit" class="btn primary" id="outedit-save">保存修改到云端</button></div></form>');
+    const form=document.querySelector('#outedit-form');
+    document.querySelector('#outedit-cancel').addEventListener('click',()=>window.viewOutbound(id));
+    form.addEventListener('input',editSummary);
+    form.addEventListener('change',editSummary);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const btn=document.querySelector('#outedit-save');
+      if(!btn||btn.disabled)return;
+      const {updated,modified}=collectEditOutbound(o);
+      if(modified&&!confirm('你修改了出库双数。\n系统会自动重新核对库存并记录更正流水，确认继续保存吗？'))return;
+      const error=document.querySelector('#outedit-error');
+      btn.disabled=true;btn.textContent='正在保存…';if(error)error.hidden=true;
+      try{
+        await api('/outbound-orders/'+id,{method:'PATCH',body:JSON.stringify(updated)});
+        toastMsg('出库单已保存到云端'+(modified?'，库存更正流水已记录':'（未更改库存）'));
+        await refresh();
+        await window.viewOutbound(id);
+      }catch(ex){
+        if(error){error.hidden=false;error.textContent='保存失败：'+ex.message}
+        toastMsg('保存失败：'+ex.message);
+      }finally{if(btn.isConnected){btn.disabled=false;btn.textContent='保存修改到云端'}}
+    });
+    editSummary();
+  }catch(ex){toastMsg('编辑出库单失败：'+ex.message)}
+};
 window.viewOutbound=async function(id){
   try{
     const o=await api('/outbound-orders/'+id);
@@ -323,7 +442,9 @@ window.viewOutbound=async function(id){
       '<span>合计双数 <b>'+fmt(o.total_qty)+' 双</b></span>'+
       '<span>总箱数 <b>'+fmt(o.box_count)+' 箱</b></span><span>模式 <b>'+e(o.packing_mode)+'</b></span></div>'+
       '<p>货件：'+e(o.fba_shipment_id||'—')+'　仓库：'+e(o.warehouse_code||'—')+'　日期：'+e(o.outbound_date)+'</p>'+
-      table(o)+forwarderManifest(o)+'<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
+      table(o)+(o.notes?'<p class="outedit-saved-notes"><b>备注：</b>'+e(o.notes)+'</p>':'')+
+      '<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
+      '<button class="btn" onclick="editOutbound(\''+e(o.id)+'\')">直接编辑 / 补充</button>'+
       '<button class="btn primary" onclick="printOutbound(\''+e(o.id)+'\')">A4 打印 / PDF</button></div></div>')
   }catch(err){toastMsg('无法查看出库单：'+err.message)}
 };
@@ -348,7 +469,8 @@ window.printOutbound=function(id){
       '<span>承运商：'+e(o.carrier||'—')+'</span></div>'+
       '<div class="outmulti-print-stats"><b>产品 '+o.items.length+' 行</b><b>合计 '+outboundSetTotal(o)+' 套</b><b>总数量 '+fmt(o.total_qty)+' 双</b>'+
       '<b>总箱数 '+fmt(o.box_count)+' 箱</b><b>装箱方式 '+e(o.packing_mode)+'</b></div>'+
-      table(o)+forwarderManifest(o)+'<div class="outmulti-print-address">发货：'+e(o.ship_from_address||'—')+
+      table(o)+(o.notes?'<p class="outedit-saved-notes"><b>备注：</b>'+e(o.notes)+'</p>':'')+
+      '<div class="outmulti-print-address">发货：'+e(o.ship_from_address||'—')+
       '<p>收货：'+e(o.ship_to_address||'—')+'</p></div>'+
       '<div class="outmulti-print-footer">制单人：____________　　复核人：____________</div>'+
       '</main></body></html>';
