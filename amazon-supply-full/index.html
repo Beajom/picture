@@ -2162,7 +2162,7 @@ window.manageReturnedContracts=async function(orderId){
       '<div><a class="btn" id="mpoReturnedPreviewDownload" href="#" download hidden>下载原件</a>'+
       '<button type="button" class="btn" id="mpoReturnedClosePreview">关闭预览</button></div></div>'+
       '<div id="mpoReturnedPreviewBody"></div></section>'+
-      '<div class="mpo-return-warning">回传合同含公章、签字等敏感信息。目前系统尚未启用严格的登录访问控制，正式使用前建议配置 Cloudflare Access。</div>'+
+      '<div class="mpo-return-warning">回传合同涉及签章资料，当前店铺使用 Supabase 权限保护。旧附件迁移确认前请保留原件。</div>'+
       '</div>');
     const form=el('mpoReturnedUpload'),zone=el('mpoReturnedDropzone'),input=el('mpoReturnedFile');
     el('mpoReturnedChooseFile').addEventListener('click',e=>{e.stopPropagation();input.click()});
@@ -2583,7 +2583,7 @@ window.editMaterialContractProfile=async function(){
       '<div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button type="submit" class="btn primary">保存甲方资料</button></div></form>'+
       '<div class="mpo-stamp-manager"><b>甲方公章图片（仅接受上传的真实公章）</b>'+
       '<p class="small muted">支持PNG透明背景 / JPG / WebP，最大2MB。公章可能随合同打印输出，请确认用途和授权。</p>'+
-      '<div id="mpoStampPreview">'+(p.has_stamp?'<img alt="已保存公章" class="mpo-stamp-manager-img" src="/api/material-contract-profile/stamp?v='+encodeURIComponent(p.updated_at||'')+'" onerror="this.style.display=\'none\';document.getElementById(\'mpoStampStatus\').textContent=\'公章记录存在，但图片读取失败，请重新选择上传\'">':'')+'</div>'+
+      '<div id="mpoStampPreview">'+(p.has_stamp?'<img alt="已保存公章" class="mpo-stamp-manager-img" src="'+esc(p.stamp_url||('/api/material-contract-profile/stamp?v='+encodeURIComponent(p.updated_at||'')))+'" onerror="this.style.display=\'none\';document.getElementById(\'mpoStampStatus\').textContent=\'公章记录存在，但图片读取失败，请重新选择上传\'">':'')+'</div>'+
       '<div id="mpoStampStatus" class="mpo-stamp-status '+(p.has_stamp?'is-saved':'')+'">'+(p.has_stamp?'✓ 公章已保存到云端，无需再次保存。需要更换时直接选择新图片。':'尚未保存公章，点击下方选择图片即可上传。')+'</div>'+
       '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn primary" style="cursor:pointer">'+(p.has_stamp?'更换公章图片':'选择公章图片并上传')+
       '<input type="file" accept="image/png,image/jpeg,image/webp" id="mpoStampFile" style="display:none" onchange="uploadMaterialContractStamp()"></label>'+
