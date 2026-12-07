@@ -5,8 +5,11 @@
 (function(){
 "use strict";
 const OLD="__legacy__";
+const PRIMARY_STORE_ID="1abf992f-8b73-4faa-9465-ff0b3569148f";
 const db=window.__supplyDB;
 const current=()=>window.__supplyCurrentStore?.()||OLD;
+const physicalStore=(id=current())=>id===OLD?PRIMARY_STORE_ID:id;
+window.__supplyPrimaryMigrated=true;
 let originalSnapshot=null;
 let loading=null, loadingStore=null;
 const SNAPSHOT_PREFIX='asw_secondary_snapshot_v1_';
@@ -17,7 +20,7 @@ function persistShopSnapshot(uid,store,payload){
  catch(e){ /* Read-through cache is optional. Supabase remains authoritative. */ }
 }
 window.__supplyWorkspaceRestoreSnapshot=(uid,store)=>{
- if(!uid||!store||store===OLD||current()!==store)return false;
+ if(!uid||!store||current()!==store)return false;
  try{
   const raw=localStorage.getItem(snapshotKey(uid,store));
   if(!raw)return false;
@@ -70,22 +73,30 @@ async function fetchMovements(store){
  return a.map(x=>({...x,qty_change:x.delta,business_type:x.reason,notes:x.reason,movement_date:x.created_at}));
 }
 window.__supplyWorkspaceRefresh=async function(){
- const store=current();
- if(store===OLD)return null;
+ const store=current(), actualStore=physicalStore(store);
  if(loading && loadingStore===store)return loading;
  const request=(async()=>{
   const startingStore=store; await user();
   const [products,suppliers,materials,purchases,productions,outbounds,ledger,stockMovements]=await Promise.all([
-   fetchRows(store),fetchSection(store,"suppliers"),fetchSection(store,"materials"),
-   fetchSection(store,"purchase_orders"),fetchSection(store,"production_orders"),
-   fetchSection(store,"outbound_orders"),fetchSection(store,"ledger"),fetchMovements(store)
+   fetchRows(actualStore),fetchSection(actualStore,"suppliers"),fetchSection(actualStore,"materials"),
+   fetchSection(actualStore,"purchase_orders"),fetchSection(actualStore,"production_orders"),
+   fetchSection(actualStore,"outbound_orders"),fetchSection(actualStore,"ledger"),fetchMovements(actualStore)
   ]);
   if(current()!==startingStore)return null;
+  // Historical Cloudflare document line items reference original product IDs.
+  // Resolve them to Supabase product IDs while preserving all original document IDs.
+  const bySource=new Map(products.map(p=>[p.source_product_id||p.id,p.id]));
+  const restoreIds=x=>{
+   const d={...x};
+   if(d.product_id && bySource.has(d.product_id))d.product_id=bySource.get(d.product_id);
+   if(Array.isArray(d.items))d.items=d.items.map(line=>({...line,product_id:bySource.get(line.product_id)||line.product_id}));
+   return d;
+  };
   const incoming=clone({
    products:products.map(adaptedProduct),
    inventory:products.map(inventoryRecord),
-   suppliers,materials,purchase_orders:purchases,production_orders:productions,
-   outbound_orders:outbounds,ledger:[...stockMovements,...ledger]
+   suppliers,materials,purchase_orders:purchases.map(restoreIds),production_orders:productions.map(restoreIds),
+   outbound_orders:outbounds.map(restoreIds),ledger:[...stockMovements,...ledger.map(restoreIds)]
   });
   cache=incoming;
   window.__supplySyncItemsFromCache?.();
@@ -95,15 +106,13 @@ window.__supplyWorkspaceRefresh=async function(){
   const uid=session.data?.session?.user?.id;
   if(uid)persistShopSnapshot(uid,store,incoming);
   setCloudSyncStatus(true);
-  const badge=document.getElementById("cloudDataStatus");
-  if(badge)badge.textContent="Supabase · "+new Date(lastCloudSync).toLocaleTimeString("zh-CN",{hour12:false});
+  // All status text is owned by the single compact header indicator.
   return incoming;
  })();
  loading=request;loadingStore=store;
  try{return await request}finally{if(loading===request){loading=null;loadingStore=null}}
 };
 window.__supplyWorkspaceLoad=async function(force){
- if(current()===OLD)return null;
  return await window.__supplyWorkspaceRefresh();
 };
 function topBar(){
@@ -115,55 +124,30 @@ function topBar(){
 window.__supplyWorkspaceTopbar=topBar;
 async function selectStore(next){
  if(next===current())return;
- const prev=current();
- if(prev===OLD && (cache.products?.length||cache.suppliers?.length)){
-   originalSnapshot=clone(cache);
-   window.__supplyLegacyCache=originalSnapshot;
- }
  closeModal();
  window.__supplyStoreChoose(next);
  supplyCloudFresh=false;
  setCloudSyncStatus(false,'本地记录 · 按需同步');
- if(next===OLD){
-   // Switching shops does not require a fresh Cloudflare bootstrap.
-   let restored=originalSnapshot;
-   if(!restored){
-     const session=await db.auth.getSession();
-     const uid=session.data?.session?.user?.id;
-     const saved=uid && supplyReadSnapshot(uid);
-     if(saved)restored=saved.cache;
-   }
-   if(restored){
-     cache=clone(restored);
-     render();
-     return;
-   }
-   cache=clone(Object.fromEntries(keys.map(x=>[x,[]])));
+ const session=await db.auth.getSession();
+ const uid=session.data?.session?.user?.id;
+ if(uid&&window.__supplyWorkspaceRestoreSnapshot(uid,next)){
    render();
-   try{await load(true);if(current()===OLD)render();}
-   catch(e){toastMsg('首次读取 Bsera·US 失败：'+e.message)}
- }else{
-   const session=await db.auth.getSession();
-   const uid=session.data?.session?.user?.id;
-   if(uid && window.__supplyWorkspaceRestoreSnapshot(uid,next)){
-     render();
-     return;
-   }
-   cache=clone(Object.fromEntries(keys.map(x=>[x,[]])));
-   render();
-   try{await window.__supplyWorkspaceRefresh();if(current()===next)render();}
-   catch(e){
-     if(current()===next){
-       render();
-       toastMsg('店铺数据加载失败：'+e.message);
-     }
-   }
+   return;
+ }
+ // No cached data for this shop: clear the old shop immediately to avoid cross-shop exposure.
+ cache=clone(Object.fromEntries(keys.map(x=>[x,[]])));
+ render();
+ try{
+   await window.__supplyWorkspaceRefresh();
+   if(current()===next)render();
+ }catch(e){
+   if(current()===next)toastMsg('该店铺首次读取失败：'+e.message);
  }
 }
 window.supplySelectStore=id=>selectStore(id);
 function toJSON(opt){if(!opt?.body)return {};try{return JSON.parse(opt.body)}catch(e){throw Error("数据格式不正确")}}
 async function saveDoc(section,data,id){
- const store=current(),owner=(await user()).id;
+ const store=physicalStore(),owner=(await user()).id;
  if(!sectionType(section))throw Error("不支持的业务记录类型");
  if(id){
   let r=check(await db.from("supply_v2_business_records").update({data,updated_at:new Date().toISOString()})
@@ -174,7 +158,7 @@ async function saveDoc(section,data,id){
  return {...data,id:row.id};
 }
 async function readDoc(section,id){
- const x=check(await db.from("supply_v2_business_records").select("id,data").eq("store_id",current()).eq("section",section).eq("id",id).single());
+ const x=check(await db.from("supply_v2_business_records").select("id,data").eq("store_id",physicalStore()).eq("section",section).eq("id",id).single());
  return {...x.data,id:x.id};
 }
 async function removeDoc(section,id){
@@ -183,11 +167,11 @@ async function removeDoc(section,id){
 }
 async function editStock(productId,change,reason){
  const delta=Number(change);if(!Number.isInteger(delta)||delta===0)throw Error("调整数量必须是非零整数");
- const r=await db.rpc("supply_v2_adjust_inventory",{p_store:current(),p_product:productId,p_delta:delta,p_reason:reason||"库存调整"});
+ const r=await db.rpc("supply_v2_adjust_inventory",{p_store:physicalStore(),p_product:productId,p_delta:delta,p_reason:reason||"库存调整"});
  return {ok:true,available_qty:check(r)};
 }
 async function productMutate(path,method,data){
- const id=path.split("/")[2],store=current();
+ const id=path.split("/")[2],store=physicalStore();
  if(method==="POST"&&path.endsWith("/restore")){
   check(await db.from("supply_v2_products").update({archived_at:null}).eq("store_id",store).eq("id",id));
   return {ok:true};
@@ -241,7 +225,7 @@ async function handlePostOrder(d){
 async function docHandler(path,method,d){
  const parts=path.split("/").filter(Boolean),section=parts[0],id=parts[1];
  if(!sectionType(section))throw Error("暂不支持该模块的跨店铺操作");
- if(method==="GET")return id?readDoc(section,id):fetchSection(current(),section);
+ if(method==="GET")return id?readDoc(section,id):fetchSection(physicalStore(),section);
  if(method==="DELETE"){
   if(section==="purchase_orders"){
    const order=await readDoc(section,id);
@@ -253,7 +237,10 @@ async function docHandler(path,method,d){
  if(method==="POST"||method==="PUT"){
   if(section==="purchase_orders"&&method==="POST")return handlePostOrder(d);
   if(section==="purchase_orders"&&method==="PUT")throw Error("采购单修改需专门审核，暂不支持");
-  if(section==="outbound_orders")throw Error("新店铺出库需启用原子化库存扣减，当前版本暂不开放，避免错扣原店铺库存");
+  if(section==="outbound_orders"&&method==="POST"){
+    const r=await db.rpc("supply_v2_create_outbound",{p_store:physicalStore(),p_payload:d});
+    return check(r);
+  }
   if(section==="production_orders")throw Error("生产入库流程尚未完成适配，请先使用当前店铺的库存调整记录真实到货");
   if(section==="material_purchase_orders")throw Error("包材采购高级流程尚未完成适配，当前店铺不可借用原 Cloudflare 单据");
   if(section==="suppliers"||section==="materials")return saveDoc(section,{...d,...(id?{}:{created_at:new Date().toISOString()})},id);
@@ -262,8 +249,8 @@ async function docHandler(path,method,d){
  throw Error("不支持的请求方式");
 }
 window.__supplyWorkspaceApi=async(path,opt={})=>{
- const store=current();if(store===OLD)throw Error("旧店铺请求应使用 Cloudflare 接口");
- if(!store||store===OLD)throw Error("没有选中有效店铺");
+ const store=physicalStore();
+ if(!store)throw Error("没有选中有效店铺");
  const method=String(opt.method||"GET").toUpperCase();
  const uri=new URL(path,"https://shop.invalid");
  const route=uri.pathname;
@@ -281,12 +268,21 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
   return {ok:true};
  }
  if(route.startsWith("/products")&&(method!=="GET"))return productMutate(route,method,d);
+ if(route==="/outbound-orders"&&method==="POST"){
+   return check(await db.rpc("supply_v2_create_outbound",{p_store:store,p_payload:d}));
+ }
+ if(route.startsWith("/outbound-orders/")&&method==="DELETE"){
+   return check(await db.rpc("supply_v2_cancel_outbound",{p_store:store,p_outbound:route.split("/")[2]}));
+ }
+ if(route.startsWith("/production-orders/")&&route.endsWith("/advance")&&method==="POST"){
+   return check(await db.rpc("supply_v2_advance_production",{p_store:store,p_production:route.split("/")[2]}));
+ }
  if(route==="/inventory-report/settings"&&method==="GET")return {enabled:0,frequency:"daily",time_local:"09:00",weekday:1,day_of_month:1,timezone:"Asia/Shanghai"};
  if(route==="/inventory-report/list"&&method==="GET")return {reports:[]};
  if(route.startsWith("/inventory-report/"))throw Error("新店铺的自动库存报告还没有启用，旧店铺报告不会被混用");
  const prefix=route.slice(1).replaceAll("-","_").split("/")[0];
  if(sectionType(prefix)){
-  if(method==="POST"&&route.endsWith("/advance"))throw Error("生产入库请先通过库存调整入库；自动流程未完成适配");
+  if(method==="POST"&&route.endsWith("/advance"))throw Error("该生产状态操作尚未适配");
   return docHandler(route.replace("/"+route.split("/")[1],"/"+prefix),method,d);
  }
  throw Error("新店铺暂不支持："+route+"。为保护数据，已阻止访问旧店铺后台。");
@@ -296,7 +292,7 @@ if(window.__supplyOriginalProductsView)views.products=window.__supplyOriginalPro
 // Product editing remains in the existing shop-aware extension; protect product deletion/restoration.
 const oldDelete=window.delProduct,oldRestore=window.restoreProduct,oldUploadParent=window.uploadParentImage;
 window.delProduct=async function(id,button){
- if(current()===OLD)return oldDelete(id,button);
+ if(!window.__supplyPrimaryMigrated&&current()===OLD)return oldDelete(id,button);
  const p=cache.products.find(x=>x.id===id);
  if(!p)return;
  if(Number(cache.inventory.find(x=>x.product_id===id)?.available_qty||0)>0){toastMsg("该商品还有库存，不能删除");return}
@@ -304,11 +300,11 @@ window.delProduct=async function(id,button){
  try{await window.__supplyWorkspaceApi("/products/"+encodeURIComponent(id),{method:"DELETE"});await window.__supplyWorkspaceRefresh();render();toastMsg("已安全归档")}catch(e){toastMsg("归档失败："+e.message)}
 };
 window.restoreProduct=async function(id,button){
- if(current()===OLD)return oldRestore(id,button);
+ if(!window.__supplyPrimaryMigrated&&current()===OLD)return oldRestore(id,button);
  try{await window.__supplyWorkspaceApi("/products/"+encodeURIComponent(id)+"/restore",{method:"POST"});await window.__supplyWorkspaceRefresh();render();toastMsg("已恢复商品")}catch(e){toastMsg("恢复失败："+e.message)}
 };
 window.uploadParentImage=async function(parent){
- if(current()===OLD)return oldUploadParent(parent);
+ if(!window.__supplyPrimaryMigrated&&current()===OLD)return oldUploadParent(parent);
  toastMsg("新店铺请在子 SKU 的编辑窗口上传图片；不会覆盖旧店铺的父体图片");
 };
 window.__supplyWorkspaceReady=true;
