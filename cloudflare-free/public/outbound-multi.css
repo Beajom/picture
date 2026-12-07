@@ -185,3 +185,38 @@
   .outxlsx-dropzone strong{font-size:13px}
   .outxlsx-dropzone span{font-size:11px}
 }
+
+
+/* OUTBOUND_PHOTO_SETS_SCREEN_V3 */
+.outmulti-line-fields{grid-template-columns:1fr 1fr minmax(160px,1.5fr) .8fr .95fr .8fr .9fr .8fr}
+.outmulti-photo-wrap{
+ display:block;
+ width:48px;height:48px;
+ margin:auto;
+}
+.outmulti-product-photo{
+ width:48px;height:48px;
+ max-width:100%;
+ display:block;
+ object-fit:contain;object-position:center;
+ border:1px solid #e4ebf2;border-radius:7px;
+ background:#fff;
+}
+.outmulti-product-photo[hidden],
+.outmulti-photo-placeholder[hidden]{display:none!important}
+.outmulti-photo-placeholder{
+ display:flex;align-items:center;justify-content:center;
+ min-height:38px;
+ color:#8d98aa;
+ font-size:10px;
+ line-height:1.3;
+ text-align:center;
+}
+.outmulti-photo-cell{text-align:center!important;min-width:54px}
+.outmulti-product-name{display:block;color:#667996;font-size:10px;line-height:1.4;margin-top:3px}
+.outmulti-number{font-weight:750;font-variant-numeric:tabular-nums}
+.outmulti-detail .outmulti-table{min-width:900px}
+.outmulti-detail .outmulti-table td{vertical-align:middle}
+.outmulti-detail .outmulti-summary{justify-content:space-around}
+@media(max-width:1100px){.outmulti-line-fields{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:650px){.outmulti-line-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
