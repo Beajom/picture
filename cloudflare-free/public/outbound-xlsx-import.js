@@ -17,6 +17,109 @@ const number=t=>Number.isFinite(num(t))?num(t):0;
 const normSKU=t=>str(t).toUpperCase().replace(/\s/g,'').replace(/[–—−]/g,'-');
 const MAX_ROWS=120;
 let importState={unmatched:[],warnings:[],active:false};
+let stagedFiles={amazon:null,freight:null};
+let isStaging=false;
+const recognizedKind=book=>{
+  if(book.sheets.includes('Create workflow – template'))return 'amazon';
+  if(book.sheets.includes('模板'))return 'freight';
+  return null;
+};
+const formatFileSize=size=>size>=1048576?(size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(size/1024))+' KB';
+function renderStagedFiles(){
+  for(const kind of ['amazon','freight']){
+    const slot=$('#outxlsx-slot-'+kind),status=$('#outxlsx-file-'+kind);
+    const staged=stagedFiles[kind];
+    if(slot)slot.classList.toggle('has-file',!!staged);
+    if(status)status.textContent=staged?'✓ '+staged.file.name+' · '+formatFileSize(staged.file.size):
+      kind==='amazon'?'待添加亚马逊 SKU 发货模板':'待添加货代装箱表';
+  }
+  const panel=$('#outxlsx-panel');
+  if(panel)panel.classList.toggle('files-ready',!!(stagedFiles.amazon&&stagedFiles.freight));
+}
+function setImportError(message){
+  const status=$('#outxlsx-status');if(status)status.textContent=message;
+  const result=$('#outxlsx-result');
+  if(result){result.hidden=false;result.textContent=message;result.classList.add('outxlsx-needs-check')}
+}
+async function stageFiles(files){
+  const list=Array.from(files||[]).filter(Boolean);
+  if(!list.length)return;
+  if(isStaging){setImportError('正在读取文件，请完成本次识别后再拖入。');return}
+  isStaging=true;
+  const panel=$('#outxlsx-panel'),button=$('#outxlsx-run');
+  if(button)button.disabled=true;
+  if(panel)panel.classList.add('is-processing');
+  try{
+    if(list.length>2)throw Error('一次最多拖入两份表格：亚马逊模板和货代表。');
+    const pairs=await Promise.all(list.map(async file=>{
+      if(!/\.xlsx$/i.test(file.name))throw Error('只支持 .xlsx 格式：'+file.name);
+      const book=await parseWorkbook(file);
+      const kind=recognizedKind(book);
+      if(!kind)throw Error('无法判断 '+file.name+' 的类型。需要包含「Create workflow – template」或「模板」工作表。');
+      return {kind,file,book};
+    }));
+    if(new Set(pairs.map(x=>x.kind)).size!==pairs.length)
+      throw Error('拖入的两份表格属于同一种类型，请分别使用一份亚马逊模板和一份货代表。');
+    // Stage only after all supplied files are successfully validated.
+    for(const entry of pairs)stagedFiles[entry.kind]={file:entry.file,book:entry.book};
+    renderStagedFiles();
+    const status=$('#outxlsx-status');
+    if(status)status.textContent='已识别 '+pairs.map(x=>x.kind==='amazon'?'亚马逊模板':'货代表').join('、')+
+      (stagedFiles.amazon&&stagedFiles.freight?'，正在自动填写出库单…':'；再拖入另一份表格即可自动填写。');
+    if(stagedFiles.amazon&&stagedFiles.freight){
+      const result=$('#outxlsx-result');if(result)result.hidden=false;
+      await importBoth();
+    }
+  }catch(err){
+    setImportError('识别失败：'+err.message+'。请重新拖入正确的 Excel 文件（不会扣库存）。');
+  }finally{
+    isStaging=false;
+    if(button)button.disabled=false;
+    if(panel)panel.classList.remove('is-processing','is-dragging');
+  }
+}
+function enableDropArea(){
+  const panel=$('#outxlsx-panel'),zone=$('#outxlsx-dropzone'),picker=$('#outxlsx-dnd-picker');
+  if(!panel||!zone||!picker)return;
+  renderStagedFiles();
+  zone.addEventListener('click',event=>{
+    if(event.target.closest('button,input,label'))return;
+    picker.click();
+  });
+  zone.addEventListener('keydown',event=>{
+    if((event.key==='Enter'||event.key===' ')&&event.target===zone){
+      event.preventDefault();picker.click();
+    }
+  });
+  $('#outxlsx-choose').addEventListener('click',()=>picker.click());
+  const chooseFiles=event=>{stageFiles(event.target.files).finally(()=>{event.target.value=''})};
+  picker.addEventListener('change',chooseFiles);
+  for(const id of ['outxlsx-amazon','outxlsx-freight']){
+    const input=$('#'+id);
+    if(input)input.addEventListener('change',chooseFiles);
+  }
+  let dragDepth=0;
+  panel.addEventListener('dragenter',event=>{
+    if(!event.dataTransfer?.types?.includes('Files'))return;
+    event.preventDefault();dragDepth++;panel.classList.add('is-dragging');
+  });
+  panel.addEventListener('dragover',event=>{
+    if(!event.dataTransfer?.types?.includes('Files'))return;
+    event.preventDefault();event.dataTransfer.dropEffect='copy';
+    panel.classList.add('is-dragging');
+  });
+  panel.addEventListener('dragleave',event=>{
+    if(!event.dataTransfer?.types?.includes('Files'))return;
+    event.preventDefault();dragDepth=Math.max(0,dragDepth-1);
+    if(!dragDepth)panel.classList.remove('is-dragging');
+  });
+  panel.addEventListener('drop',event=>{
+    event.preventDefault();event.stopPropagation();dragDepth=0;
+    panel.classList.remove('is-dragging');
+    stageFiles(event.dataTransfer?.files||[]);
+  });
+}
+
 function bytesToText(data){return new TextDecoder('utf-8').decode(data)}
 function findEndOfCentralDirectory(buf){
   const v=new DataView(buf),start=Math.max(0,v.byteLength-65557);
@@ -244,16 +347,16 @@ function acknowledgeMatchMessages(rows,amazon,freight){
   refreshResultSummary()
 }
 async function importBoth(){
-  const a=$('#outxlsx-amazon').files[0],b=$('#outxlsx-freight').files[0],status=$('#outxlsx-status'),button=$('#outxlsx-run');
-  if(!a||!b)throw Error('请同时选择 Amazon SKU 模板和货代装箱表');
+  const a=stagedFiles.amazon,b=stagedFiles.freight,status=$('#outxlsx-status'),button=$('#outxlsx-run');
+  if(!a||!b)throw Error('请拖入 Amazon SKU 模板和货代装箱表');
   const already=qAll($('#outmulti-lines'),'.outmulti-line').some(x=>x.dataset.amazonFbaUnits);
   if(already&&!confirm('将替换上一批从Excel导入的SKU行，继续吗？'))return;
   status.textContent='正在本地读取两个 Excel 文件，不会上传到云端…';
   button.disabled=true;
   try{
-    const [amazonBook,freightBook]=await Promise.all([parseWorkbook(a),parseWorkbook(b)]);
-    if(!amazonBook.sheets.includes('Create workflow – template'))throw Error('第一个文件不是 Amazon Send to Amazon 模板');
-    if(!freightBook.sheets.includes('模板'))throw Error('第二个文件没有货代「模板」工作表');
+    const amazonBook=a.book,freightBook=b.book;
+    if(!amazonBook.sheets.includes('Create workflow – template'))throw Error('未识别到 Amazon Send to Amazon 模板');
+    if(!freightBook.sheets.includes('模板'))throw Error('未识别到货代「模板」工作表');
     const [amazon,freight]=await Promise.all([
       amazonBook.rowsOf('Create workflow – template').then(amazonRows),
       freightBook.rowsOf('模板').then(freightData)
@@ -324,19 +427,29 @@ function extendForm(){
     '<section class="outxlsx-panel" id="outxlsx-panel">'+
     '<div class="outxlsx-head"><strong>自动识别两份 Excel → 填写整张出库单</strong>'+
     '<span>本地解析，不自动扣库存</span></div>'+
+    '<div id="outxlsx-dropzone" class="outxlsx-dropzone" role="button" tabindex="0" aria-label="拖入亚马逊模板和货代装箱表，或点击选择文件">'+
+    '<div class="outxlsx-drop-icon">⇪</div><strong>把两份 Excel 直接拖到这里</strong>'+
+    '<span>可一次拖入两份，也可以分两次拖入；自动识别表格类型并填写出库单</span>'+
+    '<button type="button" id="outxlsx-choose" class="btn">选择 Excel 文件</button>'+
+    '<input id="outxlsx-dnd-picker" type="file" accept=".xlsx" multiple hidden></div>'+
     '<div class="outxlsx-inputs">'+
-    '<label>① 亚马逊 SKU 发货模板 (.xlsx)<input class="field" id="outxlsx-amazon" type="file" accept=".xlsx"></label>'+
-    '<label>② 货代装箱 / 发货表 (.xlsx)<input class="field" id="outxlsx-freight" type="file" accept=".xlsx"></label>'+
+    '<label id="outxlsx-slot-amazon" class="outxlsx-file-slot">① 亚马逊 SKU 发货模板 (.xlsx)'+
+    '<input class="field" id="outxlsx-amazon" type="file" accept=".xlsx">'+
+    '<span class="outxlsx-file-status" id="outxlsx-file-amazon">待添加亚马逊 SKU 发货模板</span></label>'+
+    '<label id="outxlsx-slot-freight" class="outxlsx-file-slot">② 货代装箱 / 发货表 (.xlsx)'+
+    '<input class="field" id="outxlsx-freight" type="file" accept=".xlsx">'+
+    '<span class="outxlsx-file-status" id="outxlsx-file-freight">待添加货代装箱表</span></label>'+
     '<label>默认每个FBA销售单位含几双？<select class="field" id="outxlsx-default-ratio">'+
     '<option value="2" selected>2 双/件（常用）</option><option value="1">1 双/件</option>'+
     '<option value="3">3 双/件</option><option value="4">4 双/件</option></select></label></div>'+
-    '<div class="outxlsx-actions"><button id="outxlsx-run" type="button" class="btn primary">识别并自动填写出库单</button>'+
+    '<div class="outxlsx-actions"><button id="outxlsx-run" type="button" class="btn primary">重新识别并填写</button>'+
     '<span id="outxlsx-status" role="status" aria-live="polite">选择两份文件后点击识别。</span></div>'+
     '<div id="outxlsx-result" class="outxlsx-result" hidden></div>'+
     '<div class="outxlsx-specs" id="outxlsx-declared-specs"></div>'+
     '<p class="outxlsx-tracking" id="outxlsx-tracking-note"></p>'+
     '<label class="outxlsx-confirm"><input type="checkbox" id="outxlsx-import-ok">'+
     '我已核对每个销售单位的双数、SKU匹配、箱数、货件编号、追踪号和收货仓库。</label></section>');
+  enableDropArea();
   $('#outxlsx-run').addEventListener('click',async()=>{
     const result=$('#outxlsx-result');result.hidden=false;
     try{await importBoth()}catch(err){
@@ -349,5 +462,11 @@ function extendForm(){
 }
 const originalNewOutbound=window.newOutbound;
 if(typeof originalNewOutbound!=='function')throw Error('多SKU出库功能尚未加载');
-window.newOutbound=function(){importState={unmatched:[],warnings:[],active:false};originalNewOutbound();extendForm()};
+window.newOutbound=function(){
+  importState={unmatched:[],warnings:[],active:false};
+  stagedFiles={amazon:null,freight:null};
+  isStaging=false;
+  originalNewOutbound();
+  extendForm();
+};
 })();
