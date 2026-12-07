@@ -115,6 +115,9 @@ async function ensureOutboundMetaTables(env){
       catch(e){if(!/duplicate column/i.test(String(e?.message||e)))throw e}
     }
   }
+  await exec(env.DB,"CREATE TABLE IF NOT EXISTS outbound_edit_revisions(outbound_order_id TEXT PRIMARY KEY REFERENCES outbound_orders(id) ON DELETE CASCADE,version INTEGER NOT NULL DEFAULT 0,modified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+  await exec(env.DB,"CREATE TABLE IF NOT EXISTS outbound_edit_inventory_guard(id TEXT PRIMARY KEY,product_id TEXT NOT NULL,delta_qty INTEGER NOT NULL)");
+  await exec(env.DB,"CREATE TRIGGER IF NOT EXISTS outbound_edit_stock_guard BEFORE INSERT ON outbound_edit_inventory_guard BEGIN SELECT CASE WHEN COALESCE((SELECT available_qty FROM inventory WHERE product_id=NEW.product_id),-1)<NEW.delta_qty THEN RAISE(ABORT,'库存不足，整张出库单未保存') END; END");
   await exec(env.DB,`CREATE TRIGGER IF NOT EXISTS outbound_multi_stock_guard
     BEFORE INSERT ON outbound_order_items BEGIN
       SELECT CASE WHEN
@@ -796,6 +799,9 @@ export async function onRequest(ctx){
         LEFT JOIN outbound_pack_config c ON c.outbound_order_id=o.id
         WHERE o.id=?`,m[1]);
       if(!o)return err('出库单不存在',404);
+      await exec(env.DB,'INSERT OR IGNORE INTO outbound_edit_revisions(outbound_order_id,version) VALUES(?,0)',m[1]);
+      const editRev=await one(env.DB,'SELECT version FROM outbound_edit_revisions WHERE outbound_order_id=?',m[1]);
+      o.edit_revision=Number(editRev?.version||0);
       // Old one-SKU records have no packing metadata and retain their original 200-pair rule.
       o.items=await all(env.DB,`SELECT i.*,p.sku,p.internal_code,p.product_name,p.color,p.size,p.image_url,p.parent_image_url,p.parent_asin,p.child_asin,
         COALESCE(NULLIF(p.image_url,''),
