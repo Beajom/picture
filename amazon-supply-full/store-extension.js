@@ -36,7 +36,7 @@ async function loadShops(){
  shops=res.data||[];
  if(active!==LEGACY&&!shops.some(s=>s.id===active))active=LEGACY;
  if(active!==LEGACY)await loadItems();
- if(route==="products")render();
+ if(route==="products"||window.__supplyWorkspaceReady)render();
 }
 async function loadItems(){
  if(active===LEGACY)return;
@@ -48,7 +48,10 @@ async function loadItems(){
    if(a.error)throw a.error;
    all.push(...(a.data||[]));if((a.data||[]).length<500)break;
   }
-  if(active===id)items=all;
+  if(active===id){
+    items=all;
+    if(window.__supplyWorkspaceRefresh)await window.__supplyWorkspaceRefresh();
+  }
  }finally{busy=false}
 }
 const originalView=views.products.bind(views);
@@ -328,6 +331,15 @@ window.supplyApplyImport=async()=>{
   notify("导入完成：新增 "+created+"，更新 "+updated+"，跳过 "+skipped+"，失败 "+failed.length);
  }catch(e){notify("导入出错："+e.message)}finally{btn.disabled=false}
 };
+// Cross-module store context for the original Cloudflare business layout.
+window.__supplyCurrentStore=()=>active;
+window.__supplyGetStores=()=>shops.slice();
+window.__supplyStoreChoose=(id)=>{saveActive(id);};
+window.__supplyOriginalProductsView=()=>originalView();
+window.__supplyStoreTopbar=()=>topBar();
+window.__supplyReloadStores=loadShops;
+window.__supplyReloadProducts=loadItems;
+window.__supplyCurrentProductRows=()=>items.slice();
 styleAppend();
 async function start(){try{await loadShops()}catch(e){console.warn("Multi-store initialization",e);if(route==="products")notify("店铺列表读取失败："+e.message)}}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
