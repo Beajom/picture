@@ -601,6 +601,7 @@ body{background:#f4f7fb}
     let redirected=text;
     if(text.startsWith("/api/"))redirected=proxy+text.slice(4);
     else if(text.startsWith(proxy))redirected=text;
+    else if(text.startsWith(window.__legacyOrigin+"/api/"))redirected=proxy+text.slice((window.__legacyOrigin+"/api").length);
     else return nativeFetch(resource,init);
     if(!window.__supplyDB){window.__supplyShowLogin();throw Error("Supabase 登录组件未加载")}
     const session=await window.__supplyDB.auth.getSession();
