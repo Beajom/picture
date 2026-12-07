@@ -154,7 +154,8 @@ async function saveDoc(section,data,id){
    .eq("id",id).eq("store_id",store).eq("section",section).select("id").single());
   return {...data,id:r.id};
  }
- const row=check(await db.from("supply_v2_business_records").insert({owner_id:owner,store_id:store,section,data}).select("id").single());
+ const forcedId=/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(data.id||''))?data.id:crypto.randomUUID();
+ const row=check(await db.from("supply_v2_business_records").insert({id:forcedId,owner_id:owner,store_id:store,section,data:{...data,id:forcedId}}).select("id").single());
  return {...data,id:row.id};
 }
 async function readDoc(section,id){
@@ -303,9 +304,41 @@ window.restoreProduct=async function(id,button){
  if(!window.__supplyPrimaryMigrated&&current()===OLD)return oldRestore(id,button);
  try{await window.__supplyWorkspaceApi("/products/"+encodeURIComponent(id)+"/restore",{method:"POST"});await window.__supplyWorkspaceRefresh();render();toastMsg("已恢复商品")}catch(e){toastMsg("恢复失败："+e.message)}
 };
+// Images uploaded by either shop are stored directly in the tenant's Supabase Storage folder.
+window.uploadImage=async function(file,meta={}){
+ const account=await user(),store=physicalStore();
+ if(!file||!file.type?.startsWith('image/'))throw Error('请选择 JPG、PNG 或 WebP 图片');
+ let optimized=await compressImageForUpload(file);
+ if(optimized.size>2*1024*1024){
+   optimized=await compressImageForUpload(file,700,.65);
+   if(optimized.size>2*1024*1024)throw Error('图片超过 2MB，请先压缩后上传');
+ }
+ const key=account.id+'/'+store+'/'+Date.now()+'-'+crypto.randomUUID()+'.webp';
+ const result=await db.storage.from('supply-v2-images').upload(key,optimized,{contentType:optimized.type||'image/webp',upsert:false});
+ check(result);
+ const link=db.storage.from('supply-v2-images').getPublicUrl(key).data.publicUrl;
+ if(meta.type==='parent'){
+   const p=await db.from('supply_v2_products').update({image_url:link,updated_at:new Date().toISOString()})
+     .eq('store_id',store).eq('parent_asin',meta.parent_asin).select('id');
+   check(p);
+ }else if(meta.type==='color'){
+   const q=db.from('supply_v2_products').update({image_url:link,updated_at:new Date().toISOString()}).eq('store_id',store);
+   if(meta.product_id)check(await q.eq('id',meta.product_id).select('id'));
+   else check(await q.eq('parent_asin',meta.parent_asin).eq('color',meta.color).select('id'));
+ }else if(meta.type==='material'&&meta.material_id){
+   const old=await readDoc('materials',meta.material_id);
+   await saveDoc('materials',{...old,image_url:link},meta.material_id);
+ }
+ return {url:link,public_url:link};
+};
 window.uploadParentImage=async function(parent){
- if(!window.__supplyPrimaryMigrated&&current()===OLD)return oldUploadParent(parent);
- toastMsg("新店铺请在子 SKU 的编辑窗口上传图片；不会覆盖旧店铺的父体图片");
+ const inp=document.createElement('input');inp.type='file';inp.accept='image/jpeg,image/png,image/webp';
+ inp.onchange=async()=>{
+   if(!inp.files?.[0])return;
+   try{await window.uploadImage(inp.files[0],{type:'parent',parent_asin:parent});await refresh();toastMsg('父体图片已保存到 Supabase');}
+   catch(e){toastMsg('图片保存失败：'+e.message)}
+ };
+ inp.click();
 };
 window.__supplyWorkspaceReady=true;
 // Start only after both the store selector and business adapters are installed.
