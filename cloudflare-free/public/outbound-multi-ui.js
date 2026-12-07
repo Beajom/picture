@@ -130,6 +130,15 @@ function collect(){
     const row={product_id:val('product'),quantity:Number(val('quantity')),units_per_box:Number(val('units')),
       box_length_in:val('length'),box_width_in:val('width'),box_height_in:val('height'),
       box_weight_lb:val('weight'),manufacturing_lot:val('lot'),expiration_date:val('expiration')};
+    if(el.dataset.amazonFbaUnits){
+      row.fba_units=Number(el.dataset.amazonFbaUnits);
+      row.pairs_per_sale_unit=Number(el.querySelector('.outxlsx-ratio')?.value||2);
+      row.fba_units_per_box=Number(el.dataset.amazonPerBox);
+      row.source_box_count=Number(el.dataset.amazonBoxes);
+      if(row.fba_units*row.pairs_per_sale_unit!==row.quantity||
+         row.fba_units_per_box*row.pairs_per_sale_unit!==row.units_per_box)
+        throw Error('第'+(i+1)+'行 FBA件数与国内库存双数换算不一致，请调整每件双数');
+    }
     if(!row.product_id||!Number.isInteger(row.quantity)||row.quantity<=0||!Number.isInteger(row.units_per_box)||row.units_per_box<=0)
       throw Error('第'+(i+1)+'行SKU、数量或每箱装量无效');
     return row
@@ -168,7 +177,10 @@ function setup(){
     try{
       applyAmazonShipmentText();
       const d=Object.fromEntries(new FormData(form).entries());
-      d.items=collect();d.packing_mode=$('#outmulti-mode').value;
+      d.items=collect();
+      const manifest=$('#outxlsx-panel')?.dataset.manifest;
+      d.forwarder_boxes=manifest?JSON.parse(manifest):[];
+      d.packing_mode=$('#outmulti-mode').value;
       d.actual_box_count=n($('#outmulti-actual-boxes').value);
       if(d.packing_mode==='混装'&&(!Number.isInteger(d.actual_box_count)||d.actual_box_count<1))
         throw Error('混装货件必须填写实际总箱数');
