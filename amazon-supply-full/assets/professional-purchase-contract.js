@@ -43,6 +43,8 @@ const currencyUpper=v=>{
   return result;
 };
 async function getJSON(url,options){
+  // Use the store-aware Supabase API for records, never fetch Cloudflare D1 directly.
+  if(String(url).startsWith('/api/') && typeof api==='function')return api(String(url).slice(4),options||{});
   const response=await fetch(url,{cache:'no-store',...options});
   const body=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(body.error||'云端请求失败（HTTP '+response.status+'）');
@@ -93,7 +95,7 @@ function renderContract(order,profile,f){
     (bank?colLabel('开户银行：',bank):'')+(account?colLabel('收款账号：',account):'')+
     colLabel('签署日期：',dateCN(date))+
     '<div class="contract-signature-bottom">签字 / 盖章：</div>'+
-    (stamp?'<img class="contract-stamp" alt="甲方已上传的公章" src="/api/material-contract-profile/stamp?v='+VERSION+'">':'')+'</div>';
+    (stamp?'<img class="contract-stamp" alt="甲方已上传的公章" src="'+escapeText(profile.stamp_url||('/api/material-contract-profile/stamp?v='+VERSION))+'">':'')+'</div>';
   const clauses=[
     ['二、质量标准、验收方法',f.quality_terms+'\n'+f.acceptance_terms],
     ['三、包装要求及费用负担',f.packaging_terms],
