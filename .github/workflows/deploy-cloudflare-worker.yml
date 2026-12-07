@@ -80,8 +80,8 @@ jobs:
           grep -q "function previewSimplePOPDF(id)" cloudflare-free/public/index.html
           grep -q "正式购货合同 / PDF" cloudflare-free/public/index.html
           grep -q "OUTBOUND_MULTI_SKU_V1" cloudflare-free/public/index.html
-          grep -q "outbound-multi-ui.js?v=20261207-v2" cloudflare-free/public/index.html
-          grep -q "outbound-xlsx-import.js?v=20261207-auto-v3" cloudflare-free/public/index.html
+          grep -q "outbound-multi-ui.js?v=20261207-photos-v4" cloudflare-free/public/index.html
+          grep -q "outbound-xlsx-import.js?v=20261207-photos-v4" cloudflare-free/public/index.html
           grep -q "contractPaper" cloudflare-free/public/professional-purchase-contract.js
           grep -q "保存到云端" cloudflare-free/public/professional-purchase-contract.js
 
@@ -153,9 +153,9 @@ jobs:
                grep -q "openProfessionalPurchaseContract" /tmp/index.html &&
                grep -q "previewSimplePOPDF" /tmp/index.html &&
                grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html &&
-               grep -q "outbound-multi-ui.js?v=20261207-v2" /tmp/index.html &&
-               grep -q "outbound-multi.css?v=20261207-dnd-v3" /tmp/index.html &&
-               grep -q "outbound-xlsx-import.js?v=20261207-auto-v3" /tmp/index.html; then
+               grep -q "outbound-multi-ui.js?v=20261207-photos-v4" /tmp/index.html &&
+               grep -q "outbound-multi.css?v=20261207-photos-v4" /tmp/index.html &&
+               grep -q "outbound-xlsx-import.js?v=20261207-photos-v4" /tmp/index.html; then
               ok=1
               break
             fi
@@ -221,6 +221,7 @@ jobs:
           grep -Fq "packing_mode" /tmp/outbound-multi-ui.js
           grep -Fq "outmulti-line-fields" /tmp/outbound-multi.css
           grep -Fq "@page{size:A4 landscape;margin:0}" /tmp/outbound-multi-print.css
+          grep -Fq "OUTBOUND_PHOTO_SETS_PRINT_V3" /tmp/outbound-multi-print.css
           echo "Multi-SKU outbound UI and A4 PDF stylesheet verified."
           curl -fsS "$BASE/outbound-xlsx-import.js?check=$(date +%s)" -o /tmp/outbound-xlsx-import.js
           node --check /tmp/outbound-xlsx-import.js
@@ -236,6 +237,13 @@ jobs:
           grep -Fq "fba_units" /tmp/outbound-multi-ui.js
           grep -Fq "OUTBOUND_DUAL_XLSX_STYLE_V1" /tmp/outbound-multi.css
           grep -Fq "OUTBOUND_XLSX_DROP_V3" /tmp/outbound-multi.css
+          grep -Fq "OUTBOUND_PHOTO_SETS_SCREEN_V3" /tmp/outbound-multi.css
+          grep -Fq "outboundPhoto" /tmp/outbound-multi-ui.js
+          grep -Fq "outboundSets" /tmp/outbound-multi-ui.js
+          grep -Fq "套数" /tmp/outbound-multi-ui.js
+          grep -Fq "printWithImages" /tmp/outbound-multi-ui.js
+          grep -Fq "outbound-multi-print.css?v=20261207-images-v3" /tmp/outbound-multi-ui.js
+          grep -Fq "setItemField(row,'.outmulti-per-set',ratio)" /tmp/outbound-xlsx-import.js
           grep -Fq "outxlsx-dropzone" /tmp/outbound-xlsx-import.js
           grep -Fq "dragenter" /tmp/outbound-xlsx-import.js
           grep -Fq "dragover" /tmp/outbound-xlsx-import.js
@@ -338,6 +346,9 @@ jobs:
             assert 'units_per_box' in i and 'number_of_boxes' in i
             assert 'fba_units' in i and 'pairs_per_sale_unit' in i
           assert isinstance(json.loads(x.get('forwarder_box_manifest','[]')),list)
+          for i in x['items']:
+            assert 'resolved_image_url' in i
+            assert 'resolved_parent_image_url' in i
           print('Production outbound detail API is backward compatible')
           PY
           fi
