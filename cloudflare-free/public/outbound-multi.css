@@ -89,3 +89,8 @@
 .outxlsx-conversion b{color:#1753ac;font-size:13px}
 @media(max-width:850px){.outxlsx-inputs{grid-template-columns:1fr 1fr}.outxlsx-inputs label:last-child{grid-column:1/-1}}
 @media(max-width:530px){.outxlsx-inputs{grid-template-columns:1fr}.outxlsx-inputs label:last-child{grid-column:auto}}
+
+.outmulti-fba-qty{margin-top:3px;color:#64809c;font-size:10px;line-height:1.4}
+.outmulti-forwarder{border:1px solid #d8e3ef;border-radius:9px;padding:10px 12px;margin:12px 0;background:#f7fafc;break-inside:avoid}
+.outmulti-forwarder strong{font-size:11px;color:#29466b}
+.outmulti-forwarder p{font-size:11px;color:#465b77;line-height:1.65;margin:4px 0 0;overflow-wrap:anywhere}
