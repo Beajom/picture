@@ -240,7 +240,7 @@ jobs:
           grep -Fq "dragenter" /tmp/outbound-xlsx-import.js
           grep -Fq "dragover" /tmp/outbound-xlsx-import.js
           grep -Fq "event.dataTransfer?.files" /tmp/outbound-xlsx-import.js
-          grep -Fq "auto" /tmp/outbound-xlsx-import.js
+          grep -Fq "stageFiles" /tmp/outbound-xlsx-import.js
           echo "Two XLSX file auto-import and unit conversion verified."
 
 
