@@ -152,6 +152,9 @@ function normalizeProfessionalContract(raw){
   return result;
 }
 
+async function ensureProductArchiveTable(env){
+  await exec(env.DB,"CREATE TABLE IF NOT EXISTS product_archives(product_id TEXT PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,reason TEXT NOT NULL DEFAULT '历史单据保护')");
+}
 async function ensureProductVisibilityTable(env){
   await exec(env.DB,`CREATE TABLE IF NOT EXISTS product_visibility(
     product_id TEXT PRIMARY KEY,
@@ -308,10 +311,12 @@ export async function onRequest(ctx){
     if(p==='/bootstrap'&&method==='GET'){
       await ensureOutboundMetaTables(env);
       await ensureProductVisibilityTable(env);
+      await ensureProductArchiveTable(env);
       await ensureMaterialDetailFields(env);
       const [products,inventory,suppliers,materials,purchase_orders,production_orders,outbound_orders,ledger]=await Promise.all([
         all(env.DB,`SELECT p.*,
           COALESCE((SELECT pv.hidden FROM product_visibility pv WHERE pv.product_id=p.id),0) AS hidden,
+          COALESCE((SELECT 1 FROM product_archives pa WHERE pa.product_id=p.id),0) AS archived,
           COALESCE(NULLIF(p.image_url,''),(SELECT ir.public_url FROM image_refs ir WHERE ((ir.product_id=p.id) OR (ir.parent_asin=p.parent_asin AND ir.color=p.color)) AND ir.public_url IS NOT NULL ORDER BY ir.created_at DESC LIMIT 1)) AS resolved_image_url,
           COALESCE(NULLIF(p.parent_image_url,''),(SELECT ir.public_url FROM image_refs ir WHERE ir.parent_asin=p.parent_asin AND ir.kind='parent' AND ir.public_url IS NOT NULL ORDER BY ir.created_at DESC LIMIT 1)) AS resolved_parent_image_url
           FROM products p ORDER BY parent_asin,color,
@@ -414,11 +419,44 @@ export async function onRequest(ctx){
       return json({id:m[1]});
     }
     if(m&&method==='DELETE'){
-      const refs=await one(env.DB,'SELECT COUNT(*) c FROM purchase_order_items WHERE product_id=?',m[1]);
-      const refs2=await one(env.DB,'SELECT COUNT(*) c FROM outbound_order_items WHERE product_id=?',m[1]);
-      if(num(refs?.c)+num(refs2?.c)>0) throw new Error('该SKU已有业务单据记录，为保证账目可追溯不能直接删除。请停用或保留。');
-      await exec(env.DB,'DELETE FROM products WHERE id=?',m[1]);
-      return json({ok:true});
+      await ensureProductArchiveTable(env);
+      const product=await one(env.DB,'SELECT id,sku,internal_code FROM products WHERE id=?',m[1]);
+      if(!product)return err('商品不存在或已被删除，请刷新列表',404);
+      const qty=await one(env.DB,'SELECT COALESCE(available_qty,0) qty FROM inventory WHERE product_id=?',m[1]);
+      if(Number(qty?.qty||0)!==0)return err('当前仍有 '+Number(qty.qty)+' 双库存，不能删除或归档。请先在库存中心核对并处理库存。',409);
+      // A referenced product must remain queryable by old contracts, invoices,
+      // stock movements, production and outbound orders. Archive it instead.
+      const deps=await one(env.DB,`SELECT
+        EXISTS(SELECT 1 FROM purchase_order_items WHERE product_id=? LIMIT 1) AS purchased,
+        EXISTS(SELECT 1 FROM production_order_items WHERE product_id=? LIMIT 1) AS produced,
+        EXISTS(SELECT 1 FROM outbound_order_items WHERE product_id=? LIMIT 1) AS shipped,
+        EXISTS(SELECT 1 FROM inventory_ledger WHERE product_id=? LIMIT 1) AS ledger`,
+        m[1],m[1],m[1],m[1]);
+      const referenced=Object.values(deps||{}).some(x=>Number(x)>0);
+      if(referenced){
+        await exec(env.DB,`INSERT INTO product_archives(product_id,reason) VALUES(?,'保留历史采购、生产、出库与库存流水')
+          ON CONFLICT(product_id) DO UPDATE SET archived_at=CURRENT_TIMESTAMP`,m[1]);
+        return json({ok:true,action:'archived',sku:product.sku,
+          message:'已从商品列表归档；原有采购、生产、出库和库存流水仍保留，可在“显示已归档”中恢复。'});
+      }
+      try{
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM image_refs WHERE product_id=?').bind(m[1]),
+          env.DB.prepare('DELETE FROM product_visibility WHERE product_id=?').bind(m[1]),
+          env.DB.prepare('DELETE FROM products WHERE id=?').bind(m[1])
+        ]);
+      }catch(e){
+        return err('商品存在其他业务关联，无法物理删除；未修改任何数据。请联系管理员检查关联单据：'+String(e?.message||e),409);
+      }
+      return json({ok:true,action:'deleted',sku:product.sku,message:'已永久删除没有库存且没有业务历史的商品。'});
+    }
+    const restore=p.match(/^\/products\/([^/]+)\/restore$/);
+    if(restore&&method==='POST'){
+      await ensureProductArchiveTable(env);
+      const product=await one(env.DB,'SELECT id FROM products WHERE id=?',restore[1]);
+      if(!product)return err('商品不存在，不能恢复',404);
+      await exec(env.DB,'DELETE FROM product_archives WHERE product_id=?',restore[1]);
+      return json({ok:true,action:'restored',id:restore[1]});
     }
 
     if(p==='/suppliers'&&method==='POST'){
