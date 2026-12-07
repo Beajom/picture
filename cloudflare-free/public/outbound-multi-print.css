@@ -40,3 +40,102 @@ html,body{margin:0;background:#eef2f7}
 .outmulti-forwarder{border:1px solid #d5dde7;padding:2.8mm 3mm;margin-top:4mm;font-size:8pt;line-height:1.5;break-inside:avoid}
 .outmulti-forwarder strong{font-weight:700}
 .outmulti-forwarder p{margin:1mm 0 0}
+
+
+/* OUTBOUND_PHOTO_SETS_PRINT_V3
+   Target the table actually rendered by outbound-multi-ui.js; previous
+   .outmulti-print-table styles never applied to that markup. */
+.outmulti-print-page .table{
+  width:100%;
+  max-width:100%;
+  overflow:visible!important;
+  margin:0;
+}
+.outmulti-print-page table.outmulti-table{
+  border-collapse:collapse;
+  table-layout:fixed;
+  width:100%;
+  min-width:0!important;
+  font-size:8pt;
+  line-height:1.35;
+  border:.22mm solid #8b96a6;
+}
+.outmulti-print-page .outmulti-table th,
+.outmulti-print-page .outmulti-table td{
+  border:.22mm solid #8b96a6;
+  vertical-align:middle;
+  text-align:center;
+  padding:1mm .7mm;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.outmulti-print-page .outmulti-table thead{
+  display:table-header-group;
+}
+.outmulti-print-page .outmulti-table thead th{
+  background:#edf2f8;
+  color:#253951;
+  font-weight:750;
+  font-size:7.9pt;
+  line-height:1.24;
+  padding:2mm .6mm;
+  white-space:normal;
+}
+.outmulti-print-page .outmulti-table tbody tr{
+  break-inside:avoid;
+  page-break-inside:avoid;
+}
+.outmulti-print-page .outmulti-table th:nth-child(1){width:5%}
+.outmulti-print-page .outmulti-table th:nth-child(2){width:9%}
+.outmulti-print-page .outmulti-table th:nth-child(3){width:16%}
+.outmulti-print-page .outmulti-table th:nth-child(4){width:9%}
+.outmulti-print-page .outmulti-table th:nth-child(5){width:7%}
+.outmulti-print-page .outmulti-table th:nth-child(6){width:8%}
+.outmulti-print-page .outmulti-table th:nth-child(7){width:9%}
+.outmulti-print-page .outmulti-table th:nth-child(8){width:10%}
+.outmulti-print-page .outmulti-table th:nth-child(9){width:6%}
+.outmulti-print-page .outmulti-table th:nth-child(10){width:13%}
+.outmulti-print-page .outmulti-table th:nth-child(11){width:8%}
+.outmulti-print-page .outmulti-table td:nth-child(3){text-align:left}
+.outmulti-print-page .outmulti-table .outmulti-photo-cell{padding:.65mm .5mm}
+.outmulti-print-page .outmulti-photo-wrap{
+  display:block;
+  width:12mm;
+  height:12mm;
+  margin:0 auto;
+}
+.outmulti-print-page .outmulti-product-photo{
+  display:block;
+  width:12mm;
+  height:12mm;
+  max-width:100%;
+  object-fit:contain;
+  object-position:center;
+  margin:auto;
+}
+.outmulti-print-page .outmulti-photo-placeholder{
+  display:inline-block;
+  color:#7e8b9b;
+  font-size:7pt;
+  line-height:1.3;
+}
+.outmulti-print-page .outmulti-photo-placeholder[hidden],
+.outmulti-print-page .outmulti-product-photo[hidden]{display:none!important}
+.outmulti-print-page .outmulti-product-name{
+  display:block;
+  color:#526783;
+  font-weight:400;
+  font-size:7.2pt;
+  line-height:1.3;
+  margin-top:1mm;
+}
+.outmulti-print-page .outmulti-number{font-weight:750;white-space:nowrap}
+.outmulti-print-page .outmulti-total{font-weight:750;background:#edf2f8}
+.outmulti-print-page .outmulti-print-stats{font-size:8.2pt;gap:6px}
+@media print{
+  .outmulti-print-page .outmulti-table thead th,
+  .outmulti-print-page .outmulti-total{
+    -webkit-print-color-adjust:exact!important;
+    print-color-adjust:exact!important;
+  }
+}
