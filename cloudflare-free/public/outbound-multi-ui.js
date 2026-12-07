@@ -238,11 +238,18 @@ function table(o){
   return '<div class="table"><table class="outmulti-table"><thead><tr><th>序号</th><th>Merchant SKU</th><th>型号</th><th>颜色</th>'+
     '<th>尺码</th><th>数量(双)</th><th>每箱装量</th><th>箱数</th><th>箱规(in)</th><th>重量(lb)</th></tr></thead><tbody>'+
     (o.items||[]).map((i,k)=>'<tr><td>'+(k+1)+'</td><td>'+e(i.sku||'—')+'</td><td>'+e(model(i))+'</td>'+
-    '<td>'+e(i.color||'—')+'</td><td>'+e(i.size||'—')+'</td><td>'+fmt(i.quantity)+'</td>'+
+    '<td>'+e(i.color||'—')+'</td><td>'+e(i.size||'—')+'</td><td>'+fmt(i.quantity)+(i.fba_units?'<div class="outmulti-fba-qty">FBA '+fmt(i.fba_units)+' 件 × '+i.pairs_per_sale_unit+' 双</div>':'')+'</td>'+
     '<td>'+fmt(i.units_per_box||200)+'</td><td>'+boxText(o,i)+'</td><td>'+e(dimensions(i))+'</td>'+
     '<td>'+e(i.box_weight_lb??'—')+'</td></tr>').join('')+
     '<tr class="outmulti-total"><td colspan="5">合计</td><td>'+fmt(o.total_qty)+'</td><td></td>'+
     '<td>'+fmt(o.box_count)+'</td><td colspan="2"></td></tr></tbody></table></div>'
+}
+function forwarderManifest(o){
+  let rows=[];try{rows=JSON.parse(o.forwarder_box_manifest||'[]')}catch(_){}
+  if(!Array.isArray(rows)||!rows.length)return '';
+  return '<div class="outmulti-forwarder"><strong>货代箱规原始记录（未分配给具体SKU）</strong>'+
+    '<p>'+rows.map((row,i)=>(i+1)+'. '+e([row.length_cm,row.width_cm,row.height_cm].join('×'))+
+      ' cm，'+e(row.weight_kg)+' kg，申报数量（单箱）'+e(row.declaration_qty_per_box)).join('；　')+'</p></div>';
 }
 window.viewOutbound=async function(id){
   try{
@@ -251,7 +258,7 @@ window.viewOutbound=async function(id){
       '<span>SKU行数 <b>'+o.items.length+'</b></span><span>总数量 <b>'+fmt(o.total_qty)+' 双</b></span>'+
       '<span>总箱数 <b>'+fmt(o.box_count)+' 箱</b></span><span>模式 <b>'+e(o.packing_mode)+'</b></span></div>'+
       '<p>货件：'+e(o.fba_shipment_id||'—')+'　仓库：'+e(o.warehouse_code||'—')+'　日期：'+e(o.outbound_date)+'</p>'+
-      table(o)+'<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
+      table(o)+forwarderManifest(o)+'<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
       '<button class="btn primary" onclick="printOutbound(\''+e(o.id)+'\')">A4 打印 / PDF</button></div></div>')
   }catch(err){toastMsg('无法查看出库单：'+err.message)}
 };
@@ -276,7 +283,7 @@ window.printOutbound=function(id){
       '<span>承运商：'+e(o.carrier||'—')+'</span></div>'+
       '<div class="outmulti-print-stats"><b>明细 '+o.items.length+' 行</b><b>总数量 '+fmt(o.total_qty)+' 双</b>'+
       '<b>总箱数 '+fmt(o.box_count)+' 箱</b><b>装箱方式 '+e(o.packing_mode)+'</b></div>'+
-      table(o)+'<div class="outmulti-print-address">发货：'+e(o.ship_from_address||'—')+
+      table(o)+forwarderManifest(o)+'<div class="outmulti-print-address">发货：'+e(o.ship_from_address||'—')+
       '<p>收货：'+e(o.ship_to_address||'—')+'</p></div>'+
       '<div class="outmulti-print-footer">制单人：____________　　复核人：____________</div>'+
       '</main></body></html>';
