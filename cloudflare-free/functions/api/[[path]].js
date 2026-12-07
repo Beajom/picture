@@ -797,7 +797,18 @@ export async function onRequest(ctx){
         WHERE o.id=?`,m[1]);
       if(!o)return err('出库单不存在',404);
       // Old one-SKU records have no packing metadata and retain their original 200-pair rule.
-      o.items=await all(env.DB,`SELECT i.*,p.sku,p.internal_code,p.product_name,p.color,p.size,p.image_url,p.parent_asin,p.child_asin,
+      o.items=await all(env.DB,`SELECT i.*,p.sku,p.internal_code,p.product_name,p.color,p.size,p.image_url,p.parent_image_url,p.parent_asin,p.child_asin,
+        COALESCE(NULLIF(p.image_url,''),
+          (SELECT ir.public_url FROM image_refs ir
+           WHERE ir.public_url IS NOT NULL AND (ir.product_id=p.id OR
+             (ir.parent_asin=p.parent_asin AND ir.color=p.color AND ir.kind='color'))
+           ORDER BY CASE WHEN ir.product_id=p.id THEN 0 ELSE 1 END,ir.created_at DESC LIMIT 1)
+        ) AS resolved_image_url,
+        COALESCE(NULLIF(p.parent_image_url,''),
+          (SELECT ir.public_url FROM image_refs ir
+           WHERE ir.parent_asin=p.parent_asin AND ir.kind='parent' AND ir.public_url IS NOT NULL
+           ORDER BY ir.created_at DESC LIMIT 1)
+        ) AS resolved_parent_image_url,
         COALESCE(pk.units_per_box,200) units_per_box,
         COALESCE(pk.number_of_boxes,CAST((i.quantity+199)/200 AS INTEGER)) number_of_boxes,
         pk.box_length_in,pk.box_width_in,pk.box_height_in,pk.box_weight_lb,pk.expiration_date,pk.manufacturing_lot,
