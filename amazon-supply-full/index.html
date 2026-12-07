@@ -841,6 +841,11 @@ function render(){
   renderNav();
   route=normalizeRoute(route);
   pageTitle.textContent=navs.find(x=>x[0]===route)?.[1]||'经营总览';
+  const originalStore=!(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__');
+  const headSource=document.querySelector('.crumb > span');
+  if(headSource?.firstChild?.nodeType===3)headSource.firstChild.nodeValue=originalStore?'Cloudflare D1 + Workers KV · ':'Supabase · 店铺独立数据 · ';
+  const sideSource=document.querySelector('.brand div span');
+  if(sideSource)sideSource.textContent=originalStore?'供应链工作台 · Cloudflare':'供应链工作台 · Supabase';
   const managerTop=document.getElementById('topInventoryVisibilityBtn');if(managerTop)managerTop.style.display=route==='inventory'?'inline-flex':'none';
   const view=views&&views[route];
   if(typeof view!=='function'){
@@ -2633,8 +2638,8 @@ window.receiveMaterialPurchase=async function(id){
 /* MATERIAL_PURCHASE_JS_BUNDLE_END */
 supplyFastBoot()
 </script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-6"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261207-1"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-7"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261207-2"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="/outbound-multi.css?v=20261207-edit-v6">
 <script src="/outbound-multi-ui.js?v=20261207-edit-v6"></script>
