@@ -182,11 +182,14 @@ async function sheetLib(){
  await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";s.onload=resolve;s.onerror=()=>reject(Error("Excel 组件未能加载，请另存为 CSV 重新上传"));document.head.append(s)});
  return window.XLSX;
 }
+function cleanStoreName(value){return String(value||"").normalize("NFKC").trim().replace(/\s+/g," ")}
 function resolveStore(row){
- let name=String(row.store_name||"").trim();if(!name)return active;
- if(["原有店铺","Cloudflare","原系统","旧店铺"].includes(name))return LEGACY;
- let m=shops.find(s=>s.name===name);if(m)return m.id;
- if(active!==LEGACY&&current()?.name===name)return active;
+ const name=cleanStoreName(row.store_name);if(!name)return active;
+ if(["原有店铺","cloudflare","原系统","旧店铺"].includes(name.toLowerCase()))return LEGACY;
+ const normalized=name.toLowerCase();
+ const found=shops.find(s=>cleanStoreName(s.name).toLowerCase()===normalized);
+ if(found)return found.id;
+ if(active!==LEGACY&&cleanStoreName(current()?.name).toLowerCase()===normalized)return active;
  return null;
 }
 function rowMap(row,i){
@@ -223,12 +226,18 @@ function drawMapping(){
  q("supplyImportMap").innerHTML=html;q("supplyImportMap").querySelectorAll("select").forEach(el=>el.onchange=async()=>{let k=el.dataset.k;if(el.value==="")delete mapping[k];else mapping[k]=Number(el.value);await preview()});
 }
 async function preview(){
- const entries=getRows(),found=new Set(),errs=[],counts=new Map();
+ const entries=getRows(),found=new Set(),errs=[],counts=new Map(),newStores=new Set();
+ const autoCreate=q("supplyAutoStore")?.checked===true;
  let first=[];for(const r of entries){
-  const store=resolveStore(r),shop=store===LEGACY?"原有 Cloudflare 店铺":shops.find(x=>x.id===store)?.name;
-  if(!store){errs.push("第 "+r._line+" 行店铺不存在："+String(r.store_name));continue}
+  const store=resolveStore(r),name=cleanStoreName(r.store_name);
+  const shop=store===LEGACY?"原有 Cloudflare 店铺":(shops.find(x=>x.id===store)?.name||"待新建："+name);
+  if(!store){
+   if(!name||name.length>90){errs.push("第 "+r._line+" 行店铺名称无效");continue}
+   if(!autoCreate){errs.push("第 "+r._line+" 行未创建店铺："+name+"（可勾选自动创建）");continue}
+   newStores.add(name);
+  }
   if(!r.sku){errs.push("第 "+r._line+" 行 SKU 为空");continue}
-  const key=store+"|"+r.sku.toLowerCase();if(found.has(key)){errs.push("第 "+r._line+" 行同店铺重复 SKU："+r.sku);continue}found.add(key);
+  const key=(store||"new-store:"+name.toLowerCase())+"|"+r.sku.toLowerCase();if(found.has(key)){errs.push("第 "+r._line+" 行同店铺重复 SKU："+r.sku);continue}found.add(key);
   if(store===LEGACY){for(const f of ["parent_asin","internal_code","name","color","size"])if(!r[f])errs.push("第 "+r._line+" 行原店铺缺少 "+f)}
   try{parseNumbers(r)}catch(e){errs.push(e.message)}
   counts.set(shop,(counts.get(shop)||0)+1);
@@ -236,17 +245,19 @@ async function preview(){
  }
  previewErrors=errs;
  const parts=[...counts.entries()].map(([k,n])=>h(k)+" "+n+" 条").join("；");
- const p=q("supplyImportProgress");p.innerHTML="解析 "+entries.length+" 行｜"+(parts||"未找到有效店铺")+"｜错误 "+errs.length+(errs.length?'<div class="supply-alert">'+errs.slice(0,4).map(h).join("；")+"</div>":"");
+ const p=q("supplyImportProgress");p.innerHTML="解析 "+entries.length+" 行｜"+(parts||"未找到有效店铺")+"｜待创建店铺 "+newStores.size+" 个"+(newStores.size?"（"+[...newStores].map(h).join("、")+"）":"")+"｜错误 "+errs.length+(errs.length?'<div class="supply-alert">'+errs.slice(0,4).map(h).join("；")+"</div>":"");
  q("supplyImportPreview").innerHTML="<table><thead><tr><th>店铺</th><th>父体</th><th>子ASIN</th><th>SKU</th><th>颜色</th><th>尺码</th></tr></thead><tbody>"+first.map(r=>"<tr><td>"+h(r.shop)+"</td><td>"+h(r.parent)+"</td><td>"+h(r.child)+"</td><td>"+h(r.sku)+"</td><td>"+h(r.color)+"</td><td>"+h(r.size)+"</td></tr>").join("")+"</tbody></table>";
  q("supplyApplyImport").disabled=!entries.length||!!errs.length;
 }
+window.supplyPreview=preview;
 window.supplyOpenImport=()=>{
  parsed=[];mapping={};headers=[];previewErrors=[];
  openModal("批量导入亚马逊 ASIN / SKU",
- '<div class="supply-status"><b>支持多店铺 + 父体 / 子体：</b>先选择店铺，也可以在 Excel 中增加“店铺”一列，让每一行自动分配到对应的已创建店铺。相同 SKU 可存在于不同店铺，同一店铺重复 SKU 默认跳过。</div>'+
+ '<div class="supply-status"><b>支持多店铺 + 父体 / 子体：</b>先选择店铺，也可以在 Excel 中增加“店铺”一列，让每一行自动分配到对应店铺。没有创建过的店铺可以在确认后自动创建，相同 SKU 可存在于不同店铺，同店铺重复 SKU 默认跳过。</div>'+
  '<label class="supply-drop" id="supplyDrop">拖拽 Excel / CSV / TXT 到这里，或点击选择文件<input type="file" id="supplyFile" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden></label>'+
  '<p class="small muted" style="margin-top:10px">导入前预览全部校验结果，库存只在新增 SKU 时录入，不会覆盖已有库存。</p>'+
  '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" onclick="supplyDownloadTemplate()">下载标准模板</button><label>同店铺重复 SKU：<select class="field" id="supplyDuplicateMode"><option value="skip">跳过已有商品（推荐）</option><option value="update">更新 Supabase 商品资料（不更新库存）</option></select></label></div>'+
+ '<div class="row" style="align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0"><label><input id="supplyAutoStore" type="checkbox" checked onchange="supplyPreview()"> 自动创建 Excel 中不存在的店铺</label><label>新建店铺站点 <select class="field" id="supplyNewMarketplace"><option>US</option><option>UK</option><option>DE</option><option>FR</option><option>CA</option><option>AU</option><option>JP</option><option>SA</option><option>BR</option></select></label></div>'+
  '<div id="supplyImportMap"></div><div id="supplyImportProgress" class="supply-status">尚未选择文件</div><div class="supply-imp-preview" id="supplyImportPreview"></div>'+
  '<div class="actions" style="margin-top:14px"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" id="supplyApplyImport" disabled onclick="supplyApplyImport()">确认批量导入</button></div>');
  let inp=q("supplyFile"),drop=q("supplyDrop");inp.onchange=()=>readFile(inp.files[0]);
@@ -255,10 +266,26 @@ window.supplyOpenImport=()=>{
 };
 window.supplyApplyImport=async()=>{
  if(previewErrors.length||!parsed.length)return;
- let rows=getRows();if(!confirm("确认批量导入 "+rows.length+" 行？\nCloudflare 原店铺和 Supabase 新店铺将分别保存数据，已有 SKU 默认不覆盖。"))return;
+ let rows=getRows();
+ const missingNames=[...new Set(rows.filter(r=>!resolveStore(r)).map(r=>cleanStoreName(r.store_name)))];
+ if(missingNames.length&&!q("supplyAutoStore")?.checked){notify("部分店铺尚未创建，请启用自动创建或先手动创建");return}
+ const newMarketplace=q("supplyNewMarketplace")?.value||"US";
+ if(!confirm("确认批量导入 "+rows.length+" 行？"+(missingNames.length?"\n将自动创建 "+missingNames.length+" 个店铺（"+missingNames.join("、")+"，站点 "+newMarketplace+"）。":"")+"\nCloudflare 原店铺和 Supabase 新店铺分别保存数据，已有 SKU 默认不覆盖。"))return;
  const btn=q("supplyApplyImport");btn.disabled=true;let created=0,updated=0,skipped=0,failed=[],mode=q("supplyDuplicateMode").value;
  try{
   await verify();
+  // Create missing stores once, before inserting any SKUs, with explicit user confirmation.
+  for(const name of missingNames){
+   if(resolveStore({store_name:name}))continue;
+   let a=await sup.from("supply_v2_stores").insert({owner_id:account.id,name,marketplace:newMarketplace}).select("id,name,marketplace").single();
+   if(a.error){
+     if(a.error.code!=="23505")throw Error("创建店铺 "+name+" 失败："+a.error.message);
+     const again=await sup.from("supply_v2_stores").select("id,name,marketplace").eq("owner_id",account.id).eq("name",name).single();
+     if(again.error)throw Error("店铺 "+name+" 已存在但无法读取："+again.error.message);
+     a=again;
+   }
+   if(!shops.some(s=>s.id===a.data.id))shops.push(a.data);
+  }
   // Existing SKU checks: tenant-scoped; this is also an idempotency check.
   let targets=[...new Set(rows.map(x=>resolveStore(x)))],existing=new Map();
   for(const id of targets){
@@ -291,7 +318,13 @@ window.supplyApplyImport=async()=>{
    processed++;progress();
   }
   q("supplyImportProgress").innerHTML="<b>完成：</b>新增 "+created+"，更新 "+updated+"，跳过 "+skipped+"，失败 "+failed.length+(failed.length?'<div class="supply-alert">'+failed.slice(0,8).map(h).join("<br>")+"</div>":"");
-  if(created||updated){try{if(active===LEGACY)await load(true);else await loadItems()}catch(e){notify("同步列表失败，请手动刷新："+e.message)}}
+  try{
+    const targets=[...new Set(rows.map(r=>resolveStore(r)))];
+    if(targets.length===1&&targets[0]&&targets[0]!==LEGACY){saveActive(targets[0]);await loadItems();}
+    else if(active===LEGACY){if(created||updated)await load(true);}
+    else await loadItems();
+    render();
+  }catch(e){notify("商品已保存，但列表刷新失败："+e.message)}
   notify("导入完成：新增 "+created+"，更新 "+updated+"，跳过 "+skipped+"，失败 "+failed.length);
  }catch(e){notify("导入出错："+e.message)}finally{btn.disabled=false}
 };
