@@ -24,7 +24,7 @@ function outboundItemHTML(data={}){
   '<label>可用库存<div class="outmulti-stock">—</div></label>'+
   '<label>出库数量（双）<input class="field outmulti-quantity" type="number" min="1" step="1" value="'+e(data.quantity||1)+'"></label>'+
   '<label>每套双数<select class="field outmulti-per-set">'+
-    [1,2,3,4,5,6].map(v=>'<option value="'+v+'"'+(Number(data.pairs_per_sale_unit||2)===v?' selected':'')+'>'+v+' 双/套</option>').join('')+
+    [1,2,3,4,5,6].map(v=>'<option value="'+v+'"'+(Number(data.pairs_per_sale_unit||1)===v?' selected':'')+'>'+v+' 双/套</option>').join('')+
   '</select></label>'+
   '<label>每箱装量（双）<input class="field outmulti-units" type="number" min="1" step="1" value="'+e(data.units_per_box||200)+'"></label>'+
   '<label>预计箱数<div class="outmulti-boxes">—</div></label></div>'+
