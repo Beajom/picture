@@ -257,6 +257,34 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
  const route=uri.pathname;
  const d=toJSON(opt);
  if(route==="/bootstrap")return window.__supplyWorkspaceRefresh();
+ if(route==="/material-purchase-orders"&&method==="GET"){
+   const orders=await fetchSection(store,"material_purchase_orders");
+   return {orders:orders.map(o=>({...o,line_count:o.items?.length||0}))};
+ }
+ if(route==="/material-purchase-orders"&&method==="POST"){
+   if(!Array.isArray(d.items)||!d.items.length)throw Error('包材采购单必须有明细');
+   const saved=await saveDoc("material_purchase_orders",{...d,status:"已下单",created_at:new Date().toISOString()});
+   return {order:saved};
+ }
+ if(route.startsWith("/material-purchase-orders/")){
+   const parts=route.split("/").filter(Boolean),id=parts[1];
+   if(parts[2]==="returned-contracts"&&method==="GET"){
+     const all=await fetchSection(store,"material_contracts");
+     return {files:all.filter(x=>x.order_id===id)};
+   }
+   if(parts.length>2)throw Error('回传合同文件内容尚未完成 Supabase 存储迁移，请在迁移验收后操作');
+   if(method==="GET")return {order:await readDoc("material_purchase_orders",id)};
+   if(method==="PUT")return {order:await saveDoc("material_purchase_orders",d,id)};
+   if(method==="DELETE"){
+     const old=await readDoc("material_purchase_orders",id);
+     const files=await fetchSection(store,"material_contracts");
+     if(["已入库","部分到货"].includes(old.status)||files.some(x=>x.order_id===id))throw Error('该采购合同已收货或有回传文件，禁止直接删除');
+     await removeDoc("material_purchase_orders",id);
+     return {ok:true};
+   }
+   throw Error('包材采购单的到货联动或附件操作尚未迁移，已阻止修改');
+ }
+
  if(route==="/inventory/adjust"&&method==="POST")return editStock(d.product_id,d.qty_change,d.business_type||d.notes);
  if(route==="/inventory/safety-stock"&&method==="POST"){
   const n=Number(d.safety_stock);if(!Number.isInteger(n)||n<0)throw Error("安全库存必须是非负整数");
