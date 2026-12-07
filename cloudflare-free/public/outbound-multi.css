@@ -94,3 +94,94 @@
 .outmulti-forwarder{border:1px solid #d8e3ef;border-radius:9px;padding:10px 12px;margin:12px 0;background:#f7fafc;break-inside:avoid}
 .outmulti-forwarder strong{font-size:11px;color:#29466b}
 .outmulti-forwarder p{font-size:11px;color:#465b77;line-height:1.65;margin:4px 0 0;overflow-wrap:anywhere}
+
+
+/* OUTBOUND_XLSX_DROP_V3: large accessible drag-and-drop target for two Excel files. */
+.outxlsx-dropzone{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:9px;
+  min-height:155px;
+  margin:12px 0 14px;
+  padding:22px 14px;
+  background:#fff;
+  border:2px dashed #99b8e6;
+  border-radius:12px;
+  text-align:center;
+  cursor:pointer;
+  outline-offset:3px;
+  transition:border-color .15s ease,background-color .15s ease,box-shadow .15s ease;
+}
+.outxlsx-dropzone:hover,.outxlsx-dropzone:focus-visible{
+  border-color:#2a65d3;
+  background:#f9fbff;
+}
+.outxlsx-dropzone strong{
+  color:#173f7c;
+  font-size:15px;
+  line-height:1.45;
+}
+.outxlsx-dropzone span{
+  max-width:490px;
+  font-size:12px;
+  color:#647893;
+  line-height:1.6;
+}
+.outxlsx-dropzone .btn{
+  font-size:12px;
+  border-color:#c2d5f1;
+  background:#f1f6ff;
+  color:#2255ad;
+}
+.outxlsx-drop-icon{
+  display:grid;
+  place-items:center;
+  width:43px;
+  height:43px;
+  border-radius:12px;
+  background:#e9f1ff;
+  color:#2861c3;
+  font-size:29px;
+  font-weight:800;
+}
+.outxlsx-panel.is-dragging .outxlsx-dropzone{
+  border:2px dashed #1661d3;
+  background:#e8f2ff;
+  box-shadow:0 0 0 4px #d8e8ff inset;
+}
+.outxlsx-panel.files-ready .outxlsx-dropzone{
+  border-color:#6bbd91;
+  background:#f7fef9;
+}
+.outxlsx-panel.is-processing .outxlsx-dropzone{
+  opacity:.8;
+}
+.outxlsx-file-slot{
+  min-width:0;
+  padding:11px 12px;
+  border:1px solid #d8e5f6;
+  background:#fff;
+  border-radius:9px;
+}
+.outxlsx-file-slot.has-file{
+  border-color:#9edbb6;
+  background:#f7fff9;
+}
+.outxlsx-file-status{
+  color:#7c8ea6;
+  font-size:11px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.outxlsx-file-slot.has-file .outxlsx-file-status{
+  color:#108157;
+  font-weight:700;
+}
+.outxlsx-dropzone input[hidden]{display:none!important}
+@media(max-width:600px){
+  .outxlsx-dropzone{min-height:160px;padding:17px 10px}
+  .outxlsx-dropzone strong{font-size:13px}
+  .outxlsx-dropzone span{font-size:11px}
+}
