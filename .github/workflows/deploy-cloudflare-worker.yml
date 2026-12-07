@@ -80,8 +80,8 @@ jobs:
           grep -q "function previewSimplePOPDF(id)" cloudflare-free/public/index.html
           grep -q "正式购货合同 / PDF" cloudflare-free/public/index.html
           grep -q "OUTBOUND_MULTI_SKU_V1" cloudflare-free/public/index.html
-          grep -q "outbound-multi-ui.js?v=20261207-v1" cloudflare-free/public/index.html
-          grep -q "outbound-xlsx-import.js?v=20261207-auto-v1" cloudflare-free/public/index.html
+          grep -q "outbound-multi-ui.js?v=20261207-v2" cloudflare-free/public/index.html
+          grep -q "outbound-xlsx-import.js?v=20261207-auto-v2" cloudflare-free/public/index.html
           grep -q "contractPaper" cloudflare-free/public/professional-purchase-contract.js
           grep -q "保存到云端" cloudflare-free/public/professional-purchase-contract.js
 
@@ -153,9 +153,9 @@ jobs:
                grep -q "openProfessionalPurchaseContract" /tmp/index.html &&
                grep -q "previewSimplePOPDF" /tmp/index.html &&
                grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html &&
-               grep -q "outbound-multi-ui.js?v=20261207-v1" /tmp/index.html &&
-               grep -q "outbound-multi.css?v=20261207-v1" /tmp/index.html &&
-               grep -q "outbound-xlsx-import.js?v=20261207-auto-v1" /tmp/index.html; then
+               grep -q "outbound-multi-ui.js?v=20261207-v2" /tmp/index.html &&
+               grep -q "outbound-multi.css?v=20261207-v2" /tmp/index.html &&
+               grep -q "outbound-xlsx-import.js?v=20261207-auto-v2" /tmp/index.html; then
               ok=1
               break
             fi
@@ -229,6 +229,11 @@ jobs:
           grep -Fq "readZip" /tmp/outbound-xlsx-import.js
           grep -Fq "DecompressionStream" /tmp/outbound-xlsx-import.js
           grep -Fq "每件实际包含" /tmp/outbound-xlsx-import.js
+          grep -Fq "dataset.manifest" /tmp/outbound-xlsx-import.js
+          grep -Fq "dataset.amazonBoxes" /tmp/outbound-xlsx-import.js
+          grep -Fq "pairs_per_sale_unit" /tmp/outbound-multi-ui.js
+          grep -Fq "forwarder_boxes" /tmp/outbound-multi-ui.js
+          grep -Fq "fba_units" /tmp/outbound-multi-ui.js
           grep -Fq "OUTBOUND_DUAL_XLSX_STYLE_V1" /tmp/outbound-multi.css
           echo "Two XLSX file auto-import and unit conversion verified."
 
@@ -325,6 +330,8 @@ jobs:
           assert x.get('packing_mode') in ('独立装箱','混装')
           for i in x['items']:
             assert 'units_per_box' in i and 'number_of_boxes' in i
+            assert 'fba_units' in i and 'pairs_per_sale_unit' in i
+          assert isinstance(json.loads(x.get('forwarder_box_manifest','[]')),list)
           print('Production outbound detail API is backward compatible')
           PY
           fi
