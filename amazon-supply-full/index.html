@@ -653,11 +653,40 @@ function normalizeCache(x){
   base.materials=base.materials.map(m=>({...m,image_url:cleanUrl(m.image_url),resolved_image_url:cleanUrl(m.resolved_image_url)}));
   return base
 }
+const SUPPLY_FAST_CACHE_PREFIX='asw_fast_snapshot_v2_';
+const SUPPLY_FAST_CACHE_TTL=12*60*60*1000;
+let supplyCloudFresh=false, supplyCloudSyncing=false, supplyBootPromise=null;
+function supplyCacheUser(){
+  try{
+    const tokenData=window.__supplyDB?.auth?.getSession;
+    return tokenData ? window.__supplyAuthUserId||null : null;
+  }catch(e){return null}
+}
 function persistCache(){
   try{
     const safe=normalizeCache(cache);
-    sessionStorage.setItem('asw_bootstrap',JSON.stringify(safe))
-  }catch(e){}
+    // Only persist snapshots after a successful server response.
+    if(!supplyCloudFresh)return;
+    const uid=supplyCacheUser();
+    if(!uid)return;
+    const envelope={time:lastCloudSync,owner:uid,data:safe};
+    sessionStorage.setItem(SUPPLY_FAST_CACHE_PREFIX+uid,JSON.stringify(envelope));
+    localStorage.setItem(SUPPLY_FAST_CACHE_PREFIX+uid,JSON.stringify(envelope));
+  }catch(e){ /* Local storage is best-effort only; cloud stays authoritative. */ }
+}
+function supplyReadSnapshot(uid){
+  if(!uid)return null;
+  const key=SUPPLY_FAST_CACHE_PREFIX+uid;
+  for(const storage of [sessionStorage,localStorage]){
+    try{
+      const raw=storage.getItem(key);
+      if(!raw)continue;
+      const saved=JSON.parse(raw);
+      if(saved?.owner!==uid || !saved.time || !saved.data || Date.now()-saved.time>SUPPLY_FAST_CACHE_TTL)continue;
+      return {cache:normalizeCache(saved.data), time:saved.time};
+    }catch(e){}
+  }
+  return null;
 }
 function normalizeRoute(r){return validRoutes.has(r)?r:'dashboard'}
 route=normalizeRoute(route);
@@ -674,6 +703,13 @@ function parentSkuOf(parent,rows=[]){return rows.find(x=>String(x.parent_sku||''
 function toastMsg(t){toast.textContent=t;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),1800)}
 async function api(path,opt={}){
   const method=String(opt.method||'GET').toUpperCase(), attempts=method==='GET'?2:1;
+  if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh){
+    // Prevent stale cached purchases, inventory or outbound documents from becoming authoritative.
+    if(supplyBootPromise && supplyCloudSyncing){
+      try{await supplyBootPromise}catch(e){}
+    }
+    if(!supplyCloudFresh)throw new Error('云端尚未校验成功，已阻止写入。请点击右上角“刷新”后重试。');
+  }
   let last;
   for(let i=0;i<attempts;i++){
     try{
@@ -696,21 +732,88 @@ let lastCloudSync=0;
 function setCloudSyncStatus(ok,message=''){
   const badge=document.getElementById('cloudDataStatus');
   if(!badge)return;
-  badge.textContent=ok?'云端已同步 '+new Date(lastCloudSync).toLocaleTimeString('zh-CN',{hour12:false}):('云端同步失败'+(message?'：'+message:''));
-  badge.style.color=ok?'#047857':'#b42318';
-}
-async function refresh(){
-  try{await load(true);render();toastMsg('已同步云端最新数据')}
-  catch(e){setCloudSyncStatus(false,e.message);toastMsg('云端同步失败，请检查网络；当前数据未经刷新确认')}
+  if(ok){
+    badge.textContent='已同步 '+new Date(lastCloudSync).toLocaleTimeString('zh-CN',{hour12:false});
+    badge.style.color='#047857';
+    badge.title='当前页面已从云端完成校验';
+  }else{
+    badge.textContent=message||'显示本地快照 · 后台同步中';
+    badge.style.color='#b45309';
+    badge.title='本地快照仅供查看，重要操作需同步后进行';
+  }
 }
 async function load(force=false){
-  // Inventory and purchasing data must never be silently replaced with stale browser sessionStorage.
-  // Only the D1 API is authoritative; failure is visible instead of rendering old stock.
-  const fresh=normalizeCache(await api('/bootstrap?fresh='+Date.now()));
-  cache=fresh;
-  lastCloudSync=Date.now();
-  persistCache();
-  setCloudSyncStatus(true);
+  // Single-flight: avoid repeated full bootstrap downloads when opening tabs/routes.
+  if(supplyBootPromise)return supplyBootPromise;
+  supplyCloudSyncing=true;
+  if(!supplyCloudFresh)setCloudSyncStatus(false,'正在校验云端最新数据…');
+  supplyBootPromise=(async()=>{
+    // The legacy Cloudflare API is still the authority for inventory and purchase records.
+    const fresh=normalizeCache(await api('/bootstrap?fresh='+Date.now()));
+    cache=fresh;
+    lastCloudSync=Date.now();
+    supplyCloudFresh=true;
+    persistCache();
+    setCloudSyncStatus(true);
+    return fresh;
+  })();
+  try{return await supplyBootPromise}
+  catch(e){
+    supplyCloudFresh=false;
+    setCloudSyncStatus(false,'云端校验失败 · 本地快照只读');
+    throw e;
+  }finally{
+    supplyCloudSyncing=false;
+    supplyBootPromise=null;
+  }
+}
+async function refresh(){
+  try{
+    await load(true);
+    render();
+    toastMsg('已同步最新数据');
+  }catch(e){
+    // Do not erase the locally loaded snapshot after a network failure.
+    toastMsg('同步失败：'+e.message+'；快照只读');
+    if(!cache.products.length&&!cache.suppliers.length&&!cache.inventory.length){
+      root.innerHTML='<div class="panel"><div class="empty">连接云端失败，请检查网络。<button class="btn" onclick="refresh()">重新连接</button></div></div>';
+    }
+  }
+}
+async function supplyFastBoot(){
+  // The sidebar and route render independently from the large bootstrap API.
+  renderNav();
+  pageTitle.textContent=navs.find(x=>x[0]===route)?.[1]||'经营总览';
+  root.innerHTML='<div class="panel" style="padding:28px;text-align:center;color:#64748b">正在建立云端连接…</div>';
+  try{
+    // Supabase getSession reads the existing auth session without downloading the full business dataset.
+    const session=await window.__supplyDB?.auth?.getSession();
+    const uid=session?.data?.session?.user?.id;
+    if(uid){
+      window.__supplyAuthUserId=uid;
+      const snapshot=supplyReadSnapshot(uid);
+      if(snapshot){
+        cache=snapshot.cache;
+        lastCloudSync=snapshot.time;
+        supplyCloudFresh=false;
+        setCloudSyncStatus(false,'本地快照 · 正在后台校验');
+        render();
+      }
+    }
+    if(!uid && window.__supplyShowLogin)window.__supplyShowLogin();
+  }catch(e){console.warn('Fast cache unavailable',e)}
+  try{
+    await load(true);
+    // Avoid interrupting an open edit dialog during a network refresh.
+    if(document.getElementById('mb')?.classList.contains('open')){
+      toastMsg('云端同步完成');
+    }else render();
+  }catch(e){
+    if(!cache.products.length&&!cache.suppliers.length&&!cache.inventory.length){
+      root.innerHTML='<div class="panel"><div class="empty" style="color:#b42318">无法读取云端数据：'+esc(e.message)+'<div class="small muted" style="margin:12px 0">没有可使用的本地快照。请确认账号和网络连接。</div><button class="btn" onclick="refresh()">重试连接</button></div></div>';
+      renderNav();
+    }
+  }
 }
 function card(t,v,r){return '<div class="card kpi-link" onclick="go(\''+r+'\')"><span>'+t+'</span><b>'+Number(v||0).toLocaleString()+'</b></div>'}
 function render(){
@@ -2501,7 +2604,7 @@ window.receiveMaterialPurchase=async function(id){
 })();
 
 /* MATERIAL_PURCHASE_JS_BUNDLE_END */
-load().then(render).catch(e=>{setCloudSyncStatus(false,e.message);root.innerHTML='<div class="panel"><div class="empty" style="color:#b42318">云端数据加载失败：'+esc(e.message)+'<div class="small muted" style="margin-top:12px">为避免显示错误库存，已暂停使用浏览器旧缓存。请检查网络并点击刷新。</div><button class="btn" style="margin-top:12px" onclick="location.reload()">重新加载</button></div></div>';renderNav()})
+supplyFastBoot()
 </script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-4"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
