@@ -29,36 +29,53 @@ const shopId=()=>active===LEGACY?null:active;
 const current=()=>shops.find(s=>s.id===active);
 const saveActive=id=>{active=id;localStorage.setItem("supply_full_store",id);};
 async function verify(){if(!sup)throw Error("Supabase 组件加载失败");let a=await sup.auth.getUser();if(a.error||!a.data?.user)throw Error("请使用 Bsera Supabase 账号登录");account=a.data.user;return account}
-async function loadShops(){
- await verify();
- const res=await sup.from("supply_v2_stores").select("id,name,marketplace").is("archived_at",null).order("created_at",{ascending:true});
- if(res.error)throw res.error;
- // The old Cloudflare shop is already selectable as "__legacy__".
- // Its 72-row Supabase mirror is retained as backup, not shown as a duplicate third shop.
- shops=(res.data||[]).filter(x=>x.name!=="BSERA 美国站（原有商品）");
- if(active!==LEGACY&&!shops.some(s=>s.id===active))saveActive(LEGACY);
- if(active!==LEGACY)await loadItems();
- if(route==="products"||window.__supplyWorkspaceReady)render();
+const STORE_LIST_CACHE_PREFIX='asw_shop_directory_v3_';
+const STORE_LIST_CACHE_TTL=30*24*60*60*1000;
+async function localSessionAccount(){
+ if(!sup)throw Error("Supabase 组件尚未加载");
+ const result=await sup.auth.getSession();
+ if(result.error||!result.data?.session?.user)throw Error("请使用原有的 Bsera 登录账号");
+ account=result.data.session.user;
+ return account;
+}
+function readStoreList(uid){
+ try{
+  const entry=JSON.parse(localStorage.getItem(STORE_LIST_CACHE_PREFIX+uid)||'null');
+  if(entry?.owner!==uid||!Array.isArray(entry.stores)||!entry.time||Date.now()-entry.time>STORE_LIST_CACHE_TTL)return null;
+  return entry.stores;
+ }catch(e){return null}
+}
+function persistStoreList(){
+ if(!account?.id)return;
+ try{localStorage.setItem(STORE_LIST_CACHE_PREFIX+account.id,JSON.stringify({owner:account.id,time:Date.now(),stores:shops}))}catch(e){}
+}
+async function loadShops(force=false){
+ await localSessionAccount();
+ const cached=!force?readStoreList(account.id):null;
+ if(cached){
+   shops=cached;
+ }else{
+   const res=await sup.from("supply_v2_stores").select("id,name,marketplace").is("archived_at",null).order("created_at",{ascending:true});
+   if(res.error)throw res.error;
+   // The original Cloudflare store is shown separately; the Supabase BSERA mirror stays untouched.
+   shops=(res.data||[]).filter(x=>x.name!=="BSERA 美国站（原有商品）");
+   persistStoreList();
+ }
+ if(active!==LEGACY&&!shops.some(x=>x.id===active))saveActive(LEGACY);
+ if(window.__supplyBootCompleted)render();
 }
 async function loadItems(){
  if(active===LEGACY)return;
- const id=active;
- busy=true;let all=[];
+ busy=true;
  try{
-  for(let i=0;i<20;i++){
-   let a=await sup.from("supply_v2_products").select("id,store_id,sku,parent_asin,parent_sku,child_asin,internal_code,name,color,size,untaxed_price,tax_rate,safety_stock,inventory,image_url,archived_at,source_product_id").eq("store_id",id).order("created_at",{ascending:true}).range(i*500,i*500+499);
-   if(a.error)throw a.error;
-   all.push(...(a.data||[]));if((a.data||[]).length<500)break;
-  }
-  if(active===id){
-    items=all;
-    if(window.__supplyWorkspaceRefresh)await window.__supplyWorkspaceRefresh();
-  }
+  if(!window.__supplyWorkspaceRefresh)throw Error("当前店铺的业务模块未加载");
+  await window.__supplyWorkspaceRefresh();
+  if(active!==LEGACY)items=cache.products.map(p=>({...p,name:p.name||p.product_name||""}));
  }finally{busy=false}
 }
 const originalView=views.products.bind(views);
 function topBar(){
- let storeOpts='<option value="'+LEGACY+'" '+(active===LEGACY?'selected':'')+'>原有店铺（Cloudflare · 完整业务）</option>';
+ let storeOpts='<option value="'+LEGACY+'" '+(active===LEGACY?'selected':'')+'>Bsera·US</option>';
  for(const s of shops)storeOpts+='<option value="'+h(s.id)+'" '+(s.id===active?'selected':'')+'>'+h(s.name)+' · '+h(s.marketplace)+'</option>';
  return '<div class="panel" style="margin-bottom:14px;padding:15px;border:1px solid #dbe5f3;background:#fff">'+
  '<div class="row" style="justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap">'+
@@ -69,7 +86,7 @@ function topBar(){
  '<button class="btn" onclick="supplyDownloadTemplate()">下载导入模板</button>'+
  ''+
  '</div></div>'+
- (active===LEGACY?'<div class="small muted" style="margin-top:10px">当前是原有 Cloudflare 店铺：原有采购、库存及出库单保持不变。Excel 导入可新增到本店铺，或在表格中指定其他已创建店铺。</div>':
+ (active===LEGACY?'<div class="small muted" style="margin-top:10px">Bsera·US：原有采购、库存及出库单保持不变。Excel 导入可新增到本店铺，或在表格中指定其他已创建店铺。</div>':
  '<div class="small" style="margin-top:10px;color:#94600f">当前店铺商品保存于 Supabase。父体和子体可独立管理；原采购、生产、出库等模块暂仍对应 Cloudflare 旧店铺，请勿将不同店铺的单据混用。</div>')+'</div>';
 }
 function styleAppend(){
@@ -104,7 +121,7 @@ const originalEditProduct=window.editProduct;
 window.editProduct=function(id){
  if(active!==LEGACY)return window.supplyEdit(id);
  originalEditProduct(id);
- if(!id&&q("f"))q("f").insertAdjacentHTML("afterbegin",'<div class="supply-status full" style="margin:0 0 10px"><b>当前店铺：</b>原有店铺（Cloudflare）。也可以先切换店铺，再新增该店铺下的父体 / 子体。<div style="margin-top:8px"><button type="button" class="btn" onclick="closeModal();supplyOpenImport()">⬆ Excel / CSV 批量导入</button></div></div>');
+ if(!id&&q("f"))q("f").insertAdjacentHTML("afterbegin",'<div class="supply-status full" style="margin:0 0 10px"><b>当前店铺：</b>Bsera·US。也可以先切换店铺，再新增该店铺下的父体 / 子体。<div style="margin-top:8px"><button type="button" class="btn" onclick="closeModal();supplyOpenImport()">⬆ Excel / CSV 批量导入</button></div></div>');
 };
 window.supplyToggleGroup=i=>{let e=q("supplyGroup"+i);if(e)e.hidden=!e.hidden};
 window.supplyFilter=term=>{term=String(term).toLowerCase().trim();document.querySelectorAll("[data-supply-key]").forEach(e=>{let yes=!term||e.dataset.supplyKey.includes(term);e.style.display=yes?"":"none";if(term&&yes){let body=e.querySelector(".supply-table-scroll");if(body)body.hidden=false}})};
@@ -119,7 +136,7 @@ window.supplyCreateStore=async()=>{
  openModal("新增亚马逊店铺",'<form id="supplyCreateStoreForm" class="form"><label>店铺名称<input name="name" class="field" required maxlength="90" placeholder="例如：第二店铺 · 美国站"></label><label>亚马逊站点<select class="field" name="marketplace">'+["US","UK","DE","FR","CA","AU","JP","SA","BR"].map(x=>'<option>'+x+'</option>').join("")+'</select></label><div class="actions full"><button class="btn" type="button" onclick="closeModal()">取消</button><button class="btn primary">创建并切换</button></div></form>');
  q("supplyCreateStoreForm").onsubmit=async e=>{
   e.preventDefault();const fd=new FormData(e.currentTarget),btn=e.currentTarget.querySelector("button.primary");btn.disabled=true;
-  try{const v=await sup.from("supply_v2_stores").insert({owner_id:account.id,name:String(fd.get("name")).trim(),marketplace:fd.get("marketplace")}).select("id").single();if(v.error)throw v.error;closeModal();await loadShops();saveActive(v.data.id);await loadItems();render();notify("店铺创建成功")}catch(err){notify("创建失败："+err.message)}finally{btn.disabled=false}
+  try{const v=await sup.from("supply_v2_stores").insert({owner_id:account.id,name:String(fd.get("name")).trim(),marketplace:fd.get("marketplace")}).select("id").single();if(v.error)throw v.error;closeModal();await loadShops(true);saveActive(v.data.id);await loadItems();render();notify("店铺创建成功")}catch(err){notify("创建失败："+err.message)}finally{btn.disabled=false}
  };
 };
 function formField(label,k,v,typ){let type=typ||"text";return '<label>'+label+'<input class="field" name="'+k+'" type="'+type+'" '+(type==="number"?'min="0" step="any"':'')+' value="'+h(v==null?"":v)+'"></label>'}
@@ -190,7 +207,7 @@ async function sheetLib(){
 function cleanStoreName(value){return String(value||"").normalize("NFKC").trim().replace(/\s+/g," ")}
 function resolveStore(row){
  const name=cleanStoreName(row.store_name);if(!name)return active;
- if(["原有店铺","cloudflare","原系统","旧店铺"].includes(name.toLowerCase()))return LEGACY;
+ if(["原有店铺","cloudflare","原系统","旧店铺","bsera·us","bsera us","bsera-us"].includes(name.toLowerCase()))return LEGACY;
  const normalized=name.toLowerCase();
  const found=shops.find(s=>cleanStoreName(s.name).toLowerCase()===normalized);
  if(found)return found.id;
@@ -273,7 +290,7 @@ window.supplyApplyImport=async()=>{
  if(previewErrors.length||!parsed.length)return;
  let rows=getRows();
  if(active!==LEGACY && rows.some(r=>resolveStore(r)===LEGACY)){
-   notify("本表包含 Cloudflare 原店铺商品。请先切换到“原有店铺（Cloudflare）”再执行混合店铺导入，避免错用新店铺缓存。");
+   notify("本表包含 Cloudflare 原店铺商品。请先切换到“Bsera·US”再执行混合店铺导入，避免错用新店铺缓存。");
    return;
  }
  const missingNames=[...new Set(rows.filter(r=>!resolveStore(r)).map(r=>cleanStoreName(r.store_name)))];
@@ -295,6 +312,7 @@ window.supplyApplyImport=async()=>{
    }
    if(!shops.some(s=>s.id===a.data.id))shops.push(a.data);
   }
+  persistStoreList();
   // Existing SKU checks: tenant-scoped; this is also an idempotency check.
   let targets=[...new Set(rows.map(x=>resolveStore(x)))],existing=new Map();
   for(const id of targets){
@@ -346,6 +364,7 @@ window.__supplyStoreTopbar=()=>topBar();
 window.__supplyReloadStores=loadShops;
 window.__supplyReloadProducts=loadItems;
 window.__supplyCurrentProductRows=()=>items.slice();
+window.__supplySyncItemsFromCache=()=>{items=cache.products.map(p=>({...p,name:p.name||p.product_name||""}))};
 styleAppend();
 async function start(){try{await loadShops()}catch(e){console.warn("Multi-store initialization",e);if(route==="products")notify("店铺列表读取失败："+e.message)}}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
