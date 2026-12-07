@@ -67,7 +67,7 @@ function topBar(){
  '<button class="btn" onclick="supplyCreateStore()">＋ 新增店铺</button>'+
  '<button class="btn" onclick="supplyOpenImport()">⬆ Excel / CSV 批量导入</button>'+
  '<button class="btn" onclick="supplyDownloadTemplate()">下载导入模板</button>'+
- (active!==LEGACY&&route==='products'?'<button class="btn primary" onclick="supplyEdit()">＋ 新增商品</button>':'')+
+ ''+
  '</div></div>'+
  (active===LEGACY?'<div class="small muted" style="margin-top:10px">当前是原有 Cloudflare 店铺：原有采购、库存及出库单保持不变。Excel 导入可新增到本店铺，或在表格中指定其他已创建店铺。</div>':
  '<div class="small" style="margin-top:10px;color:#94600f">当前店铺商品保存于 Supabase。父体和子体可独立管理；原采购、生产、出库等模块暂仍对应 Cloudflare 旧店铺，请勿将不同店铺的单据混用。</div>')+'</div>';
