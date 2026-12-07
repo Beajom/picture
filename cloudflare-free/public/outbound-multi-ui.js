@@ -23,6 +23,9 @@ function outboundItemHTML(data={}){
   '<label>尺码 / Merchant SKU<select class="field outmulti-product"></select></label>'+
   '<label>可用库存<div class="outmulti-stock">—</div></label>'+
   '<label>出库数量（双）<input class="field outmulti-quantity" type="number" min="1" step="1" value="'+e(data.quantity||1)+'"></label>'+
+  '<label>每套双数<select class="field outmulti-per-set">'+
+    [1,2,3,4,5,6].map(v=>'<option value="'+v+'"'+(Number(data.pairs_per_sale_unit||2)===v?' selected':'')+'>'+v+' 双/套</option>').join('')+
+  '</select></label>'+
   '<label>每箱装量（双）<input class="field outmulti-units" type="number" min="1" step="1" value="'+e(data.units_per_box||200)+'"></label>'+
   '<label>预计箱数<div class="outmulti-boxes">—</div></label></div>'+
   '<details class="outmulti-more"'+(data.box_length_in?' open':'')+'><summary>单箱箱规、重量、批次及有效期（可选）</summary>'+
@@ -130,6 +133,18 @@ function collect(){
     const row={product_id:val('product'),quantity:Number(val('quantity')),units_per_box:Number(val('units')),
       box_length_in:val('length'),box_width_in:val('width'),box_height_in:val('height'),
       box_weight_lb:val('weight'),manufacturing_lot:val('lot'),expiration_date:val('expiration')};
+    if(!el.dataset.amazonFbaUnits){
+      // Manual outbound requires a confirmed packing unit, rather than inventing
+      // a set count from the number of pairs.
+      const perSet=Number(val('per-set'));
+      if(!Number.isInteger(perSet)||perSet<1||perSet>20 ||
+         row.quantity%perSet!==0 || row.units_per_box%perSet!==0)
+        throw Error('第'+(i+1)+'行双数与每套双数不整除，请调整每套双数（例如1或2双/套）');
+      row.fba_units=row.quantity/perSet;
+      row.pairs_per_sale_unit=perSet;
+      row.fba_units_per_box=row.units_per_box/perSet;
+      row.source_box_count=Math.ceil(row.fba_units/row.fba_units_per_box);
+    }
     if(el.dataset.amazonFbaUnits){
       row.fba_units=Number(el.dataset.amazonFbaUnits);
       row.pairs_per_sale_unit=Number(el.querySelector('.outxlsx-ratio')?.value||2);
@@ -234,15 +249,50 @@ window.newOutbound=function(){
 const boxText=(o,i)=>o.packing_mode==='混装'?'混装':fmt(i.number_of_boxes??Math.ceil(n(i.quantity)/Math.max(1,n(i.units_per_box))));
 const dimensions=i=>[i.box_length_in,i.box_width_in,i.box_height_in].every(x=>x!==null&&x!==undefined&&x!=='')?
   [i.box_length_in,i.box_width_in,i.box_height_in].join(' × '):'—';
+// Documents are shared with warehouses and freight partners: internal Merchant SKU
+// is deliberately omitted from both the on-screen outbound record and the PDF.
+function outboundSets(item){
+  if(item.fba_units!==null&&item.fba_units!==undefined&&Number.isInteger(Number(item.fba_units))&&Number(item.fba_units)>0)
+    return Number(item.fba_units);
+  const perSet=Number(item.pairs_per_sale_unit),pairs=Number(item.quantity);
+  return Number.isInteger(perSet)&&perSet>0&&Number.isInteger(pairs)&&pairs%perSet===0?pairs/perSet:null;
+}
+function outboundSetTotal(o){
+  const rows=o.items||[],sets=rows.map(outboundSets);
+  return rows.length&&sets.every(x=>x!==null)?fmt(sets.reduce((sum,x)=>sum+x,0)):'待确认';
+}
+function outboundImage(item){
+  const candidates=[item.resolved_image_url,item.image_url,item.resolved_parent_image_url,item.parent_image_url];
+  const uri=candidates.find(raw=>{
+    const u=String(raw||'').trim();
+    return /^https:\/\//i.test(u)||u.startsWith('/api/image/')||u.startsWith('/api/images/');
+  });
+  if(!uri)return '';
+  return String(uri).startsWith('/')?location.origin+String(uri):String(uri);
+}
+function outboundPhoto(item){
+  const url=outboundImage(item);
+  if(!url)return '<span class="outmulti-photo-placeholder">未上传</span>';
+  return '<span class="outmulti-photo-wrap"><img class="outmulti-product-photo" loading="eager" decoding="sync" src="'+e(url)+
+    '" alt="'+e([item.product_name||'商品',model(item),item.color||'',item.size||''].filter(Boolean).join(' '))+
+    '" onerror="this.hidden=true;this.nextElementSibling.hidden=false">'+
+    '<span class="outmulti-photo-placeholder" hidden>图片加载失败</span></span>';
+}
 function table(o){
-  return '<div class="table"><table class="outmulti-table"><thead><tr><th>序号</th><th>Merchant SKU</th><th>型号</th><th>颜色</th>'+
-    '<th>尺码</th><th>数量(双)</th><th>每箱装量</th><th>箱数</th><th>箱规(in)</th><th>重量(lb)</th></tr></thead><tbody>'+
-    (o.items||[]).map((i,k)=>'<tr><td>'+(k+1)+'</td><td>'+e(i.sku||'—')+'</td><td>'+e(model(i))+'</td>'+
-    '<td>'+e(i.color||'—')+'</td><td>'+e(i.size||'—')+'</td><td>'+fmt(i.quantity)+(i.fba_units?'<div class="outmulti-fba-qty">FBA '+fmt(i.fba_units)+' 件 × '+i.pairs_per_sale_unit+' 双</div>':'')+'</td>'+
-    '<td>'+fmt(i.units_per_box||200)+'</td><td>'+boxText(o,i)+'</td><td>'+e(dimensions(i))+'</td>'+
-    '<td>'+e(i.box_weight_lb??'—')+'</td></tr>').join('')+
-    '<tr class="outmulti-total"><td colspan="5">合计</td><td>'+fmt(o.total_qty)+'</td><td></td>'+
-    '<td>'+fmt(o.box_count)+'</td><td colspan="2"></td></tr></tbody></table></div>'
+  return '<div class="table"><table class="outmulti-table"><thead><tr>'+
+    '<th>序号</th><th>图片</th><th>型号 / 品名</th><th>颜色</th><th>尺码</th>'+
+    '<th>套数</th><th>双数</th><th>每箱装量(双)</th><th>箱数</th><th>箱规(in)</th><th>重量(lb)</th>'+
+    '</tr></thead><tbody>'+
+    (o.items||[]).map((i,k)=>'<tr><td>'+(k+1)+'</td><td class="outmulti-photo-cell">'+outboundPhoto(i)+'</td>'+
+      '<td><strong>'+e(model(i))+'</strong><small class="outmulti-product-name">'+e(i.product_name||'')+'</small></td>'+
+      '<td>'+e(i.color||'—')+'</td><td>'+e(i.size||'—')+'</td>'+
+      '<td class="outmulti-number">'+(outboundSets(i)===null?'待确认':fmt(outboundSets(i)))+'</td>'+
+      '<td class="outmulti-number">'+fmt(i.quantity)+'</td>'+
+      '<td>'+fmt(i.units_per_box||200)+'</td><td>'+boxText(o,i)+'</td><td>'+e(dimensions(i))+'</td>'+
+      '<td>'+e(i.box_weight_lb??'—')+'</td></tr>').join('')+
+    '<tr class="outmulti-total"><td colspan="5">合计</td><td class="outmulti-number">'+outboundSetTotal(o)+'</td>'+
+    '<td class="outmulti-number">'+fmt(o.total_qty)+'</td><td></td><td>'+fmt(o.box_count)+'</td><td colspan="2"></td></tr>'+
+    '</tbody></table></div>'
 }
 function forwarderManifest(o){
   let rows=[];try{rows=JSON.parse(o.forwarder_box_manifest||'[]')}catch(_){}
@@ -255,7 +305,8 @@ window.viewOutbound=async function(id){
   try{
     const o=await api('/outbound-orders/'+id);
     openModal('出库单 '+e(o.outbound_no),'<div class="outmulti-detail"><div class="outmulti-summary">'+
-      '<span>SKU行数 <b>'+o.items.length+'</b></span><span>总数量 <b>'+fmt(o.total_qty)+' 双</b></span>'+
+      '<span>款式明细 <b>'+o.items.length+' 行</b></span><span>合计套数 <b>'+outboundSetTotal(o)+' 套</b></span>'+
+      '<span>合计双数 <b>'+fmt(o.total_qty)+' 双</b></span>'+
       '<span>总箱数 <b>'+fmt(o.box_count)+' 箱</b></span><span>模式 <b>'+e(o.packing_mode)+'</b></span></div>'+
       '<p>货件：'+e(o.fba_shipment_id||'—')+'　仓库：'+e(o.warehouse_code||'—')+'　日期：'+e(o.outbound_date)+'</p>'+
       table(o)+forwarderManifest(o)+'<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
@@ -270,24 +321,36 @@ window.printOutbound=function(id){
     if(w.closed)return;
     const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'+
       '<title>出库单 '+e(o.outbound_no)+' · A4</title>'+
-      '<link rel="stylesheet" href="/outbound-multi-print.css?v=20261207-v2"></head><body>'+
+      '<link rel="stylesheet" href="'+e(location.origin)+'/outbound-multi-print.css?v=20261207-images-v3"></head><body>'+
       '<nav class="outmulti-print-bar"><strong>Amazon Supply · 出库明细预览</strong>'+
       '<div><button onclick="window.close()">关闭</button>'+
-      '<button class="primary" onclick="window.print()">打印 / 保存PDF</button></div></nav>'+
-      '<main class="outmulti-print-page"><header><div><small>AMAZON SUPPLY / FBA</small><h1>出库单 · 多SKU装箱明细</h1></div>'+
+      '<button class="primary" onclick="window.printWithImages()">打印 / 保存PDF</button></div></nav>'+
+      '<main class="outmulti-print-page"><header><div><small>AMAZON SUPPLY / FBA</small><h1>出库单 · 产品装箱明细</h1></div>'+
       '<div>单号：<b>'+e(o.outbound_no)+'</b></div></header>'+
       '<div class="outmulti-print-meta"><span>日期：'+e(o.outbound_date)+'</span>'+
       '<span>货件：'+e(o.fba_shipment_id||'—')+'</span>'+
       '<span>仓库：'+e(o.warehouse_code||'—')+'</span>'+
       '<span>运输：'+e(o.transport_method||'—')+'</span>'+
       '<span>承运商：'+e(o.carrier||'—')+'</span></div>'+
-      '<div class="outmulti-print-stats"><b>明细 '+o.items.length+' 行</b><b>总数量 '+fmt(o.total_qty)+' 双</b>'+
+      '<div class="outmulti-print-stats"><b>产品 '+o.items.length+' 行</b><b>合计 '+outboundSetTotal(o)+' 套</b><b>总数量 '+fmt(o.total_qty)+' 双</b>'+
       '<b>总箱数 '+fmt(o.box_count)+' 箱</b><b>装箱方式 '+e(o.packing_mode)+'</b></div>'+
       table(o)+forwarderManifest(o)+'<div class="outmulti-print-address">发货：'+e(o.ship_from_address||'—')+
       '<p>收货：'+e(o.ship_to_address||'—')+'</p></div>'+
       '<div class="outmulti-print-footer">制单人：____________　　复核人：____________</div>'+
       '</main></body></html>';
-    w.document.open();w.document.write(html);w.document.close()
+    w.document.open();w.document.write(html);w.document.close();
+    w.printWithImages=async function(){
+      const images=[...w.document.querySelectorAll('img.outmulti-product-photo')];
+      await Promise.all(images.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{
+        img.addEventListener('load',resolve,{once:true});
+        img.addEventListener('error',resolve,{once:true});
+      })));
+      if(w.document.fonts?.ready)await w.document.fonts.ready;
+      const bad=images.filter(img=>!img.naturalWidth).length,
+        missing=w.document.querySelectorAll('.outmulti-photo-placeholder:not([hidden])').length;
+      if((bad||missing)&&!w.confirm('部分商品图片没有上传或加载失败，PDF 中对应位置会显示缺图提示。是否仍要打印？'))return;
+      w.focus();w.print();
+    };
   }).catch(err=>{if(!w.closed)w.document.body.textContent='预览失败：'+err.message})
 };
 })();
