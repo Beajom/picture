@@ -69,6 +69,7 @@ jobs:
           node --check /tmp/frontend.js
           node --check cloudflare-free/public/material-purchase-ui.js
           node --check cloudflare-free/public/professional-purchase-contract.js
+          node --check cloudflare-free/public/outbound-multi-ui.js
           node --check cloudflare-free/functions/api/material-purchase.js
           grep -q "变体显示管理" cloudflare-free/public/index.html
           grep -q "newMaterialPO" cloudflare-free/public/material-purchase-ui.js
@@ -77,6 +78,8 @@ jobs:
           grep -q "openProfessionalPurchaseContract" cloudflare-free/public/index.html
           grep -q "function previewSimplePOPDF(id)" cloudflare-free/public/index.html
           grep -q "正式购货合同 / PDF" cloudflare-free/public/index.html
+          grep -q "OUTBOUND_MULTI_SKU_V1" cloudflare-free/public/index.html
+          grep -q "outbound-multi-ui.js?v=20261207-v1" cloudflare-free/public/index.html
           grep -q "contractPaper" cloudflare-free/public/professional-purchase-contract.js
           grep -q "保存到云端" cloudflare-free/public/professional-purchase-contract.js
 
@@ -147,7 +150,9 @@ jobs:
                grep -q "PURCHASE_CONTRACT_DEFAULT_ENTRY_V2" /tmp/index.html &&
                grep -q "openProfessionalPurchaseContract" /tmp/index.html &&
                grep -q "previewSimplePOPDF" /tmp/index.html &&
-               grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html; then
+               grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html &&
+               grep -q "outbound-multi-ui.js?v=20261207-v1" /tmp/index.html &&
+               grep -q "outbound-multi.css?v=20261207-v1" /tmp/index.html; then
               ok=1
               break
             fi
@@ -203,6 +208,18 @@ jobs:
           grep -Fq "z-index:4;opacity:.83" /tmp/pro-purchase-contract.css
           grep -Fq "contract-signatures" /tmp/pro-purchase-contract.css
           echo "Professional purchasing contract assets verified."
+          # Multi-SKU outbound UI and A4 PDF: verify actual static assets on production.
+          curl -fsS "$BASE/outbound-multi-ui.js?check=$(date +%s)" -o /tmp/outbound-multi-ui.js
+          curl -fsS "$BASE/outbound-multi.css?check=$(date +%s)" -o /tmp/outbound-multi.css
+          curl -fsS "$BASE/outbound-multi-print.css?check=$(date +%s)" -o /tmp/outbound-multi-print.css
+          node --check /tmp/outbound-multi-ui.js
+          grep -Fq "OUTBOUND_MULTI_SKU_V1" /tmp/outbound-multi-ui.js
+          grep -Fq "pasteExcel" /tmp/outbound-multi-ui.js
+          grep -Fq "packing_mode" /tmp/outbound-multi-ui.js
+          grep -Fq "outmulti-line-fields" /tmp/outbound-multi.css
+          grep -Fq "@page{size:A4 landscape;margin:0}" /tmp/outbound-multi-print.css
+          echo "Multi-SKU outbound UI and A4 PDF stylesheet verified."
+
 
           # Reading bootstrap triggers safe, additive D1 material-field migration.
           curl -fsS "$BASE/api/bootstrap?material_fields_check=$(date +%s)" -o /tmp/material-fields-bootstrap.json
@@ -278,6 +295,27 @@ jobs:
             fi
           fi
           # The real delete action is intentionally not executed against production data.
+          # Existing outbound orders stay readable; no stock-changing test request.
+          curl -fsS "$BASE/api/bootstrap?outbound_readonly=$(date +%s)" -o /tmp/outbound-bootstrap.json
+          EXISTING_OUTBOUND_ID="$(python - <<'PY'
+          import json
+          data=json.load(open('/tmp/outbound-bootstrap.json'))
+          rows=data.get('outbound_orders',[])
+          print(rows[0]['id'] if rows else '')
+          PY
+          )"
+          if [ -n "$EXISTING_OUTBOUND_ID" ]; then
+            curl -fsS "$BASE/api/outbound-orders/$EXISTING_OUTBOUND_ID?check=$(date +%s)" -o /tmp/outbound-detail.json
+            python - <<'PY'
+          import json
+          x=json.load(open('/tmp/outbound-detail.json'))
+          assert isinstance(x.get('items'),list)
+          assert x.get('packing_mode') in ('独立装箱','混装')
+          for i in x['items']:
+            assert 'units_per_box' in i and 'number_of_boxes' in i
+          print('Production outbound detail API is backward compatible')
+          PY
+          fi
           echo "Packaging procurement API verified."
           curl -fsS "$BASE/api/material-contract-profile?ts=$(date +%s)" -o /tmp/material-contract-profile.json
           python - <<'PY'
