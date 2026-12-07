@@ -80,8 +80,8 @@ jobs:
           grep -q "function previewSimplePOPDF(id)" cloudflare-free/public/index.html
           grep -q "正式购货合同 / PDF" cloudflare-free/public/index.html
           grep -q "OUTBOUND_MULTI_SKU_V1" cloudflare-free/public/index.html
-          grep -q "outbound-multi-ui.js?v=20261207-photos-v4" cloudflare-free/public/index.html
-          grep -q "outbound-xlsx-import.js?v=20261207-photos-v4" cloudflare-free/public/index.html
+          grep -q "outbound-multi-ui.js?v=20261207-no-sku-v5" cloudflare-free/public/index.html
+          grep -q "outbound-xlsx-import.js?v=20261207-no-sku-v5" cloudflare-free/public/index.html
           grep -q "contractPaper" cloudflare-free/public/professional-purchase-contract.js
           grep -q "保存到云端" cloudflare-free/public/professional-purchase-contract.js
 
@@ -153,9 +153,9 @@ jobs:
                grep -q "openProfessionalPurchaseContract" /tmp/index.html &&
                grep -q "previewSimplePOPDF" /tmp/index.html &&
                grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html &&
-               grep -q "outbound-multi-ui.js?v=20261207-photos-v4" /tmp/index.html &&
-               grep -q "outbound-multi.css?v=20261207-photos-v4" /tmp/index.html &&
-               grep -q "outbound-xlsx-import.js?v=20261207-photos-v4" /tmp/index.html; then
+               grep -q "outbound-multi-ui.js?v=20261207-no-sku-v5" /tmp/index.html &&
+               grep -q "outbound-multi.css?v=20261207-no-sku-v5" /tmp/index.html &&
+               grep -q "outbound-xlsx-import.js?v=20261207-no-sku-v5" /tmp/index.html; then
               ok=1
               break
             fi
@@ -222,6 +222,26 @@ jobs:
           grep -Fq "outmulti-line-fields" /tmp/outbound-multi.css
           grep -Fq "@page{size:A4 landscape;margin:0}" /tmp/outbound-multi-print.css
           grep -Fq "OUTBOUND_PHOTO_SETS_PRINT_V3" /tmp/outbound-multi-print.css
+          grep -Fq "OUTBOUND_LEGACY_SAFE_FALLBACK_V5" /tmp/index.html
+          grep -Fq "outboundFallbackSets" /tmp/index.html
+          grep -Fq "outboundFallbackImage" /tmp/index.html
+          grep -Fq "产品图片" /tmp/outbound-multi-ui.js
+          grep -Fq "套数" /tmp/outbound-multi-ui.js
+          if grep -Fq '<th>Merchant SKU</th>' /tmp/index.html ||
+             grep -Fq '<th>Merchant SKU</th>' /tmp/outbound-multi-ui.js; then
+            echo "::error::Customer-facing outbound still contains an internal Merchant SKU column"
+            exit 1
+          fi
+          # Confirm frontend assets are not cached as stale print-document versions.
+          curl -fsSI "$BASE/outbound-multi-ui.js?cachecheck=$(date +%s)" -o /tmp/outbound-headers
+          grep -iq '^cache-control: no-store' /tmp/outbound-headers
+          curl -fsS "$BASE/health?buildcheck=$(date +%s)" -o /tmp/outbound-health.json
+          python - <<'PY'
+          import json
+          h=json.load(open('/tmp/outbound-health.json'))
+          assert h.get('ui_version')=='outbound-photo-sets-v5'
+          print('Current outbound build and anti-cache headers verified')
+          PY
           echo "Multi-SKU outbound UI and A4 PDF stylesheet verified."
           curl -fsS "$BASE/outbound-xlsx-import.js?check=$(date +%s)" -o /tmp/outbound-xlsx-import.js
           node --check /tmp/outbound-xlsx-import.js
@@ -242,7 +262,7 @@ jobs:
           grep -Fq "outboundSets" /tmp/outbound-multi-ui.js
           grep -Fq "套数" /tmp/outbound-multi-ui.js
           grep -Fq "printWithImages" /tmp/outbound-multi-ui.js
-          grep -Fq "outbound-multi-print.css?v=20261207-images-v3" /tmp/outbound-multi-ui.js
+          grep -Fq "outbound-multi-print.css?v=20261207-no-sku-v5" /tmp/outbound-multi-ui.js
           grep -Fq "setItemField(row,'.outmulti-per-set',ratio)" /tmp/outbound-xlsx-import.js
           grep -Fq "outxlsx-dropzone" /tmp/outbound-xlsx-import.js
           grep -Fq "dragenter" /tmp/outbound-xlsx-import.js
@@ -350,6 +370,32 @@ jobs:
             assert 'resolved_image_url' in i
             assert 'resolved_parent_image_url' in i
           print('Production outbound detail API is backward compatible')
+          available=sum(bool(i.get('resolved_image_url') or i.get('image_url') or
+                             i.get('resolved_parent_image_url') or i.get('parent_image_url'))
+                        for i in x['items'])
+          sets=sum(int(i['fba_units']) for i in x['items']
+                   if i.get('fba_units') is not None)
+          print(f'Outbound image links: {available}/{len(x["items"])}; saved FBA sets: {sets}')
+          PY
+          fi
+          # Validate the exact shipment discussed by the user, if still present.
+          TARGET_OUTBOUND_ID="$(python - <<'PY'
+          import json
+          rows=json.load(open('/tmp/outbound-bootstrap.json')).get('outbound_orders',[])
+          print(next((x['id'] for x in rows if x.get('outbound_no')=='OUT-13472307'),''))
+          PY
+          )"
+          if [ -n "$TARGET_OUTBOUND_ID" ]; then
+            curl -fsS "$BASE/api/outbound-orders/$TARGET_OUTBOUND_ID?check=$(date +%s)" -o /tmp/outbound-user-order.json
+            python - <<'PY'
+          import json
+          x=json.load(open('/tmp/outbound-user-order.json'))
+          rows=x.get('items',[])
+          total_sets=sum(int(i.get('fba_units') or 0) for i in rows)
+          photo_count=sum(bool(i.get('resolved_image_url') or i.get('image_url') or
+                               i.get('resolved_parent_image_url') or i.get('parent_image_url'))
+                          for i in rows)
+          print(f'User outbound: {len(rows)} product rows; {total_sets} FBA sets; {photo_count} photo links')
           PY
           fi
           echo "Packaging procurement API verified."
