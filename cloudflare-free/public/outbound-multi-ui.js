@@ -262,7 +262,21 @@ function outboundSetTotal(o){
   return rows.length&&sets.every(x=>x!==null)?fmt(sets.reduce((sum,x)=>sum+x,0)):'待确认';
 }
 function outboundImage(item){
-  const candidates=[item.resolved_image_url,item.image_url,item.resolved_parent_image_url,item.parent_image_url];
+  // Some older SKUs have no image field but another size in the SAME
+  // model/color shares a verified product photo. Do not use another color.
+  const catalogue=Array.isArray(cache?.products)?cache.products:[];
+  const sameItem=catalogue.find(p=>p.id===item.product_id);
+  const sameColor=catalogue.find(p=>p.color===item.color&&
+    ((item.parent_asin&&p.parent_asin===item.parent_asin)||
+     (!item.parent_asin&&model(p)===model(item)))&&
+    [p.resolved_image_url,p.image_url].some(Boolean));
+  const candidates=[
+    item.resolved_image_url,item.image_url,
+    sameItem?.resolved_image_url,sameItem?.image_url,
+    sameColor?.resolved_image_url,sameColor?.image_url,
+    item.resolved_parent_image_url,item.parent_image_url,
+    sameItem?.resolved_parent_image_url,sameItem?.parent_image_url
+  ];
   const uri=candidates.find(raw=>{
     const u=String(raw||'').trim();
     return /^https:\/\//i.test(u)||u.startsWith('/api/image/')||u.startsWith('/api/images/');
