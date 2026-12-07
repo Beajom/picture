@@ -659,7 +659,7 @@ function normalizeCache(x){
   return base
 }
 const SUPPLY_FAST_CACHE_PREFIX='asw_fast_snapshot_v2_';
-const SUPPLY_FAST_CACHE_TTL=12*60*60*1000;
+const SUPPLY_FAST_CACHE_TTL=30*24*60*60*1000; // 30-day read-only snapshots, never treated as live inventory
 let supplyCloudFresh=false, supplyCloudSyncing=false, supplyBootPromise=null;
 function supplyCacheUser(){
   try{
@@ -713,15 +713,19 @@ async function api(path,opt={}){
   // Both stores use the same interface. All non-legacy requests must stay inside their Supabase tenant.
   if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__'){
     if(!window.__supplyWorkspaceApi)throw Error('店铺业务模块尚未加载，已阻止操作');
-    if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh)throw Error('请先完成当前店铺云端同步，已阻止写入');
+    if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh){
+      const store=window.__supplyCurrentStore();
+      await load(true);
+      if(window.__supplyCurrentStore()!==store||!supplyCloudFresh)throw Error('店铺未完成云端校验，已阻止写入');
+    }
     return window.__supplyWorkspaceApi(path,opt);
   }
   if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh){
-    // Prevent stale cached purchases, inventory or outbound documents from becoming authoritative.
-    if(supplyBootPromise && supplyCloudSyncing){
-      try{await supplyBootPromise}catch(e){}
-    }
-    if(!supplyCloudFresh)throw new Error('云端尚未校验成功，已阻止写入。请点击右上角“刷新”后重试。');
+    // UI launches from cache. Recheck Cloudflare only when a real write is requested.
+    const startingStore=window.__supplyCurrentStore?.()||'__legacy__';
+    await load(true);
+    if((window.__supplyCurrentStore?.()||'__legacy__')!==startingStore||!supplyCloudFresh)
+      throw new Error('当前店铺同步尚未成功，操作已取消。');
   }
   let last;
   for(let i=0;i<attempts;i++){
@@ -801,37 +805,48 @@ async function refresh(){
   }
 }
 async function supplyFastBoot(){
-  // The sidebar and route render independently from the large bootstrap API.
+  // Fast start: restore a read-only, account-scoped snapshot without touching Cloudflare or D1.
   renderNav();
   pageTitle.textContent=navs.find(x=>x[0]===route)?.[1]||'经营总览';
-  root.innerHTML='<div class="panel" style="padding:28px;text-align:center;color:#64748b">正在建立云端连接…</div>';
+  root.innerHTML='<div class="panel" style="padding:20px;text-align:center;color:#64748b">正在恢复上次打开的工作台…</div>';
+  let hasSnapshot=false;
   try{
-    // Supabase getSession reads the existing auth session without downloading the full business dataset.
-    const session=await window.__supplyDB?.auth?.getSession();
-    const uid=session?.data?.session?.user?.id;
-    if(uid){
-      window.__supplyAuthUserId=uid;
-      const shop=window.__supplyCurrentStore?.()||'__legacy__';
-      const snapshot=shop==='__legacy__'?supplyReadSnapshot(uid):null;
+    const result=await window.__supplyDB?.auth?.getSession();
+    const session=result?.data?.session;
+    const uid=session?.user?.id;
+    if(!uid){
+      root.innerHTML='<div class="panel"><div class="empty">请登录后打开工作台。原始数据未被删除。</div></div>';
+      window.__supplyShowLogin?.();
+      return;
+    }
+    window.__supplyAuthUserId=uid;
+    const shop=window.__supplyCurrentStore?.()||'__legacy__';
+    if(shop==='__legacy__'){
+      const snapshot=supplyReadSnapshot(uid);
       if(snapshot){
         cache=snapshot.cache;
         lastCloudSync=snapshot.time;
-        supplyCloudFresh=false;
-        setCloudSyncStatus(false,'本地快照 · 正在后台校验');
-        render();
+        hasSnapshot=true;
       }
+    }else if(window.__supplyWorkspaceRestoreSnapshot){
+      hasSnapshot=!!window.__supplyWorkspaceRestoreSnapshot(uid,shop);
     }
-    if(!uid && window.__supplyShowLogin)window.__supplyShowLogin();
-  }catch(e){console.warn('Fast cache unavailable',e)}
+    if(hasSnapshot){
+      // No automatic full-cloud bootstrap on every visit. Refresh and first write validate the cloud.
+      supplyCloudFresh=false;
+      setCloudSyncStatus(false,'本地记录 · 按需同步');
+      render();
+      return;
+    }
+  }catch(e){console.warn('无法恢复本地工作台快照',e)}
+  // First login/device, cleared storage, or never-synced store: cloud load is unavoidable once.
   try{
+    root.innerHTML='<div class="panel" style="padding:22px;text-align:center;color:#64748b">首次读取此店铺数据…<div class="small muted" style="margin-top:8px">以后会直接显示本地记录，只有手动刷新或执行操作才同步。</div></div>';
     await load(true);
-    // Avoid interrupting an open edit dialog during a network refresh.
-    if(document.getElementById('mb')?.classList.contains('open')){
-      toastMsg('云端同步完成');
-    }else render();
+    if(!document.getElementById('mb')?.classList.contains('open'))render();
   }catch(e){
-    if(!cache.products.length&&!cache.suppliers.length&&!cache.inventory.length){
-      root.innerHTML='<div class="panel"><div class="empty" style="color:#b42318">无法读取云端数据：'+esc(e.message)+'<div class="small muted" style="margin:12px 0">没有可使用的本地快照。请确认账号和网络连接。</div><button class="btn" onclick="refresh()">重试连接</button></div></div>';
+    if(!hasSnapshot){
+      root.innerHTML='<div class="panel"><div class="empty" style="color:#b42318">首次读取失败：'+esc(e.message)+'<div class="small muted" style="margin:10px 0">请检查账号及网络连接，原业务记录没有被清空。</div><button class="btn" onclick="refresh()">重新读取</button></div></div>';
       renderNav();
     }
   }
@@ -859,7 +874,7 @@ function render(){
     root.innerHTML=shopBar+inner;
     if(!supplyCloudFresh){
       root.insertAdjacentHTML('afterbegin',
-        '<div role="status" style="padding:11px 14px;margin-bottom:12px;background:#fff7e8;border:1px solid #e9c88e;border-radius:9px;color:#855e16;font-size:12px;line-height:1.7">当前显示的是最近一次保存在本机的记录，<b>不是实时库存</b>。系统正在后台同步；同步完成前采购、出库、库存调整等写入操作已暂停。 <button class="btn" style="padding:4px 9px;margin-left:8px" onclick="refresh()">立即刷新</button></div>');
+        '<div role="status" style="padding:11px 14px;margin-bottom:12px;background:#fff7e8;border:1px solid #e9c88e;border-radius:9px;color:#855e16;font-size:12px;line-height:1.7">当前显示本机上次同步的记录，<b>不是实时库存</b>。打开页面不会重复下载整包数据；点击“刷新”或首次保存业务时会校验云端。 <button class="btn" style="padding:4px 9px;margin-left:8px" onclick="refresh()">立即刷新</button></div>');
     }
   }catch(e){
     try{root.innerHTML=views.dashboard()}catch(_){
@@ -2636,7 +2651,7 @@ window.receiveMaterialPurchase=async function(id){
 })();
 
 /* MATERIAL_PURCHASE_JS_BUNDLE_END */
-supplyFastBoot()
+window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-8"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261207-2"></script>
