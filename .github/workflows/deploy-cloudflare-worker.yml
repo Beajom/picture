@@ -71,6 +71,12 @@ jobs:
           node --check cloudflare-free/public/professional-purchase-contract.js
           node --check cloudflare-free/public/outbound-multi-ui.js
           node --check "cloudflare-free/functions/api/[[path]].js"
+          grep -Fq "PRODUCT_DELETE_FAST_V1" cloudflare-free/public/index.html
+          grep -Fq "function restoreProduct" cloudflare-free/public/index.html
+          grep -Fq "function toggleArchivedProducts" cloudflare-free/public/index.html
+          grep -Fq "ensureProductArchiveTable" "cloudflare-free/functions/api/[[path]].js"
+          grep -Fq "action:'archived'" "cloudflare-free/functions/api/[[path]].js"
+          grep -Fq "action:'deleted'" "cloudflare-free/functions/api/[[path]].js"
           grep -Fq "OUTBOUND_INLINE_EDIT_V6" cloudflare-free/public/outbound-multi-ui.js
           grep -Fq "method:'PATCH'" cloudflare-free/public/outbound-multi-ui.js
           grep -Fq "outbound_edit_inventory_guard" "cloudflare-free/functions/api/[[path]].js"
@@ -227,6 +233,10 @@ jobs:
           grep -Fq "@page{size:A4 landscape;margin:0}" /tmp/outbound-multi-print.css
           grep -Fq "OUTBOUND_PHOTO_SETS_PRINT_V3" /tmp/outbound-multi-print.css
           grep -Fq "OUTBOUND_LEGACY_SAFE_FALLBACK_V5" /tmp/index.html
+          grep -Fq "PRODUCT_DELETE_FAST_V1" /tmp/index.html
+          grep -Fq "showArchivedProducts" /tmp/index.html
+          grep -Fq "restoreProduct" /tmp/index.html
+          grep -Fq "product-action-result" /tmp/index.html
           grep -Fq "outboundFallbackSets" /tmp/index.html
           grep -Fq "outboundFallbackImage" /tmp/index.html
           grep -Fq "产品图片" /tmp/outbound-multi-ui.js
@@ -428,6 +438,13 @@ jobs:
           assert 'address' in profile and 'phone' in profile and 'representative' in profile
           assert isinstance(profile['has_stamp'],bool)
           print('Contract company details API verified')
+          PY
+          python - <<'PY'
+          import json
+          data=json.load(open('/tmp/outbound-bootstrap.json'))
+          assert isinstance(data.get('products'),list)
+          assert all('archived' in p for p in data['products'])
+          print('Product deletion UI + archive status verified (read-only; no live product deleted)')
           PY
           echo "Outbound direct-edit v6 verified. No live-order write was performed."
           echo "Deployment verified."
