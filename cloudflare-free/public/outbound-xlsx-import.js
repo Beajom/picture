@@ -293,6 +293,7 @@ function fillItem(item,product,ratio){
   color.value=product.color||'';fire(color);
   sku.value=product.id;fire(sku);
   const pairs=item.fba_units*ratio,perBox=item.units_per_box*ratio;
+  setItemField(row,'.outmulti-per-set',ratio);
   setItemField(row,'.outmulti-quantity',pairs);
   setItemField(row,'.outmulti-units',perBox);
   setItemField(row,'.outmulti-length',item.box_length_in);
@@ -314,6 +315,7 @@ function fillItem(item,product,ratio){
   const convert=row.querySelector('.outxlsx-ratio');
   convert.addEventListener('change',()=>{
     const current=Number(convert.value);
+    setItemField(row,'.outmulti-per-set',current);
     setItemField(row,'.outmulti-quantity',item.fba_units*current);
     setItemField(row,'.outmulti-units',item.units_per_box*current);
     fire(row.querySelector('.outmulti-quantity'),'input');
