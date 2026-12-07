@@ -294,7 +294,7 @@ function outboundPhoto(item){
 }
 function table(o){
   return '<div class="table"><table class="outmulti-table"><thead><tr>'+
-    '<th>序号</th><th>图片</th><th>型号 / 品名</th><th>颜色</th><th>尺码</th>'+
+    '<th>序号</th><th>产品图片</th><th>型号 / 品名</th><th>颜色</th><th>尺码</th>'+
     '<th>套数</th><th>双数</th><th>每箱装量(双)</th><th>箱数</th><th>箱规(in)</th><th>重量(lb)</th>'+
     '</tr></thead><tbody>'+
     (o.items||[]).map((i,k)=>'<tr><td>'+(k+1)+'</td><td class="outmulti-photo-cell">'+outboundPhoto(i)+'</td>'+
