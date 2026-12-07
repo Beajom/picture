@@ -828,7 +828,11 @@ function render(){
   }
   try{
     const fn=typeof views[route]==='function'?views[route]:views.dashboard;
-    root.innerHTML=fn()
+    root.innerHTML=fn();
+    if(!supplyCloudFresh){
+      root.insertAdjacentHTML('afterbegin',
+        '<div role="status" style="padding:11px 14px;margin-bottom:12px;background:#fff7e8;border:1px solid #e9c88e;border-radius:9px;color:#855e16;font-size:12px;line-height:1.7">当前显示的是最近一次保存在本机的记录，<b>不是实时库存</b>。系统正在后台同步；同步完成前采购、出库、库存调整等写入操作已暂停。 <button class="btn" style="padding:4px 9px;margin-left:8px" onclick="refresh()">立即刷新</button></div>');
+    }
   }catch(e){
     try{root.innerHTML=views.dashboard()}catch(_){
       root.innerHTML='<div class="panel"><div class="empty">页面暂时无法显示，请点击右上角刷新。数据仍保存在云端。</div></div>'
