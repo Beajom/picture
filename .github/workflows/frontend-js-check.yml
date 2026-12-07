@@ -23,14 +23,23 @@ jobs:
           from pathlib import Path
           p=Path("cloudflare-free/public/index.html")
           s=p.read_text(encoding="utf-8")
-          a=s.rfind("<script>")
-          b=s.rfind("</script>")
+          a=s.find("<script>")
+          b=s.find("</script>", a)
+          if a < 0 or b <= a: raise SystemExit("Amazon Supply inline script missing")
           js=s[a+8:b]
           Path("/tmp/frontend.js").write_text(js, encoding="utf-8")
           print("frontend.js lines:", js.count("\n")+1)
           PY
       - name: Check JavaScript syntax
         run: node --check /tmp/frontend.js
+      - name: Check outbound image and sets JavaScript
+        run: |
+          node --check cloudflare-free/public/outbound-multi-ui.js
+          node --check cloudflare-free/public/outbound-xlsx-import.js
+          grep -Fq "function outboundPhoto" cloudflare-free/public/outbound-multi-ui.js
+          grep -Fq "outboundSetTotal" cloudflare-free/public/outbound-multi-ui.js
+          grep -Fq "printWithImages" cloudflare-free/public/outbound-multi-ui.js
+
       - name: Extract TradeDesk module
         run: |
           python - <<'PY'
