@@ -403,6 +403,35 @@ window.uploadParentImage=async function(parent){
  };
  inp.click();
 };
+// Signed, private Supabase storage for authorized company stamps.
+window.uploadMaterialContractStamp=async function(){
+ const input=document.getElementById('mpoStampFile'),file=input?.files?.[0];
+ if(!file)return;
+ if(file.size>2*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){
+   toastMsg('公章仅支持2MB以内PNG/JPG/WebP');return;
+ }
+ if(!confirm('确认已获公章使用授权，并将文件保存在当前店铺的 Supabase 私有存储？'))return;
+ const status=document.getElementById('mpoStampStatus');
+ if(input)input.disabled=true;
+ if(status)status.textContent='正在保存公章…';
+ try{
+   const owner=await user(),store=physicalStore();
+   const ext=file.type==='image/png'?'png':file.type==='image/jpeg'?'jpg':'webp';
+   const path=owner.id+'/'+store+'/stamps/'+crypto.randomUUID()+'.'+ext;
+   check(await db.storage.from('supply-v2-contracts').upload(path,file,{contentType:file.type,upsert:false}));
+   const docs=await fetchSection(store,'material_contracts');
+   const profile=docs.find(x=>x.kind==='shop_profile')||{};
+   await saveDoc('material_contracts',{...profile,kind:'shop_profile',has_stamp:true,stamp_path:path,updated_at:new Date().toISOString()},profile.id);
+   await window.editMaterialContractProfile();
+   toastMsg('公章已保存到 Supabase 私有存储');
+ }catch(e){if(status)status.textContent='保存失败：'+e.message;toastMsg('公章保存失败：'+e.message)}
+ finally{if(input){input.disabled=false;input.value='';}}
+};
+window.deleteMaterialContractStamp=async function(){
+ if(!confirm('确认停用本店铺公章？历史文件不会被擅自删除。'))return;
+ try{await window.__supplyWorkspaceApi('/material-contract-profile/stamp',{method:'DELETE'});await window.editMaterialContractProfile();toastMsg('公章已停用')}
+ catch(e){toastMsg('操作失败：'+e.message)}
+};
 window.__supplyWorkspaceReady=true;
 // Start only after both the store selector and business adapters are installed.
 window.__supplyStartBoot?.();
