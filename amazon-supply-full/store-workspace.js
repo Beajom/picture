@@ -257,6 +257,38 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
  const route=uri.pathname;
  const d=toJSON(opt);
  if(route==="/bootstrap")return window.__supplyWorkspaceRefresh();
+ if(route==="/material-contract-profile"&&(method==="GET"||method==="PUT")){
+   const rows=await fetchSection(store,"material_contracts");
+   const previous=rows.find(x=>x.kind==="shop_profile")||null;
+   if(method==="GET"){
+     const profile={...(previous||{})};
+     if(profile.stamp_path){
+       const signed=await db.storage.from("supply-v2-contracts").createSignedUrl(profile.stamp_path,3600);
+       if(!signed.error)profile.stamp_url=signed.data.signedUrl;
+     }
+     return {profile};
+   }
+   const profile={...(previous||{}),...d,kind:"shop_profile",updated_at:new Date().toISOString()};
+   return {profile:await saveDoc("material_contracts",profile,previous?.id)};
+ }
+ if(route==="/material-contract-profile/stamp"&&method==="DELETE"){
+   const rows=await fetchSection(store,"material_contracts");
+   const profile=rows.find(x=>x.kind==="shop_profile");
+   if(!profile)throw Error('尚未保存公章资料');
+   await saveDoc("material_contracts",{...profile,has_stamp:false,stamp_path:null,updated_at:new Date().toISOString()},profile.id);
+   return {ok:true};
+ }
+ if(route.startsWith("/purchase-orders/")&&route.endsWith("/contract")){
+   const id=route.split("/")[2];
+   const order=await readDoc("purchase_orders",id);
+   if(method==="GET")return {fields:order.contract_fields||{},saved:!!order.contract_saved,updated_at:order.updated_at||null};
+   if(method==="PUT"){
+     if(!d.fields||typeof d.fields!=="object")throw Error('合同字段无效');
+     await saveDoc("purchase_orders",{...order,contract_fields:d.fields,contract_saved:true,updated_at:new Date().toISOString()},id);
+     return {ok:true,updated_at:new Date().toISOString()};
+   }
+ }
+
  if(route==="/material-purchase-orders"&&method==="GET"){
    const orders=await fetchSection(store,"material_purchase_orders");
    return {orders:orders.map(o=>({...o,line_count:o.items?.length||0}))};
@@ -268,6 +300,9 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
  }
  if(route.startsWith("/material-purchase-orders/")){
    const parts=route.split("/").filter(Boolean),id=parts[1];
+   if(parts[2]==="receive"&&method==="POST"){
+     return check(await db.rpc("supply_v2_receive_materials",{p_store:store,p_order:id,p_payload:d}));
+   }
    if(parts[2]==="returned-contracts"&&method==="GET"){
      const all=await fetchSection(store,"material_contracts");
      return {files:all.filter(x=>x.order_id===id)};
