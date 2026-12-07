@@ -85,9 +85,7 @@ function topBar(){
  '<button class="btn" onclick="supplyOpenImport()">⬆ Excel / CSV 批量导入</button>'+
  '<button class="btn" onclick="supplyDownloadTemplate()">下载导入模板</button>'+
  ''+
- '</div></div>'+
- (active===LEGACY?'<div class="small muted" style="margin-top:10px">Bsera·US：原有采购、库存及出库单保持不变。Excel 导入可新增到本店铺，或在表格中指定其他已创建店铺。</div>':
- '<div class="small" style="margin-top:10px;color:#94600f">当前店铺商品保存于 Supabase。父体和子体可独立管理；原采购、生产、出库等模块暂仍对应 Cloudflare 旧店铺，请勿将不同店铺的单据混用。</div>')+'</div>';
+ '</div></div></div>';
 }
 function styleAppend(){
  if(q("supplyStyle"))return;
@@ -252,7 +250,7 @@ async function preview(){
  const autoCreate=q("supplyAutoStore")?.checked===true;
  let first=[];for(const r of entries){
   const store=resolveStore(r),name=cleanStoreName(r.store_name);
-  const shop=store===LEGACY?"原有 Cloudflare 店铺":(shops.find(x=>x.id===store)?.name||"待新建："+name);
+  const shop=store===LEGACY?"Bsera·US":(shops.find(x=>x.id===store)?.name||"待新建："+name);
   if(!store){
    if(!name||name.length>90){errs.push("第 "+r._line+" 行店铺名称无效");continue}
    if(!autoCreate){errs.push("第 "+r._line+" 行未创建店铺："+name+"（可勾选自动创建）");continue}
