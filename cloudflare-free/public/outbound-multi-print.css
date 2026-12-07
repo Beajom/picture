@@ -35,3 +35,8 @@ html,body{margin:0;background:#eef2f7}
  }
 }
 @media(max-width:1000px){.outmulti-print-page{margin:12px 10px}}
+
+.outmulti-fba-qty{font-size:7pt;color:#526783;line-height:1.4;margin-top:2px}
+.outmulti-forwarder{border:1px solid #d5dde7;padding:2.8mm 3mm;margin-top:4mm;font-size:8pt;line-height:1.5;break-inside:avoid}
+.outmulti-forwarder strong{font-weight:700}
+.outmulti-forwarder p{margin:1mm 0 0}
