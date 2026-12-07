@@ -599,7 +599,7 @@ body{background:#f4f7fb}
   window.fetch=async (resource, init={})=>{
     const text=typeof resource==="string"?resource:(resource&&resource.url)||"";
     // Secondary shops may NEVER access the old Cloudflare API, including through older embedded scripts.
-    if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=="__legacy__" &&
+    if((window.__supplyPrimaryMigrated || (window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=="__legacy__")) &&
       (text.startsWith("/api/") || text.startsWith(proxy) || text.startsWith(window.__legacyOrigin+"/api/"))){
       return new Response(JSON.stringify({error:"当前是独立 Supabase 店铺，此功能尚未适配。已阻止误访问原 Cloudflare 店铺。"}),{status:409,headers:{"content-type":"application/json"}});
     }
@@ -669,6 +669,8 @@ function supplyCacheUser(){
 }
 function persistCache(){
   try{
+    // After migration every shop uses an isolated Supabase snapshot, never the old Cloudflare cache.
+    if(window.__supplyPrimaryMigrated)return;
     // Each secondary shop has its own Supabase dataset; never overwrite the legacy cache.
     if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__')return;
     const safe=normalizeCache(cache);
@@ -710,6 +712,15 @@ function parentSkuOf(parent,rows=[]){return rows.find(x=>String(x.parent_sku||''
 function toastMsg(t){toast.textContent=t;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),1800)}
 async function api(path,opt={}){
   const method=String(opt.method||'GET').toUpperCase(), attempts=method==='GET'?2:1;
+  if(window.__supplyPrimaryMigrated){
+    if(!window.__supplyWorkspaceApi)throw Error('Supabase 商品及业务接口尚未加载');
+    if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh){
+      const currentShop=window.__supplyCurrentStore?.()||'__legacy__';
+      await load(true);
+      if((window.__supplyCurrentStore?.()||'__legacy__')!==currentShop||!supplyCloudFresh)throw Error('云端校验失败或切换了店铺，已阻止写入');
+    }
+    return window.__supplyWorkspaceApi(path,opt);
+  }
   // Both stores use the same interface. All non-legacy requests must stay inside their Supabase tenant.
   if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__'){
     if(!window.__supplyWorkspaceApi)throw Error('店铺业务模块尚未加载，已阻止操作');
@@ -754,6 +765,11 @@ function setCloudSyncStatus(ok,message=''){
   badge.title=ok?'已完成云端核对':'当前显示上次保存的记录，库存不一定实时；点击刷新或办理业务时会先核对 Supabase';
 }
 async function load(force=false){
+  // All migrated shops read only Supabase. Never call the old D1 bootstrap after migration.
+  if(window.__supplyPrimaryMigrated){
+    if(!window.__supplyWorkspaceLoad)throw Error('Supabase 工作台未就绪');
+    return window.__supplyWorkspaceLoad(force);
+  }
   // Use the current shop's own records; never fetch Cloudflare data into a Supabase shop.
   if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__'){
     if(!window.__supplyWorkspaceLoad)throw Error('店铺业务模块尚未加载');
@@ -816,7 +832,9 @@ async function supplyFastBoot(){
     }
     window.__supplyAuthUserId=uid;
     const shop=window.__supplyCurrentStore?.()||'__legacy__';
-    if(shop==='__legacy__'){
+    if(window.__supplyPrimaryMigrated && window.__supplyWorkspaceRestoreSnapshot){
+      hasSnapshot=!!window.__supplyWorkspaceRestoreSnapshot(uid,shop);
+    }else if(shop==='__legacy__'){
       const snapshot=supplyReadSnapshot(uid);
       if(snapshot){
         cache=snapshot.cache;
