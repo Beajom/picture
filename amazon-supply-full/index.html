@@ -632,11 +632,11 @@ body{background:#f4f7fb}
 <div id="mobileNavBackdrop" onclick="closeMobileMenu()" aria-hidden="true"></div>
 <div class="app">
 <aside class="side">
-  <div class="brand"><div class="brandmark">AS</div><div><b>Amazon Supply</b><span>供应链工作台 · Cloudflare</span></div></div>
+  <div class="brand"><div class="brandmark">AS</div><div><b>Amazon Supply</b><span>供应链工作台 · Supabase</span></div></div>
   <div class="nav" id="nav"></div>
 </aside>
 <main class="main">
-  <header><div style="display:flex;align-items:center;min-width:0"><button id="mobileNavBtn" class="btn" aria-label="打开导航菜单" aria-expanded="false" onclick="toggleMobileMenu()">☰</button><div class="crumb"><b id="pageTitle">经营总览</b><span>Cloudflare D1 + Workers KV · <span id="cloudDataStatus" style="color:#667085">等待同步</span></span></div></div><div class="top-actions"><button id="topInventoryVisibilityBtn" class="btn" style="display:none;border-color:#93c5fd;color:#1d4ed8;background:#eff6ff" onclick="openInventoryVisibilityManager()">⚙ 变体显示管理</button><button class="btn" onclick="refresh()">刷新</button><button class="btn primary" onclick="quick()">＋ 新建</button></div></header>
+  <header><div style="display:flex;align-items:center;min-width:0"><button id="mobileNavBtn" class="btn" aria-label="打开导航菜单" aria-expanded="false" onclick="toggleMobileMenu()">☰</button><div class="crumb"><b id="pageTitle">经营总览</b><span>Supabase · 店铺独立数据 · <span id="cloudDataStatus" style="color:#64748b">本地记录 · 按需同步</span></span></div></div><div class="top-actions"><button id="topInventoryVisibilityBtn" class="btn" style="display:none;border-color:#93c5fd;color:#1d4ed8;background:#eff6ff" onclick="openInventoryVisibilityManager()">⚙ 变体显示管理</button><button class="btn" onclick="refresh()">刷新</button><button class="btn primary" onclick="quick()">＋ 新建</button></div></header>
   <div class="content" id="root"></div>
 </main>
 </div>
@@ -749,15 +749,9 @@ let lastCloudSync=0;
 function setCloudSyncStatus(ok,message=''){
   const badge=document.getElementById('cloudDataStatus');
   if(!badge)return;
-  if(ok){
-    badge.textContent='已同步 '+new Date(lastCloudSync).toLocaleTimeString('zh-CN',{hour12:false});
-    badge.style.color='#047857';
-    badge.title='当前页面已从云端完成校验';
-  }else{
-    badge.textContent=message||'显示本地快照 · 后台同步中';
-    badge.style.color='#b45309';
-    badge.title='本地快照仅供查看，重要操作需同步后进行';
-  }
+  badge.textContent=ok?('已同步 '+new Date(lastCloudSync).toLocaleTimeString('zh-CN',{hour12:false})):'本地记录 · 按需同步';
+  badge.style.color=ok?'#64748b':'#64748b';
+  badge.title=ok?'已完成云端核对':'当前显示上次保存的记录，库存不一定实时；点击刷新或办理业务时会先核对 Supabase';
 }
 async function load(force=false){
   // Use the current shop's own records; never fetch Cloudflare data into a Supabase shop.
@@ -860,11 +854,10 @@ function render(){
   renderNav();
   route=normalizeRoute(route);
   pageTitle.textContent=navs.find(x=>x[0]===route)?.[1]||'经营总览';
-  const originalStore=!(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__');
   const headSource=document.querySelector('.crumb > span');
-  if(headSource?.firstChild?.nodeType===3)headSource.firstChild.nodeValue=originalStore?'Cloudflare D1 + Workers KV · ':'Supabase · 店铺独立数据 · ';
+  if(headSource?.firstChild?.nodeType===3)headSource.firstChild.nodeValue='Supabase · 店铺独立数据 · ';
   const sideSource=document.querySelector('.brand div span');
-  if(sideSource)sideSource.textContent=originalStore?'供应链工作台 · Cloudflare':'供应链工作台 · Supabase';
+  if(sideSource)sideSource.textContent='供应链工作台 · Supabase';
   const managerTop=document.getElementById('topInventoryVisibilityBtn');if(managerTop)managerTop.style.display=route==='inventory'?'inline-flex':'none';
   const view=views&&views[route];
   if(typeof view!=='function'){
@@ -876,10 +869,7 @@ function render(){
     const inner=fn();
     const shopBar=window.__supplyWorkspaceTopbar?.()||window.__supplyStoreTopbar?.()||'';
     root.innerHTML=shopBar+inner;
-    if(!supplyCloudFresh){
-      root.insertAdjacentHTML('afterbegin',
-        '<div role="status" style="padding:11px 14px;margin-bottom:12px;background:#fff7e8;border:1px solid #e9c88e;border-radius:9px;color:#855e16;font-size:12px;line-height:1.7">当前显示本机上次同步的记录，<b>不是实时库存</b>。打开页面不会重复下载整包数据；点击“刷新”或首次保存业务时会校验云端。 <button class="btn" style="padding:4px 9px;margin-left:8px" onclick="refresh()">立即刷新</button></div>');
-    }
+
   }catch(e){
     try{root.innerHTML=views.dashboard()}catch(_){
       root.innerHTML='<div class="panel"><div class="empty">页面暂时无法显示，请点击右上角刷新。数据仍保存在云端。</div></div>'
