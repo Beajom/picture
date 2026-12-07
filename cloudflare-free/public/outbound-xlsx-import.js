@@ -202,6 +202,7 @@ function fillItem(item,product,ratio){
     setItemField(row,'.outmulti-expiration',item.expiration_date);
   row.dataset.amazonFbaUnits=String(item.fba_units);
   row.dataset.amazonPerBox=String(item.units_per_box);
+  row.dataset.amazonBoxes=String(item.boxes);
   row.insertAdjacentHTML('beforeend',
     '<div class="outxlsx-conversion">FBA模板：<strong>'+item.fba_units+' 件</strong>，每箱 '+item.units_per_box+' 件，共 '+item.boxes+' 箱'+
     '　<label>每件实际包含 <select class="field outxlsx-ratio">'+
@@ -261,7 +262,9 @@ async function importBoth(){
     const catalogue=cache.products,matched=[],unmatched=[];
     for(const item of amazon.items){
       const matches=catalogue.filter(p=>normSKU(p.sku)===normSKU(item.sku));
-      if(matches.length!==1)unmatched.push(item.sku+(matches.length>1?'（对应多个商品档案）':''));
+      if(matches.length!==1||inventoryQty(matches[0].id)<=0)
+        unmatched.push(item.sku+(matches.length>1?'（对应多个商品档案）':matches.length===1?'（国内库存为0）':''));
+
       else matched.push({item,product:matches[0]})
     }
     // No deletion of existing manual edits unless all files have parsed successfully.
@@ -288,6 +291,7 @@ async function importBoth(){
     if(freight.tracking_candidate){
       setFormValue(form,'tracking_no',freight.tracking_candidate);
     }
+    $('#outxlsx-panel').dataset.manifest=JSON.stringify(freight.box_specs);
     importState={unmatched,warnings:[],active:true,boxConflict:amazon.box_count!==freight.box_count,
       sourceShipment:freight.shipment_id};
     $('#outxlsx-tracking-note').textContent=freight.tracking_candidate?
