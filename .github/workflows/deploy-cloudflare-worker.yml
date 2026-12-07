@@ -70,6 +70,7 @@ jobs:
           node --check cloudflare-free/public/material-purchase-ui.js
           node --check cloudflare-free/public/professional-purchase-contract.js
           node --check cloudflare-free/public/outbound-multi-ui.js
+          node --check cloudflare-free/public/outbound-xlsx-import.js
           node --check cloudflare-free/functions/api/material-purchase.js
           grep -q "变体显示管理" cloudflare-free/public/index.html
           grep -q "newMaterialPO" cloudflare-free/public/material-purchase-ui.js
@@ -80,6 +81,7 @@ jobs:
           grep -q "正式购货合同 / PDF" cloudflare-free/public/index.html
           grep -q "OUTBOUND_MULTI_SKU_V1" cloudflare-free/public/index.html
           grep -q "outbound-multi-ui.js?v=20261207-v1" cloudflare-free/public/index.html
+          grep -q "outbound-xlsx-import.js?v=20261207-auto-v1" cloudflare-free/public/index.html
           grep -q "contractPaper" cloudflare-free/public/professional-purchase-contract.js
           grep -q "保存到云端" cloudflare-free/public/professional-purchase-contract.js
 
@@ -152,7 +154,8 @@ jobs:
                grep -q "previewSimplePOPDF" /tmp/index.html &&
                grep -q "professional-purchase-contract.js?v=20261124-product-image-v4" /tmp/index.html &&
                grep -q "outbound-multi-ui.js?v=20261207-v1" /tmp/index.html &&
-               grep -q "outbound-multi.css?v=20261207-v1" /tmp/index.html; then
+               grep -q "outbound-multi.css?v=20261207-v1" /tmp/index.html &&
+               grep -q "outbound-xlsx-import.js?v=20261207-auto-v1" /tmp/index.html; then
               ok=1
               break
             fi
@@ -219,6 +222,15 @@ jobs:
           grep -Fq "outmulti-line-fields" /tmp/outbound-multi.css
           grep -Fq "@page{size:A4 landscape;margin:0}" /tmp/outbound-multi-print.css
           echo "Multi-SKU outbound UI and A4 PDF stylesheet verified."
+          curl -fsS "$BASE/outbound-xlsx-import.js?check=$(date +%s)" -o /tmp/outbound-xlsx-import.js
+          node --check /tmp/outbound-xlsx-import.js
+          grep -Fq "OUTBOUND_DUAL_XLSX_IMPORT_V1" /tmp/outbound-xlsx-import.js
+          grep -Fq "Create workflow – template" /tmp/outbound-xlsx-import.js
+          grep -Fq "readZip" /tmp/outbound-xlsx-import.js
+          grep -Fq "DecompressionStream" /tmp/outbound-xlsx-import.js
+          grep -Fq "每件实际包含" /tmp/outbound-xlsx-import.js
+          grep -Fq "OUTBOUND_DUAL_XLSX_STYLE_V1" /tmp/outbound-multi.css
+          echo "Two XLSX file auto-import and unit conversion verified."
 
 
           # Reading bootstrap triggers safe, additive D1 material-field migration.
