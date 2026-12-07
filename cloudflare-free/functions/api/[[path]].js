@@ -824,6 +824,104 @@ export async function onRequest(ctx){
         WHERE i.outbound_order_id=? ORDER BY p.internal_code,i.rowid`,m[1]);
       return json(o);
     }
+    if(m&&method==='PATCH'){
+      await ensureOutboundMetaTables(env);
+      const order=await one(env.DB,'SELECT * FROM outbound_orders WHERE id=?',m[1]);
+      if(!order)return err('出库单不存在',404);
+      const d=await request.json();
+      const int=(v,label,min,max)=>{
+        const x=Number(v);
+        if(!Number.isSafeInteger(x)||x<min||x>max)throw new Error(label+'必须为'+min+'至'+max+'的整数');
+        return x;
+      };
+      const positive=(v,label)=>{
+        if(v===null||v===undefined||v==='')return null;
+        const x=Number(v);
+        if(!Number.isFinite(x)||x<=0||x>2000)throw new Error(label+'必须为有效的正数');
+        return Math.round(x*1000)/1000;
+      };
+      const st=(v,max)=>String(v??'').trim().slice(0,max);
+      const rev=int(d.expected_revision,'保存版本',0,999999999);
+      await exec(env.DB,'INSERT OR IGNORE INTO outbound_edit_revisions(outbound_order_id,version) VALUES(?,0)',m[1]);
+      const current=await one(env.DB,'SELECT version FROM outbound_edit_revisions WHERE outbound_order_id=?',m[1]);
+      if(Number(current?.version)!==rev)return err('其他窗口已修改该出库单，请刷新后重新编辑；当前内容未保存',409);
+      const originals=await all(env.DB,
+        'SELECT i.id,i.product_id,i.quantity,pk.expiration_date,pk.manufacturing_lot FROM outbound_order_items i LEFT JOIN outbound_item_packing pk ON pk.item_id=i.id WHERE i.outbound_order_id=?',m[1]);
+      if(!Array.isArray(d.items)||!originals.length||d.items.length!==originals.length)
+        return err('这里只允许编辑已有明细，不支持新增或删除产品行',400);
+      const byId=new Map(originals.map(row=>[row.id,row]));
+      const seen=new Set(),rows=[],before=new Map(),after=new Map();
+      for(const old of originals)before.set(old.product_id,(before.get(old.product_id)||0)+Number(old.quantity));
+      let totalQty=0;
+      for(const [index,input] of d.items.entries()){
+        const rowId=st(input?.id,128),old=byId.get(rowId);
+        if(!old||seen.has(rowId))return err('第'+(index+1)+'行不存在或重复，未保存',400);
+        seen.add(rowId);
+        const pairs=int(input.quantity,'第'+(index+1)+'行双数',1,5000000);
+        const sets=int(input.sets,'第'+(index+1)+'行套数',1,5000000);
+        if(pairs%sets!==0||pairs/sets>20)return err('第'+(index+1)+'行套数与双数不匹配：每套须为1至20双',400);
+        const perSet=pairs/sets;
+        const units=int(input.units_per_box,'第'+(index+1)+'行每箱双数',1,5000000);
+        if(units%perSet!==0)return err('第'+(index+1)+'行每箱双数必须为整套数',400);
+        const cartons=int(input.number_of_boxes,'第'+(index+1)+'行箱数',0,100000);
+        const row={id:rowId,product_id:old.product_id,pairs,sets,perSet,units,cartons,
+          length:positive(input.box_length_in,'箱长'),
+          width:positive(input.box_width_in,'箱宽'),
+          height:positive(input.box_height_in,'箱高'),
+          weight:positive(input.box_weight_lb,'箱重'),
+          expiration:st(old.expiration_date,30),lot:st(old.manufacturing_lot,120)};
+        rows.push(row);
+        totalQty+=pairs;
+        after.set(old.product_id,(after.get(old.product_id)||0)+pairs);
+      }
+      if(totalQty>100000000)return err('出库数量超过限制',400);
+      const mode=d.packing_mode==='混装'?'混装':'独立装箱';
+      if(mode==='独立装箱'&&rows.some(x=>x.cartons<1))
+        return err('独立装箱时每行至少填写1箱',400);
+      const boxes=mode==='混装'?int(d.actual_box_count,'混装总箱数',1,100000):
+        rows.reduce((total,x)=>total+x.cartons,0);
+      if(boxes<1||boxes>100000)return err('整张出库单的箱数必须在1至100000之间',400);
+      const outboundDate=st(d.outbound_date,30);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(outboundDate))return err('出库日期格式错误',400);
+      const adjustments=[...after].map(([productId,value])=>({
+        productId,delta:value-(before.get(productId)||0),before:before.get(productId)||0,after:value
+      })).filter(x=>x.delta!==0);
+      const batch=[
+        // Compare-and-swap is inside the SAME D1 transaction. A stale revision
+        // causes a NOT NULL violation and rolls back all other changes.
+        env.DB.prepare("UPDATE outbound_edit_revisions SET version=CASE WHEN version=? THEN version+1 ELSE NULL END,modified_at=CURRENT_TIMESTAMP WHERE outbound_order_id=?")
+          .bind(rev,m[1]),
+        env.DB.prepare("UPDATE outbound_orders SET outbound_date=?,destination=?,carrier=?,total_qty=?,units_per_carton=?,box_count=?,notes=? WHERE id=?")
+          .bind(outboundDate,st(d.destination,300),st(d.carrier,200),totalQty,
+            rows.length===1?rows[0].units:0,boxes,st(d.notes,500),m[1]),
+        env.DB.prepare("INSERT INTO outbound_shipping_meta(outbound_order_id,transport_method,fba_shipment_id,tracking_no,warehouse_code,ship_from_address,ship_to_address) VALUES(?,?,?,?,?,?,?) ON CONFLICT(outbound_order_id) DO UPDATE SET transport_method=excluded.transport_method,fba_shipment_id=excluded.fba_shipment_id,tracking_no=excluded.tracking_no,warehouse_code=excluded.warehouse_code,ship_from_address=excluded.ship_from_address,ship_to_address=excluded.ship_to_address,updated_at=CURRENT_TIMESTAMP")
+          .bind(m[1],st(d.transport_method,100),st(d.fba_shipment_id,100),st(d.tracking_no,120),
+            st(d.warehouse_code,100),st(d.ship_from_address,1000),st(d.ship_to_address,1000)),
+        env.DB.prepare("INSERT INTO outbound_pack_config(outbound_order_id,packing_mode) VALUES(?,?) ON CONFLICT(outbound_order_id) DO UPDATE SET packing_mode=excluded.packing_mode")
+          .bind(m[1],mode)
+      ];
+      for(const row of rows){
+        batch.push(env.DB.prepare('UPDATE outbound_order_items SET quantity=? WHERE id=? AND outbound_order_id=?').bind(row.pairs,row.id,m[1]));
+        batch.push(env.DB.prepare("INSERT INTO outbound_item_packing(item_id,units_per_box,number_of_boxes,box_length_in,box_width_in,box_height_in,box_weight_lb,expiration_date,manufacturing_lot,fba_units,pairs_per_sale_unit,fba_units_per_box,source_box_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(item_id) DO UPDATE SET units_per_box=excluded.units_per_box,number_of_boxes=excluded.number_of_boxes,box_length_in=excluded.box_length_in,box_width_in=excluded.box_width_in,box_height_in=excluded.box_height_in,box_weight_lb=excluded.box_weight_lb,fba_units=excluded.fba_units,pairs_per_sale_unit=excluded.pairs_per_sale_unit,fba_units_per_box=excluded.fba_units_per_box,source_box_count=excluded.source_box_count")
+          .bind(row.id,row.units,row.cartons,row.length,row.width,row.height,row.weight,row.expiration,row.lot,
+            row.sets,row.perSet,row.units/row.perSet,row.cartons||null));
+      }
+      for(const {productId,delta,before:oldQty,after:newQty} of adjustments){
+        const guardId=id();
+        batch.push(env.DB.prepare('INSERT INTO outbound_edit_inventory_guard(id,product_id,delta_qty) VALUES(?,?,?)')
+          .bind(guardId,productId,delta));
+        batch.push(env.DB.prepare('UPDATE inventory SET available_qty=available_qty-?,updated_at=CURRENT_TIMESTAMP WHERE product_id=?')
+          .bind(delta,productId));
+        batch.push(env.DB.prepare("INSERT INTO inventory_ledger(id,business_type,reference_no,product_id,qty_change,balance_after,notes) SELECT ?,?,?,?,-?,available_qty,? FROM inventory WHERE product_id=?")
+          .bind(id(),'出库更正',order.outbound_no,productId,delta,
+            '修改出库数量：'+oldQty+'双→'+newQty+'双',productId));
+        batch.push(env.DB.prepare('DELETE FROM outbound_edit_inventory_guard WHERE id=?').bind(guardId));
+      }
+      try{await env.DB.batch(batch)}
+      catch(e){return err('出库单未保存：'+String(e?.message||e),409)}
+      return json({ok:true,edit_revision:rev+1,total_qty:totalQty,box_count:boxes,
+        inventory_adjusted:adjustments.length>0});
+    }
     if(m&&method==='DELETE'){
       await ensureOutboundMetaTables(env);
       const o=await one(env.DB,'SELECT * FROM outbound_orders WHERE id=?',m[1]);
