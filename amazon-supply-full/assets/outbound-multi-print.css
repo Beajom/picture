@@ -1,0 +1,153 @@
+/* A4 landscape printable multi-SKU outbound record */
+:root{font-family:"Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif;color:#182437}
+*{box-sizing:border-box}
+html,body{margin:0;background:#eef2f7}
+.outmulti-print-bar{position:sticky;top:0;z-index:5;background:white;border-bottom:1px solid #d9e0ec;box-shadow:0 2px 12px #243a5b12;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.outmulti-print-bar strong{font-size:15px;color:#223957}
+.outmulti-print-bar button{background:#fff;border:1px solid #cfdaec;border-radius:7px;color:#233e60;font-size:12px;padding:9px 13px;margin-left:6px;cursor:pointer}
+.outmulti-print-bar .primary{background:#245ccd;color:#fff;border-color:#245ccd}
+.outmulti-print-page{width:297mm;min-height:210mm;padding:13mm 14mm;margin:22px auto 36px;background:#fff;box-shadow:0 6px 30px #253b571a;color:#20242d;font-size:9.4pt}
+.outmulti-print-page header{display:flex;justify-content:space-between;align-items:end;border-bottom:1.4pt solid #334155;padding-bottom:5mm;gap:10mm}
+.outmulti-print-page header small{letter-spacing:1px;color:#5b7895;font-size:8pt;font-weight:700}
+.outmulti-print-page header h1{font-size:19pt;margin:1mm 0 0;letter-spacing:1.2pt}
+.outmulti-print-page header b{font-size:10.5pt}
+.outmulti-print-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm 6mm;margin:5mm 0 4mm;font-size:9pt}
+.outmulti-print-meta span{min-width:0;overflow-wrap:anywhere}
+.outmulti-print-stats{display:flex;flex-wrap:wrap;justify-content:space-between;gap:9px;background:#f3f7fd;border:1px solid #dce5f2;padding:2.8mm 4mm;font-size:9pt;margin:0 0 4mm}
+.outmulti-print-page .table{overflow:visible}
+.outmulti-print-table{table-layout:auto;width:100%;border-collapse:collapse;font-size:8.2pt}
+.outmulti-print-table th,.outmulti-print-table td{border:.2mm solid #7e8b9a;padding:2.1mm 1.1mm;text-align:center;vertical-align:middle;overflow-wrap:anywhere}
+.outmulti-print-table thead th{background:#eaf0f7;color:#26384f;font-weight:750;white-space:normal}
+.outmulti-print-table tbody td:nth-child(2){text-align:left;font-size:7.9pt;max-width:39mm}
+.outmulti-print-table thead{display:table-header-group}
+.outmulti-print-table tfoot{display:table-row-group;font-weight:750;background:#f2f5fa}
+.outmulti-print-table tr{break-inside:avoid;page-break-inside:avoid}
+.outmulti-print-address{border:1px solid #d9e0e8;padding:3mm 4mm;margin-top:5mm;line-height:1.6;overflow-wrap:anywhere}
+.outmulti-print-address p{margin:1mm 0 0}
+.outmulti-print-footer{display:flex;justify-content:space-around;gap:10mm;margin-top:9mm;font-size:9pt}
+@page{size:A4 landscape;margin:0}
+@media print{
+ html,body{background:#fff!important;margin:0!important;padding:0!important}
+ .outmulti-print-bar{display:none!important}
+ .outmulti-print-page{width:297mm;min-height:0;margin:0!important;padding:11mm 13mm!important;box-shadow:none!important;break-after:auto}
+ .outmulti-print-table thead th,.outmulti-print-stats{
+   -webkit-print-color-adjust:exact;print-color-adjust:exact;
+ }
+}
+@media(max-width:1000px){.outmulti-print-page{margin:12px 10px}}
+
+.outmulti-fba-qty{font-size:7pt;color:#526783;line-height:1.4;margin-top:2px}
+.outmulti-forwarder{border:1px solid #d5dde7;padding:2.8mm 3mm;margin-top:4mm;font-size:8pt;line-height:1.5;break-inside:avoid}
+.outmulti-forwarder strong{font-weight:700}
+.outmulti-forwarder p{margin:1mm 0 0}
+
+
+/* OUTBOUND_PHOTO_SETS_PRINT_V3
+   Target the table actually rendered by outbound-multi-ui.js; previous
+   .outmulti-print-table styles never applied to that markup. */
+.outmulti-print-page .table{
+  width:100%;
+  max-width:100%;
+  overflow:visible!important;
+  margin:0;
+}
+.outmulti-print-page table.outmulti-table{
+  border-collapse:collapse;
+  table-layout:fixed;
+  width:100%;
+  min-width:0!important;
+  font-size:8pt;
+  line-height:1.35;
+  border:.22mm solid #8b96a6;
+}
+.outmulti-print-page .outmulti-table th,
+.outmulti-print-page .outmulti-table td{
+  border:.22mm solid #8b96a6;
+  vertical-align:middle;
+  text-align:center;
+  padding:1mm .7mm;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.outmulti-print-page .outmulti-table thead{
+  display:table-header-group;
+}
+.outmulti-print-page .outmulti-table thead th{
+  background:#edf2f8;
+  color:#253951;
+  font-weight:750;
+  font-size:7.9pt;
+  line-height:1.24;
+  padding:2mm .6mm;
+  white-space:normal;
+}
+.outmulti-print-page .outmulti-table tbody tr{
+  break-inside:avoid;
+  page-break-inside:avoid;
+}
+.outmulti-print-page .outmulti-table th:nth-child(1){width:5%}
+.outmulti-print-page .outmulti-table th:nth-child(2){width:9%}
+.outmulti-print-page .outmulti-table th:nth-child(3){width:16%}
+.outmulti-print-page .outmulti-table th:nth-child(4){width:9%}
+.outmulti-print-page .outmulti-table th:nth-child(5){width:7%}
+.outmulti-print-page .outmulti-table th:nth-child(6){width:8%}
+.outmulti-print-page .outmulti-table th:nth-child(7){width:9%}
+.outmulti-print-page .outmulti-table th:nth-child(8){width:10%}
+.outmulti-print-page .outmulti-table th:nth-child(9){width:6%}
+.outmulti-print-page .outmulti-table th:nth-child(10){width:13%}
+.outmulti-print-page .outmulti-table th:nth-child(11){width:8%}
+.outmulti-print-page .outmulti-table td:nth-child(3){text-align:left}
+.outmulti-print-page .outmulti-table .outmulti-photo-cell{padding:.65mm .5mm}
+.outmulti-print-page .outmulti-photo-wrap{
+  display:block;
+  width:12mm;
+  height:12mm;
+  margin:0 auto;
+}
+.outmulti-print-page .outmulti-product-photo{
+  display:block;
+  width:12mm;
+  height:12mm;
+  max-width:100%;
+  object-fit:contain;
+  object-position:center;
+  margin:auto;
+}
+.outmulti-print-page .outmulti-photo-placeholder{
+  display:inline-block;
+  color:#7e8b9b;
+  font-size:7pt;
+  line-height:1.3;
+}
+.outmulti-print-page .outmulti-photo-placeholder[hidden],
+.outmulti-print-page .outmulti-product-photo[hidden]{display:none!important}
+.outmulti-print-page .outmulti-product-name{
+  display:block;
+  color:#526783;
+  font-weight:400;
+  font-size:7.2pt;
+  line-height:1.3;
+  margin-top:1mm;
+}
+.outmulti-print-page .outmulti-number{font-weight:750;white-space:nowrap}
+.outmulti-print-page .outmulti-total{font-weight:750;background:#edf2f8}
+.outmulti-print-page .outmulti-print-stats{font-size:8.2pt;gap:6px}
+@media print{
+  .outmulti-print-page .outmulti-table thead th,
+  .outmulti-print-page .outmulti-total{
+    -webkit-print-color-adjust:exact!important;
+    print-color-adjust:exact!important;
+  }
+}
+
+/* OUTBOUND_EDIT_PRINT_NOTES_V6 */
+.outedit-saved-notes{
+ border:1px solid #dae1eb;
+ padding:2.5mm 3mm;
+ margin:4mm 0;
+ font-size:8.5pt;
+ line-height:1.55;
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+ break-inside:avoid;
+}
