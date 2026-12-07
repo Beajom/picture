@@ -14,11 +14,11 @@
 <div id="shell" class="shell hidden">
 <aside class="sidebar"><div class="brand"><span class="logo">AS</span><div><b>Amazon Supply</b><small>Supabase 云端 V2.1</small></div></div>
 <div class="nav-title">基础资料</div><div class="nav active">▦　商品 / ASIN</div><div class="nav-title">原系统</div>
-<a class="nav" href="https://amazon-supply-workbench-free.chongyu0502.workers.dev/#dashboard" target="_blank" rel="noopener">↗ 采购 / 出库工作台</a>
+<a class="nav" style="background:#284564;color:#fff;font-weight:700;border:1px solid #6581ab" href="https://amazon-supply-workbench-free.chongyu0502.workers.dev/#dashboard" target="_blank" rel="noopener">↗ 查看旧系统全部记录</a>
 <div class="side-note">新商品数据库与其他模块隔离；店铺、SKU、库存和图片跨设备同步。</div></aside>
 <div class="app"><header class="top"><div><h1>商品 / ASIN</h1><small>Supabase Postgres · 多店铺管理 · 2026-12</small></div><div><span id="accountLabel" class="muted" style="font-size:11px"></span> <button class="btn sm" id="logoutBtn">退出</button></div></header>
 <main class="main"><div class="section-h"><div><h2>商品 / ASIN</h2><p>选择店铺后维护父子 ASIN、SKU、颜色、尺码、库存、价格和商品图片。</p></div><span class="pill">● 云端已连接</span></div>
-<div class="notice">原有 3037 / 3036 / 1697 商品已经从 Bsera 的 Supabase 原表安全复制到「BSERA 美国站（原有商品）」。其他店铺新导入的数据独立保存。采购、出库等旧系统资料暂时仍在原系统。</div>
+<div class="notice" style="background:#fff7e8;border:1px solid #efcd89;color:#815108;padding:16px;font-size:14px;line-height:1.9"><b>历史记录没有全部迁移：当前只上线了商品 / ASIN 模块。</b> 旧版中的供应商、采购单、生产记录、库存流水、出库单、上传附件等资料尚未导入本页面。为避免重复录入或数据混乱，历史单据暂时仍在旧系统查看。<div style="margin-top:10px"><a class="btn primary" style="display:inline-block;text-decoration:none;background:#915d11;border-color:#915d11" href="https://amazon-supply-workbench-free.chongyu0502.workers.dev/#dashboard" target="_blank" rel="noopener">↗ 返回原系统查看历史记录</a></div><small style="display:block;margin-top:9px">新系统的 72 条商品及库存是从 Bsera Supabase 复制，无法代表 Cloudflare D1/KV 中所有历史单据已迁移。</small></div>
 <div class="panel toolbar"><div class="field wide"><label>当前店铺</label><select id="storeSelect"></select></div><div class="field station"><label>站点</label><input id="market" disabled></div>
 <div class="actions"><button class="btn light" id="newStore">＋ 新增店铺</button><button class="btn light" id="importBtn">⬆ 批量导入表格</button><button class="btn primary" id="newProduct">＋ 新增商品</button></div></div>
 <div class="stats"><div class="stat"><small>当前店铺 SKU</small><b id="statTotal">—</b></div><div class="stat"><small>型号分组</small><b id="statGroups">—</b></div><div class="stat"><small>库存合计（单位）</small><b id="statStock">—</b></div><div class="stat"><small>已归档</small><b id="statArchived">—</b></div></div>
@@ -26,7 +26,7 @@
 <div class="toolbar-bottom"><div><label><input id="selectAll" type="checkbox"> 选择当前页</label>　<span id="selectedText" class="muted">0 条已选</span></div><button class="btn red sm" id="bulkArchive" disabled>批量归档</button></div>
 <div id="list" class="product-list"><div class="empty">正在读取云端商品…</div></div>
 <div class="footbar"><button class="btn sm" id="prev">上一页</button><span id="page" class="muted">第 1 页</span><button class="btn sm" id="next">下一页</button></div></div>
-<p class="footer">商品永久删除只允许无库存、无库存流水、非历史导入的记录。日常“删除”默认归档，可恢复且保留采购与库存关系。图片上传到 Supabase Storage。</p>
+<p class="footer">当前仅为商品/ASIN 管理模块。旧系统的采购、供应商、出库、生产、附件记录仍需在原 Cloudflare 系统核对，切勿把此页面当作完整数据迁移结果。商品归档可恢复。</p>
 </main></div></div>
 <div id="modalRoot"></div><div id="toastRoot"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
