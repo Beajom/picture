@@ -8,7 +8,7 @@ const OLD="__legacy__";
 const db=window.__supplyDB;
 const current=()=>window.__supplyCurrentStore?.()||OLD;
 let originalSnapshot=null;
-let loading=null;
+let loading=null, loadingStore=null;
 const keys=["products","inventory","suppliers","purchase_orders","materials","production_orders","outbound_orders","ledger"];
 const clone=data=>normalizeCache(data);
 const user=async()=>{if(!db)throw Error("Supabase 登录不可用");const {data,error}=await db.auth.getUser();if(error||!data.user)throw Error("请先登录 Bsera Supabase 账号");return data.user;};
@@ -50,8 +50,8 @@ async function fetchMovements(store){
 window.__supplyWorkspaceRefresh=async function(){
  const store=current();
  if(store===OLD)return null;
- if(loading)return loading;
- loading=(async()=>{
+ if(loading && loadingStore===store)return loading;
+ const request=(async()=>{
   const startingStore=store; await user();
   const [products,suppliers,materials,purchases,productions,outbounds,ledger,stockMovements]=await Promise.all([
    fetchRows(store),fetchSection(store,"suppliers"),fetchSection(store,"materials"),
@@ -73,7 +73,8 @@ window.__supplyWorkspaceRefresh=async function(){
   if(badge)badge.textContent="Supabase · "+new Date(lastCloudSync).toLocaleTimeString("zh-CN",{hour12:false});
   return incoming;
  })();
- try{return await loading}finally{loading=null}
+ loading=request;loadingStore=store;
+ try{return await request}finally{if(loading===request){loading=null;loadingStore=null}}
 };
 window.__supplyWorkspaceLoad=async function(force){
  if(current()===OLD)return null;
@@ -89,8 +90,10 @@ window.__supplyWorkspaceTopbar=topBar;
 async function selectStore(next){
  if(next===current())return;
  const prev=current();
- if(prev===OLD && (cache.products?.length||cache.suppliers?.length))
+ if(prev===OLD && (cache.products?.length||cache.suppliers?.length)){
    originalSnapshot=clone(cache);
+   window.__supplyLegacyCache=originalSnapshot;
+ }
  closeModal();
  window.__supplyStoreChoose(next);
  supplyCloudFresh=false;
