@@ -1,0 +1,39 @@
+name: Probe legacy Supply migration access
+on:
+  push:
+    paths:
+      - '.github/workflows/supply-legacy-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check legacy API availability without exposing data
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request, json
+          root='https://amazon-supply-workbench-free.chongyu0502.workers.dev'
+          for suffix in ['/api/bootstrap','/']:
+              try:
+                  req=urllib.request.Request(root+suffix,headers={'Accept':'application/json' if suffix!='/ ' else 'text/html','User-Agent':'AmazonSupplyMigrationAudit/1.0'})
+                  with urllib.request.urlopen(req,timeout=20) as resp:
+                      status=resp.status
+                      typ=resp.headers.get('content-type','')
+                      raw=resp.read(5000000)
+                  print('CHECK',suffix,'http_status',status,'content_type',typ,'bytes_read',len(raw))
+                  if suffix=='/api/bootstrap':
+                      try:
+                          data=json.loads(raw)
+                          if isinstance(data,dict):
+                              for key in ['products','inventory','suppliers','purchase_orders','materials','production_orders','outbound_orders','ledger']:
+                                  val=data.get(key)
+                                  print('COUNT',key,len(val) if isinstance(val,list) else 'missing')
+                          else: print('STRUCTURE',type(data).__name__)
+                      except Exception as error: print('STRUCTURE','not-json')
+              except Exception as e:
+                  print('CHECK',suffix,'error_type',type(e).__name__)
+          PY
