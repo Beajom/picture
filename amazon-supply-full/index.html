@@ -598,6 +598,11 @@ body{background:#f4f7fb}
   };
   window.fetch=async (resource, init={})=>{
     const text=typeof resource==="string"?resource:(resource&&resource.url)||"";
+    // Secondary shops may NEVER access the old Cloudflare API, including through older embedded scripts.
+    if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=="__legacy__" &&
+      (text.startsWith("/api/") || text.startsWith(proxy) || text.startsWith(window.__legacyOrigin+"/api/"))){
+      return new Response(JSON.stringify({error:"当前是独立 Supabase 店铺，此功能尚未适配。已阻止误访问原 Cloudflare 店铺。"}),{status:409,headers:{"content-type":"application/json"}});
+    }
     let redirected=text;
     if(text.startsWith("/api/"))redirected=proxy+text.slice(4);
     else if(text.startsWith(proxy))redirected=text;
@@ -664,6 +669,8 @@ function supplyCacheUser(){
 }
 function persistCache(){
   try{
+    // Each secondary shop has its own Supabase dataset; never overwrite the legacy cache.
+    if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__')return;
     const safe=normalizeCache(cache);
     // Only persist snapshots after a successful server response.
     if(!supplyCloudFresh)return;
@@ -703,6 +710,12 @@ function parentSkuOf(parent,rows=[]){return rows.find(x=>String(x.parent_sku||''
 function toastMsg(t){toast.textContent=t;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),1800)}
 async function api(path,opt={}){
   const method=String(opt.method||'GET').toUpperCase(), attempts=method==='GET'?2:1;
+  // Both stores use the same interface. All non-legacy requests must stay inside their Supabase tenant.
+  if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__'){
+    if(!window.__supplyWorkspaceApi)throw Error('店铺业务模块尚未加载，已阻止操作');
+    if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh)throw Error('请先完成当前店铺云端同步，已阻止写入');
+    return window.__supplyWorkspaceApi(path,opt);
+  }
   if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh){
     // Prevent stale cached purchases, inventory or outbound documents from becoming authoritative.
     if(supplyBootPromise && supplyCloudSyncing){
@@ -743,13 +756,20 @@ function setCloudSyncStatus(ok,message=''){
   }
 }
 async function load(force=false){
+  // Use the current shop's own records; never fetch Cloudflare data into a Supabase shop.
+  if(window.__supplyCurrentStore?.() && window.__supplyCurrentStore()!=='__legacy__'){
+    if(!window.__supplyWorkspaceLoad)throw Error('店铺业务模块尚未加载');
+    return window.__supplyWorkspaceLoad(force);
+  }
   // Single-flight: avoid repeated full bootstrap downloads when opening tabs/routes.
   if(supplyBootPromise)return supplyBootPromise;
   supplyCloudSyncing=true;
   if(!supplyCloudFresh)setCloudSyncStatus(false,'正在校验云端最新数据…');
   supplyBootPromise=(async()=>{
     // The legacy Cloudflare API is still the authority for inventory and purchase records.
+    const selectedStore=window.__supplyCurrentStore?.()||'__legacy__';
     const fresh=normalizeCache(await api('/bootstrap?fresh='+Date.now()));
+    if((window.__supplyCurrentStore?.()||'__legacy__')!==selectedStore)return fresh;
     cache=fresh;
     lastCloudSync=Date.now();
     supplyCloudFresh=true;
@@ -791,7 +811,8 @@ async function supplyFastBoot(){
     const uid=session?.data?.session?.user?.id;
     if(uid){
       window.__supplyAuthUserId=uid;
-      const snapshot=supplyReadSnapshot(uid);
+      const shop=window.__supplyCurrentStore?.()||'__legacy__';
+      const snapshot=shop==='__legacy__'?supplyReadSnapshot(uid):null;
       if(snapshot){
         cache=snapshot.cache;
         lastCloudSync=snapshot.time;
@@ -828,7 +849,9 @@ function render(){
   }
   try{
     const fn=typeof views[route]==='function'?views[route]:views.dashboard;
-    root.innerHTML=fn();
+    const inner=fn();
+    const shopBar=window.__supplyWorkspaceTopbar?.()||window.__supplyStoreTopbar?.()||'';
+    root.innerHTML=shopBar+inner;
     if(!supplyCloudFresh){
       root.insertAdjacentHTML('afterbegin',
         '<div role="status" style="padding:11px 14px;margin-bottom:12px;background:#fff7e8;border:1px solid #e9c88e;border-radius:9px;color:#855e16;font-size:12px;line-height:1.7">当前显示的是最近一次保存在本机的记录，<b>不是实时库存</b>。系统正在后台同步；同步完成前采购、出库、库存调整等写入操作已暂停。 <button class="btn" style="padding:4px 9px;margin-left:8px" onclick="refresh()">立即刷新</button></div>');
@@ -2610,7 +2633,8 @@ window.receiveMaterialPurchase=async function(id){
 /* MATERIAL_PURCHASE_JS_BUNDLE_END */
 supplyFastBoot()
 </script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-5"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-6"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261207-1"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="/outbound-multi.css?v=20261207-edit-v6">
 <script src="/outbound-multi-ui.js?v=20261207-edit-v6"></script>
