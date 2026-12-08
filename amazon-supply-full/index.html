@@ -894,7 +894,7 @@ function render(){
     }
   }
 }
-function parentGroups(productsPageOnly=false){const m=new Map();cache.products.filter(p=>!productsPageOnly||showArchivedProducts||!Number(p.archived)).forEach(p=>{const k=p.parent_asin||'未设置父ASIN';if(!m.has(k))m.set(k,[]);m.get(k).push(p)});return [...m].map(([parent,rows])=>({parent,rows:rows.sort((a,b)=>(a.color||'').localeCompare(b.color||'','zh-CN')||sizeRank(a.size)-sizeRank(b.size)),model:model(rows[0]),name:rows[0]?.product_name||''}))}
+function parentGroups(productsPageOnly=false){const m=new Map();cache.products.filter(p=>!Number(p.archived)||(productsPageOnly&&showArchivedProducts)).forEach(p=>{const k=p.parent_asin||'未设置父ASIN';if(!m.has(k))m.set(k,[]);m.get(k).push(p)});return [...m].map(([parent,rows])=>({parent,rows:rows.sort((a,b)=>(a.color||'').localeCompare(b.color||'','zh-CN')||sizeRank(a.size)-sizeRank(b.size)),model:model(rows[0]),name:rows[0]?.product_name||''}))}
 function inventoryQty(pid){return Number(cache.inventory.find(x=>x.product_id===pid)?.available_qty||0)}
 function inventoryValueTotal(){
   return cache.products.reduce((sum,p)=>sum+inventoryQty(p.id)*Number(p.untaxed_price||0),0)
@@ -977,7 +977,7 @@ function openInventoryVisibilityManager(){
 }
 
 function lowStockRows(){
-  return cache.products.map(p=>{
+  return cache.products.filter(p=>!Number(p.archived)).map(p=>{
     const qty=inventoryQty(p.id),safety=inventorySafety(p.id),alert=inventoryAlertInfo(p);
     const suggested=safety>0?Math.max(0,Math.ceil(safety*2-qty)):null;
     return {p,qty,safety,alert,suggested}
@@ -1229,7 +1229,7 @@ inventory(){
       return '<div class="inventory-model" data-inventory-model="'+esc(key)+'">'+
         '<div class="inventory-head" onclick="toggleInventoryModel(\''+esc(key)+'\')" style="cursor:pointer;user-select:none">'+
           '<div class="row"><img class="thumb" src="'+esc(g.rows[0]?.resolved_parent_image_url||g.rows[0]?.parent_image_url||g.rows[0]?.resolved_image_url||g.rows[0]?.image_url||'')+'" loading="lazy"><div><b style="font-size:18px">'+esc(g.model)+'</b><div>'+esc(g.name)+'</div><div class="small muted">'+esc(g.parent)+'</div></div></div>'+
-          '<div class="row" style="gap:12px"><div><span class="muted small">型号小计</span><b style="font-size:22px;margin-left:8px">'+total.toLocaleString()+' 双</b></div><button class="btn inventory-toggle" type="button" data-toggle-model="'+esc(key)+'" onclick="event.stopPropagation();toggleInventoryModel(\''+esc(key)+'\')">'+(isCollapsed?'展开':'收起')+' <span style="display:inline-block;transform:rotate('+(isCollapsed?'0':'180')+'deg);transition:.2s">⌄</span></button></div>'+
+          '<div class="row" style="gap:12px"><div><span class="muted small">型号小计</span><b style="font-size:22px;margin-left:8px">'+total.toLocaleString()+' 双</b></div><button type="button" class="btn danger" data-parent="'+esc(g.parent)+'" onclick="event.stopPropagation();archiveInventoryModel(this)" title="将无库存型号移出正常列表，历史业务不删除">删除型号</button><button class="btn inventory-toggle" type="button" data-toggle-model="'+esc(key)+'" onclick="event.stopPropagation();toggleInventoryModel(\''+esc(key)+'\')">'+(isCollapsed?'展开':'收起')+' <span style="display:inline-block;transform:rotate('+(isCollapsed?'0':'180')+'deg);transition:.2s">⌄</span></button></div>'+
         '</div>'+
         '<div class="inventory-colors" data-model-body="'+esc(key)+'" style="'+(isCollapsed?'display:none;':'')+'">'+
           Object.entries(colors).map(([color,rows])=>{
@@ -1239,7 +1239,7 @@ inventory(){
               '<div class="size-list">'+
                 '<div class="variant-toolbar"><div class="variant-state"><span class="variant-dot"></span><span>'+(colorHidden?'已隐藏 · 库存数据保留':'显示中 · 正常参与库存展示')+'</span></div>'+
                 '<button type="button" class="variant-hide-btn" data-parent="'+esc(g.parent)+'" data-color="'+esc(color)+'" onclick="event.stopPropagation();setColorVariantHiddenFromButton(this,'+(colorHidden?'false':'true')+')">'+(colorHidden?'↩ 恢复显示':'隐藏此颜色')+'</button></div>'+
-                rows.sort((a,b)=>sizeRank(a.size)-sizeRank(b.size)).map(p=>'<div class="size-row" style="grid-template-columns:55px 80px 1fr 45px"><span><b>'+esc(p.size)+'</b></span><strong>'+inventoryQty(p.id).toLocaleString()+'</strong><span>'+inventoryAlertInline(p)+'</span><button class="link" onclick="adjustStock(\''+p.id+'\')">调整</button></div>').join('')+
+                rows.sort((a,b)=>sizeRank(a.size)-sizeRank(b.size)).map(p=>'<div class="size-row" style="grid-template-columns:48px 62px minmax(75px,1fr) 42px 42px"><span><b>'+esc(p.size)+'</b></span><strong>'+inventoryQty(p.id).toLocaleString()+'</strong><span>'+inventoryAlertInline(p)+'</span><button class="link" type="button" onclick="adjustStock(\''+p.id+'\')">调整</button><button class="link" type="button" style="color:#dc2626" data-product-id="'+esc(p.id)+'" onclick="archiveInventorySku(this)">删除</button></div>').join('')+
               '</div></div>'
           }).join('')+
         '</div></div>'
@@ -1268,6 +1268,45 @@ inventoryReports(){
   '</div>'+
   '<div class="panel"><div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #edf1f5"><b>库存报告历史</b><button class="btn" onclick="loadInventoryReportPage()">刷新列表</button></div><div id="inventoryReportHistory"><div class="empty">正在加载…</div></div></div>'
 }
+}
+const inventoryArchiveBusy = new Set();
+async function archiveInventoryRows(rows, description, button){
+  if(!rows?.length)return toastMsg('没有可删除的商品');
+  const stock=rows.reduce((sum,p)=>sum+inventoryQty(p.id),0);
+  if(stock!==0)return toastMsg('该型号或 SKU 仍有 '+stock+' 双库存，不能删除');
+  const store=window.__supplyCurrentStore?.()||'__legacy__';
+  const ids=rows.map(p=>p.id);
+  if(ids.some(id=>inventoryArchiveBusy.has(id)))return;
+  if(!window.__supplyArchiveInventoryProducts)return toastMsg('店铺删除功能尚未载入，请刷新后重试');
+  if(!confirm('确认删除 '+description+'？\\n\\n将从正常商品和库存列表移除，原采购单、出库单及库存流水会保留。\\n可在「商品 / ASIN → 显示已归档」中恢复。'))return;
+  ids.forEach(id=>inventoryArchiveBusy.add(id));
+  if(button){button.disabled=true;button.textContent='正在删除…'}
+  try{
+    const result=await window.__supplyArchiveInventoryProducts(ids);
+    if(!result?.ok||result.action!=='archived'||Number(result.count)!==ids.length)throw Error('云端未确认全部归档');
+    if((window.__supplyCurrentStore?.()||'__legacy__')===store){
+      for(const p of cache.products)if(ids.includes(p.id)){p.archived=1;p.archived_at=new Date().toISOString()}
+      window.__supplyWorkspacePersistCurrentSnapshot?.();
+      render();
+      toastMsg(description+' 已从正常列表移除，历史记录已保留');
+    }
+  }catch(err){toastMsg('删除失败：'+(err.message||err))}
+  finally{
+    ids.forEach(id=>inventoryArchiveBusy.delete(id));
+    if(button?.isConnected){button.disabled=false;button.textContent=ids.length>1?'删除型号':'删除'}
+  }
+}
+function archiveInventoryModel(button){
+  const parent=String(button?.dataset?.parent||'');
+  const rows=cache.products.filter(p=>String(p.parent_asin||'')===parent&&!Number(p.archived));
+  if(!rows.length)return toastMsg('该型号已归档');
+  return archiveInventoryRows(rows,'型号 '+(model(rows[0])||parent)+'（'+rows.length+' 个 SKU）',button);
+}
+function archiveInventorySku(button){
+  const id=String(button?.dataset?.productId||'');
+  const product=cache.products.find(p=>p.id===id&&!Number(p.archived));
+  if(!product)return toastMsg('该 SKU 已归档或不存在');
+  return archiveInventoryRows([product],'SKU '+product.sku,button);
 }
 function getCollapsedInventoryModels(){try{return new Set(JSON.parse(localStorage.getItem('inventoryCollapsedModels')||'[]'))}catch(e){return new Set()}}
 function saveCollapsedInventoryModels(set){try{localStorage.setItem('inventoryCollapsedModels',JSON.stringify([...set]))}catch(e){}}
