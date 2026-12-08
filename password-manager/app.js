@@ -331,7 +331,7 @@ function lockVault(showMessage) {
   currentEnvelope = null;
   selectedId = null;
   editingId = null;
-  pendingEntryCategory=null;
+  pendingEntryCategory=null;categoryMoveId=null;
   closeDialog('entryCategorySheet');
   document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
   $('detailFields').replaceChildren();
@@ -531,6 +531,7 @@ function closeDialog(id) {
   if (dialog && dialog.open) dialog.close();
 }
 let pendingEntryCategory=null;
+let categoryMoveId=null;
 function entryCategoryGlyph(category){
   const icon=document.createElement('span');
   icon.className='category-icon tone-'+categories.indexOf(category);
@@ -578,6 +579,8 @@ function renderEntryCategoryOptions(){
 function openEntryCategorySheet(){
   if(!masterKey||!$('entryDialog').open||$('entryCategorySheet').open)return;
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  categoryMoveId=null;
+  $('categorySheetTitle').textContent='选择分类';$('categorySheetDescription').textContent='为账号选择合适的分类，方便日后查找。';$('categorySheetConfirm').textContent='确认分类';
   pendingEntryCategory=$('entryCategory').value||categories[0];
   renderEntryCategoryOptions();
   $('entryCategoryTrigger').setAttribute('aria-expanded','true');
@@ -586,14 +589,38 @@ function openEntryCategorySheet(){
 $('entryCategoryTrigger').addEventListener('click',openEntryCategorySheet);
 $('categorySheetClose').addEventListener('click',()=>closeDialog('entryCategorySheet'));
 $('categorySheetCancel').addEventListener('click',()=>closeDialog('entryCategorySheet'));
-$('categorySheetConfirm').addEventListener('click',()=>{
-  if(!masterKey||!$('entryDialog').open||!categories.includes(pendingEntryCategory))return;
-  $('entryCategory').value=pendingEntryCategory;
-  syncEntryCategory();
-  closeDialog('entryCategorySheet');
+$('moveEntryCategory').addEventListener('click',()=>{
+  if(busy||!masterKey||!$('detailDialog').open||$('entryCategorySheet').open)return;
+  const record=records.find(item=>item.id===selectedId);
+  if(!record)return;
+  categoryMoveId=record.id;pendingEntryCategory=record.category;
+  $('categorySheetTitle').textContent='移动分类';$('categorySheetDescription').textContent='选择目标分类，仅调整分类，不修改账号、密码或备注。';$('categorySheetConfirm').textContent='确认移动';
+  renderEntryCategoryOptions();openDialog('entryCategorySheet');
+});
+$('categorySheetConfirm').addEventListener('click',async()=>{
+  if(!masterKey||busy||!categories.includes(pendingEntryCategory))return;
+  if(categoryMoveId!==null){
+    if(!$('detailDialog').open)return;
+    const id=categoryMoveId,target=pendingEntryCategory,record=records.find(item=>item.id===id);
+    if(!record)return;
+    if(record.category===target){closeDialog('entryCategorySheet');return;}
+    const confirmButton=$('categorySheetConfirm');confirmButton.disabled=true;
+    const epoch=vaultEpoch;
+    try{
+      await saveRecords(records.map(item=>item.id===id?{...item,category:target,updated:new Date().toISOString()}:item));
+      if(!masterKey||epoch!==vaultEpoch)return;
+      closeDialog('entryCategorySheet');closeDialog('detailDialog');selectedId=null;
+      toast('已移动至「'+categoryLabel(target)+'」');
+      cloudSchedule(100);
+    }catch(error){toast(error.message||'移动失败，原数据已保留');lockVault(false);}
+    finally{confirmButton.disabled=false;}
+    return;
+  }
+  if(!$('entryDialog').open)return;
+  $('entryCategory').value=pendingEntryCategory;syncEntryCategory();closeDialog('entryCategorySheet');
 });
 $('entryCategorySheet').addEventListener('close',()=>{
-  pendingEntryCategory=null;
+  pendingEntryCategory=null;categoryMoveId=null;
   $('entryCategoryTrigger').setAttribute('aria-expanded','false');
   $('entryCategoryOptions').replaceChildren();
   if(masterKey&&$('entryDialog').open)$('entryCategoryTrigger').focus({preventScroll:true});

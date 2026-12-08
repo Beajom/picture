@@ -12,12 +12,12 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=10">
+  <link rel="stylesheet" href="./style.css?v=11">
   <title>PassVault · 密码管家</title>
   <script src="./install-v3.js"></script>
   <script src="./sync-core.js" defer></script>
   <script src="./sync-transport.js" defer></script>
-  <script src="./app.js?v=10" defer></script>
+  <script src="./app.js?v=11" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -140,7 +140,7 @@
             <button id="lockFromSettings" class="setting-action" type="button"><span>立即锁定保险箱</span><b>›</b></button>
           </div>
           <div class="settings-card">
-            <div class="settings-title">多设备加密同步 · V3.4</div><p class="settings-desc" id="cloudStatus" role="status" aria-live="polite">未登录云同步，本机仍可离线使用</p><button id="cloudConnect" type="button" class="setting-action"><span>创建 / 登录云账户<small>首次使用必须先创建账户</small></span><b>›</b></button><button id="cloudNow" type="button" class="setting-action" hidden><span>立即同步<small>已登录并解锁时自动检查</small></span><b>↻</b></button><button id="cloudMerge" type="button" class="setting-action" hidden><span>合并本机与云端保险箱<small>保留双方账号，不覆盖冲突记录</small></span><b>⇄</b></button><button id="cloudExport" type="button" class="setting-action" hidden><span>导出云端密文备份<small>用于冲突处理</small></span><b>↓</b></button><button id="cloudDisconnect" type="button" class="setting-action" hidden><span>退出云同步<small>保留本机保险箱</small></span><b>›</b></button></div><div class="settings-card"><div class="settings-title">数据备份</div>
+            <div class="settings-title">多设备加密同步 · V3.5</div><p class="settings-desc" id="cloudStatus" role="status" aria-live="polite">未登录云同步，本机仍可离线使用</p><button id="cloudConnect" type="button" class="setting-action"><span>创建 / 登录云账户<small>首次使用必须先创建账户</small></span><b>›</b></button><button id="cloudNow" type="button" class="setting-action" hidden><span>立即同步<small>已登录并解锁时自动检查</small></span><b>↻</b></button><button id="cloudMerge" type="button" class="setting-action" hidden><span>合并本机与云端保险箱<small>保留双方账号，不覆盖冲突记录</small></span><b>⇄</b></button><button id="cloudExport" type="button" class="setting-action" hidden><span>导出云端密文备份<small>用于冲突处理</small></span><b>↓</b></button><button id="cloudDisconnect" type="button" class="setting-action" hidden><span>退出云同步<small>保留本机保险箱</small></span><b>›</b></button></div><div class="settings-card"><div class="settings-title">数据备份</div>
             <p class="settings-desc">备份文件只包含加密数据。换设备时，用同一个主密码恢复。</p>
             <button id="exportBackup" class="setting-action" type="button"><span>导出加密备份 <small>保存 .vault.json 文件</small></span><b>↓</b></button>
             <button id="mergeBackupExport" type="button" class="setting-action"><span>导出合并前本机备份<small>仅在完成过合并后可用</small></span><b>↓</b></button><button id="restoreFromSettings" class="setting-action" type="button"><span>恢复加密备份 <small>验证主密码后再导入</small></span><b>↑</b></button>
@@ -188,7 +188,7 @@
   <dialog id="detailDialog" class="modal">
     <div class="modal-heading"><div><div class="eyebrow">SECURE RECORD</div><h2 id="detailTitle">账号详情</h2></div><button type="button" class="close-button" data-close="detailDialog">×</button></div>
     <div id="detailFields" class="detail-fields"></div>
-    <div class="modal-actions"><button id="deleteEntry" type="button" class="danger-button">删除</button><button id="editEntry" type="button" class="primary-button">编辑</button></div>
+    <div class="modal-actions detail-actions"><button id="deleteEntry" type="button" class="danger-button">删除</button><button id="moveEntryCategory" type="button" class="secondary-button">移动分类</button><button id="editEntry" type="button" class="primary-button">编辑</button></div>
   </dialog>
 
   <dialog id="restoreDialog" class="modal">

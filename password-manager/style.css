@@ -12,3 +12,5 @@
 #cloudStatus{background:#edf5f2;border-radius:12px;padding:10px 12px;color:#345f56;overflow-wrap:anywhere}#cloudRestoreAtGate{margin-top:12px}#cloudMasterWrap[hidden]{display:none!important}
 
 .cloud-remember{display:flex!important;align-items:center;gap:8px;font-size:12px;line-height:1.5;margin:12px 0}.cloud-remember input{width:18px!important;height:18px!important;min-height:0!important;flex:none}#cloudRegister{margin:10px 0 3px;min-height:45px}#cloudError{overflow-wrap:anywhere;white-space:pre-line}
+
+.detail-actions{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px}.detail-actions button{min-width:0;padding-left:8px;padding-right:8px;white-space:nowrap}
