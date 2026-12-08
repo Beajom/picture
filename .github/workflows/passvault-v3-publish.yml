@@ -107,20 +107,14 @@ jobs:
           set -euo pipefail
           URL="https://passvault-cloud-sync.chongyu0502.workers.dev"
           ok=0
-          for i in $(seq 1 12); do
-            if curl -fsS "$URL/health" -o /tmp/pv-health && grep -q '"app":"passvault"' /tmp/pv-health && curl -fsS "$URL/" -o /tmp/pv-index && grep -q 'cloudRestoreAtGate' /tmp/pv-index; then
+          for i in $(seq 1 15); do
+            NONCE="$(date +%s)-$i"
+            if curl -fsS -H 'Cache-Control: no-cache' "$URL/health?t=$NONCE" -o /tmp/pv-health && grep -q '"version":"3.4"' /tmp/pv-health && curl -fsS -H 'Cache-Control: no-cache' "$URL/?t=$NONCE" -o /tmp/pv-index && cmp -s /tmp/pv-index password-manager/index.html && curl -fsS -H 'Cache-Control: no-cache' "$URL/app.js?v=10&t=$NONCE" -o /tmp/pv-app && cmp -s /tmp/pv-app password-manager/app.js && curl -fsS "$URL/sync-core.js?t=$NONCE" -o /tmp/pv-core && cmp -s /tmp/pv-core password-manager/sync-core.js && curl -fsS "$URL/sync-transport.js?t=$NONCE" -o /tmp/pv-transport && cmp -s /tmp/pv-transport password-manager/sync-transport.js; then
               ok=1; break
             fi
             sleep 3
           done
           test "$ok" = 1
-          grep -q 'cloudRestoreAtGate' /tmp/pv-index
-          curl -fsS "$URL/app.js?v=10" -o /tmp/pv-app
-          cmp /tmp/pv-app password-manager/app.js
-          curl -fsS "$URL/sync-core.js" -o /tmp/pv-core
-          cmp /tmp/pv-core password-manager/sync-core.js
-          curl -fsS "$URL/sync-transport.js" -o /tmp/pv-transport
-          cmp /tmp/pv-transport password-manager/sync-transport.js
           echo "Verified PassVault 3.4 web at $URL"
       - name: Test two independent browser sessions with synthetic records
         env:
