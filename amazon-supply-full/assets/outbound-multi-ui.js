@@ -204,7 +204,7 @@ function setup(){
       if(!confirm('确认一次性出库 '+d.items.length+' 行SKU、'+fmt(total)+' 双、'+boxes+' 箱？\n提交后将按每个SKU扣减云端库存并生成对应流水。'))return;
       btn.disabled=true;btn.textContent='正在保存并核对库存…';
       const result=await api('/outbound-orders',{method:'POST',body:JSON.stringify(d)});
-      closeModal();await refresh();toastMsg('出库成功：'+result.total_qty+' 双 / '+result.box_count+' 箱')
+      closeModal();render();toastMsg('出库成功：'+result.total_qty+' 双 / '+result.box_count+' 箱'+(result.needs_inventory_refresh?'；请刷新库存核对':''))
     }catch(err){
       const error=$('#outmulti-error');if(error){error.hidden=false;error.textContent=err.message}
       toastMsg('出库失败：'+err.message);btn.disabled=false;btn.textContent='确认整票出库'
