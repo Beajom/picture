@@ -36,7 +36,7 @@ window.__supplyWorkspaceRestoreSnapshot=(uid,store)=>{
 };
 const keys=["products","inventory","suppliers","purchase_orders","materials","production_orders","outbound_orders","ledger"];
 const clone=data=>normalizeCache(data);
-const user=async()=>{if(!db)throw Error("Supabase 登录不可用");const {data,error}=await db.auth.getUser();if(error||!data.user)throw Error("请先登录 Bsera Supabase 账号");return data.user;};
+const user=async()=>{if(!db)throw Error("Supabase 登录不可用");const {data,error}=await db.auth.getSession();if(error||!data?.session?.user)throw Error("请先登录 Bsera Supabase 账号");return data.session.user;};
 const moneyValue=x=>{const n=Number(x);if(!Number.isFinite(n)||n<0)throw Error("数量或价格无效");return n;};
 const fail=e=>{throw e instanceof Error?e:new Error(e?.message||String(e))};
 const check=o=>{if(o.error)fail(o.error);return o.data};
@@ -163,13 +163,40 @@ async function readDoc(section,id){
  return {...x.data,id:x.id};
 }
 async function removeDoc(section,id){
- check(await db.from("supply_v2_business_records").delete().eq("store_id",current()).eq("section",section).eq("id",id).select("id"));
+ check(await db.from("supply_v2_business_records").delete().eq("store_id",physicalStore()).eq("section",section).eq("id",id).select("id"));
  return {ok:true};
 }
-async function editStock(productId,change,reason){
- const delta=Number(change);if(!Number.isInteger(delta)||delta===0)throw Error("调整数量必须是非零整数");
- const r=await db.rpc("supply_v2_adjust_inventory",{p_store:physicalStore(),p_product:productId,p_delta:delta,p_reason:reason||"库存调整"});
- return {ok:true,available_qty:check(r)};
+async function editStock(productId,change,reason,note,requestId){
+ const delta=Number(change);
+ if(!Number.isSafeInteger(delta)||delta===0||Math.abs(delta)>1000000)throw Error("调整数量必须为非零整数（不超过100万）");
+ const req=requestId||crypto.randomUUID();
+ const store=current();
+ const response=check(await db.rpc("supply_v2_adjust_inventory_quick",{
+   p_store:physicalStore(store),p_product:productId,p_delta:delta,
+   p_reason:reason||"库存调整",p_note:note||"",p_request_id:req
+ }));
+ if(!response?.ok||!Number.isInteger(Number(response.available_qty)))throw Error("云端未确认库存保存");
+ // The transaction has already committed. Only patch the affected SKU; never reload all sections.
+ if(current()===store){
+   const qty=Number(response.available_qty);
+   const p=cache.products.find(x=>x.id===productId);
+   if(p)p.inventory=qty;
+   let inv=cache.inventory.find(x=>x.product_id===productId);
+   if(!inv){inv={id:productId,product_id:productId,available_qty:qty,safety_stock:p?.safety_stock||0};cache.inventory.push(inv)}
+   inv.available_qty=qty;
+   if(!response.already){
+     cache.ledger.unshift({
+       id:response.movement_id,product_id:productId,sku:response.sku||p?.sku||"",
+       qty_change:delta,delta,balance_after:qty,
+       business_type:reason||"库存调整",notes:note||"",
+       created_at:response.created_at,movement_date:response.created_at,
+       reference_no:"库存调整"
+     });
+   }
+   if(cache.ledger.length>1250)cache.ledger.length=1250;
+   window.__supplyWorkspacePersistCurrentSnapshot?.();
+ }
+ return response;
 }
 async function productMutate(path,method,data){
  const id=path.split("/")[2],store=physicalStore();
@@ -249,6 +276,17 @@ async function docHandler(path,method,d){
  }
  throw Error("不支持的请求方式");
 }
+// These routes enforce current-store ownership and validity directly in Postgres/RLS.
+window.__supplyCanWriteWithoutBootstrap=function(path,method){
+ const route=new URL(path,"https://shop.invalid").pathname;
+ const verb=String(method||"GET").toUpperCase();
+ if(!["POST","PUT","PATCH","DELETE"].includes(verb))return false;
+ return route==="/inventory/adjust"||
+   route==="/inventory/safety-stock"||
+   route==="/inventory/visibility"||
+   /^\/(suppliers|materials)(\/|$)/.test(route)||
+   /^\/products(\/|$)/.test(route);
+};
 window.__supplyWorkspaceApi=async(path,opt={})=>{
  const store=physicalStore();
  if(!store)throw Error("没有选中有效店铺");
@@ -320,7 +358,7 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
    throw Error('包材采购单的到货联动或附件操作尚未迁移，已阻止修改');
  }
 
- if(route==="/inventory/adjust"&&method==="POST")return editStock(d.product_id,d.qty_change,d.business_type||d.notes);
+ if(route==="/inventory/adjust"&&method==="POST")return editStock(d.product_id,d.qty_change,d.business_type,d.notes,d.request_id);
  if(route==="/inventory/safety-stock"&&method==="POST"){
   const n=Number(d.safety_stock);if(!Number.isInteger(n)||n<0)throw Error("安全库存必须是非负整数");
   check(await db.from("supply_v2_products").update({safety_stock:n}).eq("store_id",store).eq("id",d.product_id));
