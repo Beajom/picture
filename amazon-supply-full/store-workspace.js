@@ -324,6 +324,41 @@ window.__supplyCanWriteWithoutBootstrap=function(path,method){
    /^\/(suppliers|materials)(\/|$)/.test(route)||
    /^\/products(\/|$)/.test(route);
 };
+async function fastUpdateAffectedStock(ids,selectedShop){
+ const list=[...new Set((ids||[]).filter(Boolean))];
+ if(!list.length||current()!==selectedShop)return;
+ const store=physicalStore(selectedShop);
+ const [changed,ledger]=await Promise.all([
+   db.from("supply_v2_products").select("id,inventory").eq("store_id",store).in("id",list),
+   db.from("supply_v2_stock_movements").select("id,product_id,delta,reason,created_at,balance_after")
+     .eq("store_id",store).order("created_at",{ascending:false}).limit(80)
+ ]);
+ const rows=check(changed);
+ const moves=check(ledger);
+ if(rows.length!==list.length)throw Error("有SKU未能核对库存");
+ if(current()!==selectedShop)return;
+ for(const row of rows){
+   const product=cache.products.find(x=>x.id===row.id);
+   if(product)product.inventory=Number(row.inventory);
+   let inv=cache.inventory.find(x=>x.product_id===row.id);
+   if(!inv){inv={product_id:row.id,available_qty:Number(row.inventory),safety_stock:product?.safety_stock||0};cache.inventory.push(inv)}
+   else inv.available_qty=Number(row.inventory);
+ }
+ const existing=new Set(cache.ledger.map(x=>x.id));
+ for(const line of moves.slice().reverse()){
+   if(existing.has(line.id))continue;
+   cache.ledger.unshift({
+     id:line.id,product_id:line.product_id,
+     sku:cache.products.find(x=>x.id===line.product_id)?.sku||"",
+     qty_change:line.delta,delta:line.delta,balance_after:line.balance_after,
+     reason:line.reason,business_type:line.reason,notes:line.reason,
+     created_at:line.created_at,movement_date:line.created_at,reference_no:"库存业务"
+   });
+   existing.add(line.id);
+ }
+ if(cache.ledger.length>1250)cache.ledger.length=1250;
+ window.__supplyWorkspacePersistCurrentSnapshot?.();
+}
 window.__supplyWorkspaceApi=async(path,opt={})=>{
  const store=physicalStore();
  if(!store)throw Error("没有选中有效店铺");
@@ -408,13 +443,40 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
  }
  if(route.startsWith("/products")&&(method!=="GET"))return productMutate(route,method,d);
  if(route==="/outbound-orders"&&method==="POST"){
-   return check(await db.rpc("supply_v2_create_outbound",{p_store:store,p_payload:d}));
+   const selectedShop=current();
+   const saved=check(await db.rpc("supply_v2_create_outbound",{p_store:store,p_payload:d}));
+   if(current()===selectedShop){
+     if(!cache.outbound_orders.some(x=>x.id===saved.id))cache.outbound_orders.unshift(saved);
+     try{await fastUpdateAffectedStock((saved.items||[]).map(x=>x.product_id),selectedShop)}
+     catch(error){
+       supplyCloudFresh=false;setCloudSyncStatus(false);
+       saved.needs_inventory_refresh=true;
+       console.warn("出库已保存，库存增量刷新失败",error);
+     }
+   }
+   return saved;
  }
  if(route.startsWith("/outbound-orders/")&&method==="DELETE"){
    return check(await db.rpc("supply_v2_cancel_outbound",{p_store:store,p_outbound:route.split("/")[2]}));
  }
  if(route.startsWith("/production-orders/")&&route.endsWith("/advance")&&method==="POST"){
-   return check(await db.rpc("supply_v2_advance_production",{p_store:store,p_production:route.split("/")[2]}));
+   const selectedShop=current(),id=route.split("/")[2];
+   const result=check(await db.rpc("supply_v2_advance_production",{p_store:store,p_production:id}));
+   if(current()===selectedShop){
+     const prod=cache.production_orders.find(x=>x.id===id);
+     if(prod)prod.status=result.status;
+     if(result.status==="已入库"){
+       const order=cache.purchase_orders.find(x=>x.id===prod?.purchase_order_id);
+       if(order)order.status="已入库";
+       try{await fastUpdateAffectedStock((order?.items||[]).map(x=>x.product_id),selectedShop)}
+       catch(error){
+         supplyCloudFresh=false;setCloudSyncStatus(false);result.needs_inventory_refresh=true;
+         console.warn("生产入库已完成，增量同步失败",error);
+       }
+     }
+     window.__supplyWorkspacePersistCurrentSnapshot?.();
+   }
+   return result;
  }
  if(route==="/inventory-report/settings"&&method==="GET")return {enabled:0,frequency:"daily",time_local:"09:00",weekday:1,day_of_month:1,timezone:"Asia/Shanghai"};
  if(route==="/inventory-report/list"&&method==="GET")return {reports:[]};
@@ -430,17 +492,32 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
 if(window.__supplyOriginalProductsView)views.products=window.__supplyOriginalProductsView;
 // Product editing remains in the existing shop-aware extension; protect product deletion/restoration.
 const oldDelete=window.delProduct,oldRestore=window.restoreProduct,oldUploadParent=window.uploadParentImage;
+const fastProductBusy=new Set();
 window.delProduct=async function(id,button){
  if(!window.__supplyPrimaryMigrated&&current()===OLD)return oldDelete(id,button);
+ if(fastProductBusy.has(id))return;
  const p=cache.products.find(x=>x.id===id);
  if(!p)return;
- if(Number(cache.inventory.find(x=>x.product_id===id)?.available_qty||0)>0){toastMsg("该商品还有库存，不能删除");return}
- if(!confirm("归档 "+p.sku+"？历史记录不会删除，可随时恢复。"))return;
- try{await window.__supplyWorkspaceApi("/products/"+encodeURIComponent(id),{method:"DELETE"});await window.__supplyWorkspaceRefresh();render();toastMsg("已安全归档")}catch(e){toastMsg("归档失败："+e.message)}
+ if(Number(cache.inventory.find(x=>x.product_id===id)?.available_qty||0)>0){toastMsg("当前仍有库存，不能删除");return}
+ if(!confirm("归档 "+p.sku+"？采购、出库和库存流水不会被删除，可在已归档中恢复。"))return;
+ fastProductBusy.add(id);if(button){button.disabled=true;button.textContent="处理中…"}
+ try{
+   const out=await window.__supplyArchiveInventoryProducts([id]);
+   if(!out?.ok)throw Error("云端未确认归档");
+   p.archived=1;p.archived_at=new Date().toISOString();
+   window.__supplyWorkspacePersistCurrentSnapshot?.();render();toastMsg("归档成功，历史数据保留");
+ }catch(e){toastMsg("归档失败："+e.message)}
+ finally{fastProductBusy.delete(id);if(button?.isConnected){button.disabled=false;button.textContent="删除"}}
 };
 window.restoreProduct=async function(id,button){
  if(!window.__supplyPrimaryMigrated&&current()===OLD)return oldRestore(id,button);
- try{await window.__supplyWorkspaceApi("/products/"+encodeURIComponent(id)+"/restore",{method:"POST"});await window.__supplyWorkspaceRefresh();render();toastMsg("已恢复商品")}catch(e){toastMsg("恢复失败："+e.message)}
+ if(fastProductBusy.has(id))return;
+ fastProductBusy.add(id);if(button){button.disabled=true;button.textContent="恢复中…"}
+ try{
+   await window.__supplyWorkspaceApi("/products/"+encodeURIComponent(id)+"/restore",{method:"POST"});
+   render();toastMsg("商品已恢复");
+ }catch(e){toastMsg("恢复失败："+e.message)}
+ finally{fastProductBusy.delete(id);if(button?.isConnected){button.disabled=false;button.textContent="恢复"}}
 };
 // Images uploaded by either shop are stored directly in the tenant's Supabase Storage folder.
 window.uploadImage=async function(file,meta={}){
