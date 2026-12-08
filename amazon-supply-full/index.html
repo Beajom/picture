@@ -1278,7 +1278,7 @@ async function archiveInventoryRows(rows, description, button){
   const ids=rows.map(p=>p.id);
   if(ids.some(id=>inventoryArchiveBusy.has(id)))return;
   if(!window.__supplyArchiveInventoryProducts)return toastMsg('店铺删除功能尚未载入，请刷新后重试');
-  if(!confirm('确认删除 '+description+'？\\n\\n将从正常商品和库存列表移除，原采购单、出库单及库存流水会保留。\\n可在「商品 / ASIN → 显示已归档」中恢复。'))return;
+  if(!confirm('确认删除 '+description+'？\n\n将从正常商品和库存列表移除，原采购单、出库单及库存流水会保留。\n可在「商品 / ASIN → 显示已归档」中恢复。'))return;
   ids.forEach(id=>inventoryArchiveBusy.add(id));
   if(button){button.disabled=true;button.textContent='正在删除…'}
   try{
@@ -2705,7 +2705,7 @@ window.receiveMaterialPurchase=async function(id){
 window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-unified2"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261207-unified3"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261208-deletefix1"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi.css?v=20261207-edit-v6">
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261207-edit-v6"></script>
