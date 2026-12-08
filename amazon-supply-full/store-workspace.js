@@ -146,24 +146,44 @@ async function selectStore(next){
 }
 window.supplySelectStore=id=>selectStore(id);
 function toJSON(opt){if(!opt?.body)return {};try{return JSON.parse(opt.body)}catch(e){throw Error("数据格式不正确")}}
+function applyConfirmedDoc(section,record,expectedStore){
+ if(current()!==expectedStore)return;
+ const collection=cache[section];
+ if(!Array.isArray(collection))return;
+ const ix=collection.findIndex(x=>x.id===record.id);
+ const previous=ix<0?{}:collection[ix];
+ const merged={...previous,...record};
+ if(ix>=0)collection[ix]=merged;else collection.unshift(merged);
+ window.__supplyWorkspacePersistCurrentSnapshot?.();
+}
 async function saveDoc(section,data,id){
- const store=physicalStore(),owner=(await user()).id;
+ const selectedShop=current(),store=physicalStore(selectedShop);
  if(!sectionType(section))throw Error("不支持的业务记录类型");
  if(id){
-  let r=check(await db.from("supply_v2_business_records").update({data,updated_at:new Date().toISOString()})
+  const record=check(await db.from("supply_v2_business_records").update({data,updated_at:new Date().toISOString()})
    .eq("id",id).eq("store_id",store).eq("section",section).select("id").single());
-  return {...data,id:r.id};
+  const saved={...data,id:record.id};
+  applyConfirmedDoc(section,saved,selectedShop);
+  return saved;
  }
+ const owner=(await user()).id;
  const forcedId=/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(data.id||''))?data.id:crypto.randomUUID();
- const row=check(await db.from("supply_v2_business_records").insert({id:forcedId,owner_id:owner,store_id:store,section,data:{...data,id:forcedId}}).select("id").single());
- return {...data,id:row.id};
+ const record=check(await db.from("supply_v2_business_records").insert({id:forcedId,owner_id:owner,store_id:store,section,data:{...data,id:forcedId}}).select("id").single());
+ const saved={...data,id:record.id};
+ applyConfirmedDoc(section,saved,selectedShop);
+ return saved;
 }
 async function readDoc(section,id){
  const x=check(await db.from("supply_v2_business_records").select("id,data").eq("store_id",physicalStore()).eq("section",section).eq("id",id).single());
  return {...x.data,id:x.id};
 }
 async function removeDoc(section,id){
- check(await db.from("supply_v2_business_records").delete().eq("store_id",physicalStore()).eq("section",section).eq("id",id).select("id"));
+ const selectedShop=current();
+ check(await db.from("supply_v2_business_records").delete().eq("store_id",physicalStore(selectedShop)).eq("section",section).eq("id",id).select("id").single());
+ if(current()===selectedShop&&Array.isArray(cache[section])){
+   cache[section]=cache[section].filter(x=>x.id!==id);
+   window.__supplyWorkspacePersistCurrentSnapshot?.();
+ }
  return {ok:true};
 }
 async function editStock(productId,change,reason,note,requestId){
@@ -201,22 +221,39 @@ async function editStock(productId,change,reason,note,requestId){
 async function productMutate(path,method,data){
  const id=path.split("/")[2],store=physicalStore();
  if(method==="POST"&&path.endsWith("/restore")){
-  check(await db.from("supply_v2_products").update({archived_at:null}).eq("store_id",store).eq("id",id));
-  return {ok:true};
+  const chosen=current();
+  check(await db.from("supply_v2_products").update({archived_at:null,updated_at:new Date().toISOString()}).eq("store_id",store).eq("id",id).select("id").single());
+  if(current()===chosen){
+    const p=cache.products.find(x=>x.id===id);if(p){p.archived=0;p.archived_at=null;}
+    window.__supplyWorkspacePersistCurrentSnapshot?.();
+  }
+  return {ok:true,action:"restored"};
  }
  if(method==="DELETE"){
-  check(await db.from("supply_v2_products").update({archived_at:new Date().toISOString()}).eq("store_id",store).eq("id",id));
-  return {ok:true,action:"archived"};
+  return window.__supplyArchiveInventoryProducts([id]);
  }
  const cols=["parent_asin","parent_sku","child_asin","sku","internal_code","color","size","untaxed_price","tax_rate","safety_stock","image_url"];
  const out={};for(const k of cols)if(data[k]!==undefined)out[k]=data[k];
  if(data.product_name!==undefined)out.name=data.product_name;
+ const chosenShop=current();
+ let row;
  if(!id){
-  const row=check(await db.from("supply_v2_products").insert({...out,owner_id:(await user()).id,store_id:store,inventory:0}).select("id").single());
-  return {id:row.id};
+  row=check(await db.from("supply_v2_products").insert({...out,owner_id:(await user()).id,store_id:store,inventory:0}).select("id").single());
+ }else{
+  row=check(await db.from("supply_v2_products").update(out).eq("store_id",store).eq("id",id).select("id").single());
  }
- const row=check(await db.from("supply_v2_products").update(out).eq("store_id",store).eq("id",id).select("id").single());
- return {id:row.id};
+ if(current()===chosenShop){
+   const index=cache.products.findIndex(x=>x.id===row.id);
+   const before=index>=0?cache.products[index]:{};
+   const saved={...before,...out,id:row.id,product_name:out.name??before.product_name??"",archived:before.archived||0,hidden:before.hidden||0};
+   if(index>=0)cache.products[index]=saved;else cache.products.unshift(saved);
+   if(index<0)cache.inventory.push({id:row.id,product_id:row.id,available_qty:0,safety_stock:Number(out.safety_stock||0)});
+   else if(out.safety_stock!==undefined){
+     const inv=cache.inventory.find(x=>x.product_id===row.id);if(inv)inv.safety_stock=Number(out.safety_stock);
+   }
+   window.__supplyWorkspacePersistCurrentSnapshot?.();
+ }
+ return {id:row.id,...out};
 }
 function knownSupplier(id){return cache.suppliers.find(s=>s.id===id);}
 function knownProduct(id){return cache.products.find(p=>p.id===id);}
