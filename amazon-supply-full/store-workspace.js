@@ -432,6 +432,21 @@ window.deleteMaterialContractStamp=async function(){
  try{await window.__supplyWorkspaceApi('/material-contract-profile/stamp',{method:'DELETE'});await window.editMaterialContractProfile();toastMsg('公章已停用')}
  catch(e){toastMsg('操作失败：'+e.message)}
 };
+// Atomic archived-product removal. Stock and shop permission checks happen inside Postgres.
+window.__supplyArchiveInventoryProducts=async function(ids){
+ if(!Array.isArray(ids)||ids.length<1)throw Error('请选择商品');
+ const originalShop=current(),store=physicalStore(originalShop);
+ const response=await db.rpc('supply_v2_archive_inventory_products',{p_store:store,p_product_ids:ids});
+ const result=check(response);
+ if(current()!==originalShop)throw Error('操作期间切换了店铺，请重新查看');
+ return result;
+};
+window.__supplyWorkspacePersistCurrentSnapshot=function(){
+ const uid=window.__supplyAuthUserId;
+ if(!uid)return;
+ persistShopSnapshot(uid,current(),clone(cache));
+ window.__supplySyncItemsFromCache?.();
+};
 window.__supplyWorkspaceReady=true;
 // Start only after both the store selector and business adapters are installed.
 window.__supplyStartBoot?.();
