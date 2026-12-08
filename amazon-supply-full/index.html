@@ -1841,7 +1841,8 @@ async function advanceProduction(id){
   }else{
     toastMsg('状态已更新为 '+r.status);
   }
-  refresh()
+  render();
+  if(r.needs_inventory_refresh)toastMsg('入库成功，库存需要点击刷新核对');
 }
 function outboundModels(){return [...new Set(cache.products.map(p=>model(p)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}))}
 function outboundRowsByModel(m){return cache.products.filter(p=>model(p)===m)}
@@ -1957,8 +1958,8 @@ async function newOutbound(){
     const stock=inventoryQty(d.product_id);
     if(!d.product_id)throw new Error('请选择有库存的尺码');
     if(d.quantity<=0||d.quantity>stock)throw new Error('出库数量不能超过当前可用库存');
-    await api('/outbound-orders',{method:'POST',body:JSON.stringify(d)});
-    closeModal();refresh()
+    const result=await api('/outbound-orders',{method:'POST',body:JSON.stringify(d)});
+    closeModal();render();toastMsg(result.needs_inventory_refresh?'出库成功，请刷新核对库存':'出库单已保存，库存已核对')
   }
 }
 /* OUTBOUND_LEGACY_SAFE_FALLBACK_V5
