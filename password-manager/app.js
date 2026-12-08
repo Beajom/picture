@@ -13,6 +13,8 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const categories = ['电商平台','邮箱','金融与支付','社交媒体','办公软件','服务器与网站','供应商','个人生活','其他'];
 const categoryIcons = {'电商平台':'▣','邮箱':'✉','金融与支付':'◇','社交媒体':'◎','办公软件':'▤','服务器与网站':'⌘','供应商':'▥','个人生活':'♡','其他':'✦'};
+// Keep the original stored category ID for backward compatibility with existing encrypted vaults.
+function categoryLabel(category){return category==='供应商'?'政务与税务':category;}
 const filters = ['全部账号','收藏'].concat(categories);
 let dbPromise = null;
 let vaultEpoch=0;
@@ -420,7 +422,7 @@ function accountRow(record) {
   const title = document.createElement('strong');
   title.textContent = record.name;
   const subtitle = document.createElement('small');
-  subtitle.textContent = record.username || record.category;
+  subtitle.textContent = record.username || categoryLabel(record.category);
   copy.append(title, subtitle);
   main.append(icon, copy);
   main.addEventListener('click', () => openDetail(record.id));
@@ -445,7 +447,7 @@ function renderList(container, list, emptyTitle, emptyMessage) {
   }
   list.forEach(record => container.append(accountRow(record)));
 }
-const categoryDesign={"电商平台":["#e6f0ff","#416ca9","店铺与购物","<path d='M4 8h16l-1 12H5L4 8Z'/><path d='M8 9V6a4 4 0 0 1 8 0v3'/>"],"邮箱":["#e3f2ef","#278174","邮件与通讯","<rect x='3' y='5' width='18' height='14' rx='3'/><path d='m4 7 8 6 8-6'/>"],"金融与支付":["#fff0df","#a96b32","银行与支付","<rect x='3' y='5' width='18' height='14' rx='3'/><path d='M3 10h18M7 15h4'/>"],"社交媒体":["#f1eafd","#8664ad","社交与聊天","<path d='M20 11a8 8 0 0 1-8 8H5l2-4a8 8 0 1 1 13-4Z'/><path d='M8 11h.01M12 11h.01M16 11h.01' stroke-width='3'/>"],"办公软件":["#e8eff5","#4f7891","效率与工作","<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M9 8h6M9 12h6M9 16h4'/>"],"服务器与网站":["#e8edf9","#576ba5","域名与云服务","<rect x='3' y='4' width='18' height='7' rx='2'/><rect x='3' y='13' width='18' height='7' rx='2'/><path d='M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6'/>"],"供应商":["#f6eee4","#9a7746","采购与合作","<path d='m3 7 9-4 9 4v10l-9 4-9-4V7Z'/><path d='m3 7 9 4 9-4M12 11v10M7.5 5l9 4'/>"],"个人生活":["#fbe9eb","#ae6371","日常与个人","<path d='M20 8c0-4-5-5-8-1-3-4-8-3-8 1 0 5 8 11 8 11s8-6 8-11Z'/>"],"其他":["#e9eeee","#68817d","其他安全记录","<rect x='4' y='4' width='6' height='6' rx='1.5'/><rect x='14' y='4' width='6' height='6' rx='1.5'/><rect x='4' y='14' width='6' height='6' rx='1.5'/><rect x='14' y='14' width='6' height='6' rx='1.5'/>"]};
+const categoryDesign={"电商平台":["#e6f0ff","#416ca9","店铺与购物","<path d='M4 8h16l-1 12H5L4 8Z'/><path d='M8 9V6a4 4 0 0 1 8 0v3'/>"],"邮箱":["#e3f2ef","#278174","邮件与通讯","<rect x='3' y='5' width='18' height='14' rx='3'/><path d='m4 7 8 6 8-6'/>"],"金融与支付":["#fff0df","#a96b32","银行与支付","<rect x='3' y='5' width='18' height='14' rx='3'/><path d='M3 10h18M7 15h4'/>"],"社交媒体":["#f1eafd","#8664ad","社交与聊天","<path d='M20 11a8 8 0 0 1-8 8H5l2-4a8 8 0 1 1 13-4Z'/><path d='M8 11h.01M12 11h.01M16 11h.01' stroke-width='3'/>"],"办公软件":["#e8eff5","#4f7891","效率与工作","<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M9 8h6M9 12h6M9 16h4'/>"],"服务器与网站":["#e8edf9","#576ba5","域名与云服务","<rect x='3' y='4' width='18' height='7' rx='2'/><rect x='3' y='13' width='18' height='7' rx='2'/><path d='M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6'/>"],"供应商":["#e9effa","#5873a2","政务、税务与社保","<path d='M3 9 12 3l9 6H3Zm2 11h14M3 22h18M7 10v8M12 10v8M17 10v8'/>"],"个人生活":["#fbe9eb","#ae6371","日常与个人","<path d='M20 8c0-4-5-5-8-1-3-4-8-3-8 1 0 5 8 11 8 11s8-6 8-11Z'/>"],"其他":["#e9eeee","#68817d","其他安全记录","<rect x='4' y='4' width='6' height='6' rx='1.5'/><rect x='14' y='4' width='6' height='6' rx='1.5'/><rect x='4' y='14' width='6' height='6' rx='1.5'/><rect x='14' y='14' width='6' height='6' rx='1.5'/>"]};
 let categoryReturn='home';
 function renderCategoryCards(id, full){
   const grid=$(id);grid.replaceChildren();
@@ -457,13 +459,13 @@ function renderCategoryCards(id, full){
     const template=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+design[3]+'</svg>','image/svg+xml');
     icon.append(document.importNode(template.documentElement,true));
     const text=document.createElement('span');text.className='category-card-copy';
-    const title=document.createElement('strong');title.textContent=category;
+    const title=document.createElement('strong');title.textContent=categoryLabel(category);
     const sub=document.createElement('small');sub.textContent=full?design[2]:count+' 个账号';
     text.append(title,sub);
     button.append(icon,text);
     if(full){const meta=document.createElement('span');meta.className='category-card-count';meta.textContent=String(count);button.append(meta);}
     const arrow=document.createElement('span');arrow.className='category-chevron';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');button.append(arrow);
-    button.setAttribute('aria-label',category+'，'+count+' 个账号');
+    button.setAttribute('aria-label',categoryLabel(category)+'，'+count+' 个账号');
     button.addEventListener('click',()=>{activeFilter=category;$('categoryFilter').value=category;$('searchInput').value='';setView('vault');});
     grid.append(button);
   });
@@ -486,23 +488,23 @@ function populateCategorySelects() {
   $('entryCategory').replaceChildren(...categories.map(category => {
     const option = document.createElement('option');
     option.value = category;
-    option.textContent = category;
+    option.textContent = categoryLabel(category);
     return option;
   }));
   $('categoryFilter').replaceChildren(...['全部分类'].concat(categories).map(category => {
     const option = document.createElement('option');
     option.value = category === '全部分类' ? '' : category;
-    option.textContent = category;
+    option.textContent = categoryLabel(category);
     return option;
   }));
 }
 function renderVault() {
   const query = $('searchInput').value.trim().toLowerCase();
   const category = $('categoryFilter').value;
-  $('categoryFilterLabel').textContent=category||'全部分类';
+  $('categoryFilterLabel').textContent=categoryLabel(category)||'全部分类';
   const list = records.filter(record => {
     const categoryMatch = !category || record.category === category;
-    const searchMatch = !query || [record.name,record.username,record.website,record.notes,record.category].some(value => value.toLowerCase().includes(query));
+    const searchMatch = !query || [record.name,record.username,record.website,record.notes,categoryLabel(record.category)].some(value => value.toLowerCase().includes(query));
     return categoryMatch && searchMatch;
   }).sort((a,b) => b.updated.localeCompare(a.updated));
   $('vaultCount').textContent = list.length + ' 条记录';
@@ -543,7 +545,7 @@ function syncEntryCategory(){
   const icon=entryCategoryGlyph(category);
   $('entryCategoryIcon').className=icon.className;
   $('entryCategoryIcon').replaceChildren(...icon.childNodes);
-  $('entryCategoryText').textContent=category;
+  $('entryCategoryText').textContent=categoryLabel(category);
   $('entryCategoryDescription').textContent=categoryDesign[category][2];
 }
 function renderEntryCategoryOptions(){
@@ -557,7 +559,7 @@ function renderEntryCategoryOptions(){
     button.classList.toggle('selected',category===pendingEntryCategory);
     const icon=entryCategoryGlyph(category);
     const label=document.createElement('span');label.className='category-sheet-copy';
-    const title=document.createElement('strong');title.textContent=category;
+    const title=document.createElement('strong');title.textContent=categoryLabel(category);
     const sub=document.createElement('small');sub.textContent=categoryDesign[category][2];
     label.append(title,sub);
     const check=document.createElement('span');check.className='category-sheet-check';check.textContent='✓';check.setAttribute('aria-hidden','true');
@@ -687,7 +689,7 @@ function openDetail(id) {
   selectedId = id;
   $('detailTitle').textContent = record.name;
   $('detailFields').replaceChildren();
-  addField($('detailFields'), '分类', record.category, false);
+  addField($('detailFields'), '分类', categoryLabel(record.category), false);
   addField($('detailFields'), '账号 / 邮箱', record.username, false);
   addField($('detailFields'), '密码', record.password, true);
   addField($('detailFields'), '登录网址', record.website, false);

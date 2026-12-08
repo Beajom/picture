@@ -35,13 +35,13 @@ const assert=require('node:assert/strict');
  async function status(p,re){try{await p.locator('#cloudStatus').filter({hasText:new RegExp(re)}).waitFor({state:'visible',timeout:25000});}catch(e){console.error('Sync test status:',await p.locator('#cloudStatus').textContent(),'merge dialog:',await p.locator('#cloudMergeDialog').isVisible(),'merge message:',await p.locator('#cloudMergeError').textContent());throw e;}}
  const d1=await newDevice(),a=d1.page;
  await fill(a,'#masterPassword',master);await fill(a,'#confirmPassword',master);await a.locator('#unlockButton').click();
- await visible(a,'#bottomNav');await a.locator('.hero-add').click();await fill(a,'#entryName','Test account A');await fill(a,'#entryUsername','fake-account');await fill(a,'#entryPassword','dummy-password-123');await a.locator('#entryForm button[type=submit]').click();
+ await visible(a,'#bottomNav');await a.getByRole('button',{name:/政务与税务，/}).waitFor({state:'visible'});assert.equal(await a.locator('#entryCategory option[value="供应商"]').textContent(),'政务与税务');await a.locator('.hero-add').click();await fill(a,'#entryName','Test account A');await fill(a,'#entryUsername','fake-account');await fill(a,'#entryPassword','dummy-password-123');await a.evaluate(()=>{document.getElementById('entryCategory').value='供应商';});await a.locator('#entryForm button[type=submit]').click();
  await a.locator('#heroCount').filter({hasText:/^1$/}).waitFor({state:'visible'});
  await a.locator('#bottomNav [data-nav=settings]').click();await a.locator('#cloudConnect').click();
  await fill(a,'#cloudEmail',email);await fill(a,'#cloudPassword',cloudPass);await a.locator('#cloudForm button[type=submit]').click();await status(a,'已同步');assert.equal(row.revision,1);
  const d2=await newDevice(),b=d2.page;await b.locator('#cloudRestoreAtGate').click();
  await fill(b,'#cloudEmail',email);await fill(b,'#cloudPassword',cloudPass);await fill(b,'#cloudMaster',master);await b.locator('#cloudForm button[type=submit]').click();
- await b.locator('#heroCount').filter({hasText:/^1$/}).waitFor({state:'visible'});
+ await b.locator('#heroCount').filter({hasText:/^1$/}).waitFor({state:'visible'});await b.getByRole('button',{name:/政务与税务，1 个账号/}).waitFor({state:'visible'});
  await b.locator('.hero-add').click();await fill(b,'#entryName','Test account B');await fill(b,'#entryPassword','dummy-password-456');await b.locator('#entryForm button[type=submit]').click();
  await b.locator('#heroCount').filter({hasText:/^2$/}).waitFor({state:'visible'});
  await b.locator('#bottomNav [data-nav=settings]').click();await b.locator('#cloudNow').click();await status(b,'已同步');assert.equal(row.revision,2);
