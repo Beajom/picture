@@ -262,22 +262,31 @@ async function handlePostOrder(d){
  if(!p)throw Error("商品不属于当前店铺");
  const vendor=knownSupplier(d.supplier_id);
  if(!vendor)throw Error("请先为当前店铺新增供应商");
+ // Validate the two referenced records only; do not reload the entire store to create one PO.
+ const store=physicalStore(),[productCheck,supplierCheck]=await Promise.all([
+   db.from("supply_v2_products").select("id,sku,internal_code,name,color,size,archived_at")
+     .eq("store_id",store).eq("id",p.id).is("archived_at",null).single(),
+   db.from("supply_v2_business_records").select("id,data")
+     .eq("store_id",store).eq("section","suppliers").eq("id",vendor.id).single()
+ ]);
+ const authoritativeProduct=check(productCheck),authoritativeSupplier=check(supplierCheck).data;
+ const nowVendor={...vendor,...authoritativeSupplier};
  const qty=moneyValue(d.quantity);if(!Number.isInteger(qty)||qty<1)throw Error("数量必须为正整数");
  const price=moneyValue(d.unit_price),shipping=moneyValue(d.shipping_fee||0);
  const now=new Date().toISOString();
  const body={
-  ...d,order_no:d.order_no||"PO-"+Date.now(),supplier_name:vendor.company_name,
-  supplier_contact:vendor.contact_name||"",supplier_phone:vendor.phone||"",
-  company_address:vendor.company_address||"",total_qty:qty,order_date:d.order_date||now.slice(0,10),
+  ...d,order_no:d.order_no||"PO-"+Date.now(),supplier_name:nowVendor.company_name,
+  supplier_contact:nowVendor.contact_name||"",supplier_phone:nowVendor.phone||"",
+  company_address:nowVendor.company_address||"",total_qty:qty,order_date:d.order_date||now.slice(0,10),
   shipping_fee:shipping,status:"待生产",
-  items:[{...p,product_id:p.id,quantity:qty,unit_price:price,product_name:p.product_name}]
+  items:[{...p,...authoritativeProduct,product_id:p.id,quantity:qty,unit_price:price,product_name:authoritativeProduct.name}]
  };
  const saved=await saveDoc("purchase_orders",body);
  // Create the related production task, without changing inventory until a validated receipt.
  try{
   await saveDoc("production_orders",{
     production_no:"PROD-"+Date.now().toString().slice(-8),purchase_order_id:saved.id,
-    supplier_name:vendor.company_name,product_id:p.id,quantity:qty,planned_qty:qty,
+        supplier_name:nowVendor.company_name,product_id:p.id,quantity:qty,planned_qty:qty,
     status:"待生产",created_at:now,expected_date:d.expected_date||"",
     product_name:p.product_name,internal_code:p.internal_code,color:p.color,size:p.size
   });
@@ -322,7 +331,14 @@ window.__supplyCanWriteWithoutBootstrap=function(path,method){
    route==="/inventory/safety-stock"||
    route==="/inventory/visibility"||
    /^\/(suppliers|materials)(\/|$)/.test(route)||
-   /^\/products(\/|$)/.test(route);
+   /^\/products(\/|$)/.test(route)||
+   (route==="/purchase-orders"&&verb==="POST")||
+   (route.startsWith("/purchase-orders/")&&verb==="DELETE")||
+   (route==="/outbound-orders"&&verb==="POST")||
+   (route.startsWith("/outbound-orders/")&&verb==="DELETE")||
+   (route.startsWith("/production-orders/")&&route.endsWith("/advance")&&verb==="POST")||
+   route.startsWith("/material-purchase-orders/")||
+   (route==="/material-purchase-orders"&&verb==="POST");
 };
 async function fastUpdateAffectedStock(ids,selectedShop){
  const list=[...new Set((ids||[]).filter(Boolean))];
