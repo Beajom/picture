@@ -946,7 +946,7 @@ async function start() {
 const PV_CONFIG=Object.freeze({url:"https://bsowbjoufjdsvmwxgyim.supabase.co",key:"sb_publishable_zN3tPJ4t7clNruACIkVK-g_UR_AMIPf"});
 const PV_CORE=window.PassVaultSyncCore;
 const PV_CLOUD_ORIGIN_OK=!!window.VaultNative||location.origin==='https://passvault-cloud-sync.chongyu0502.workers.dev';
-let pvRemember=false,pvReconnecting=false;
+let pvRemember=false,pvReconnecting=false,pvMergeAllowed=false;
 let pvCloud=null,pvCloudUser=null,pvCloudGeneration=0,pvCloudTimer=null,pvCloudRemote=null,pvCloudStatus='未登录云同步，本机仍可离线使用',pvCloudRestore=false;
 
 // Cloud session is encrypted with the local vault key, distinct AAD.
@@ -1030,11 +1030,12 @@ function cloudRender(){
   $('cloudNow').hidden=!pvCloudUser;
   $('cloudDisconnect').hidden=!pvCloudUser;
   $('cloudExport').hidden=!pvCloudUser||!pvCloudRemote;
+  $('cloudMerge').hidden=!pvCloudUser||!pvCloudRemote||!pvMergeAllowed;
 }
 function cloudStatus(s){pvCloudStatus=s;cloudRender();}
 function cloudEndSession(){
   pvCloudGeneration++;clearTimeout(pvCloudTimer);pvCloudTimer=null;
-  if(pvCloud)pvCloud.signOut();pvCloud=null;pvCloudUser=null;pvCloudRemote=null;pvRemember=false;
+  if(pvCloud)pvCloud.signOut();pvCloud=null;pvCloudUser=null;pvCloudRemote=null;pvRemember=false;pvMergeAllowed=false;
   for(const [id,cb] of cloudPending){clearTimeout(cb.timer);cb.reject(Error('Session ended'));}cloudPending.clear();
   $('cloudForm').reset();cloudStatus('未登录云同步，本机仍可离线使用');
 }
@@ -1063,6 +1064,98 @@ $('cloudExport').addEventListener('click',()=>{
   if(!masterKey||!pvCloudRemote||!pvCloudUser)return;
   downloadText(JSON.stringify(pvCloudRemote.envelope,null,2),'PassVault-cloud-backup.vault.json','application/json');
 });
+
+// First-link merge is explicit; never replace either vault automatically.
+// Store the pre-merge encrypted snapshots and new checkpoint in the same IDB transaction.
+async function commitMergedVault(next,expected,checkpoint,epoch,backup,sessionRow){
+  const db=await openDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME),req=store.get(VAULT_ID);
+    req.onsuccess=()=>{
+      if(!req.result||req.result.revision!==expected||epoch!==vaultEpoch||pvIsBackground()){tx.abort();return;}
+      store.put({id:'merge-backup-'+backup.id,local:backup.local,remote:backup.remote,at:backup.at});
+      store.put({id:'merge-backup-latest',backupId:'merge-backup-'+backup.id});
+      store.put({id:VAULT_ID,envelope:next,revision:expected+1,sync:checkpoint});
+      if(sessionRow)store.put(sessionRow);else store.delete(PV_SESSION_ID);
+    };
+    tx.oncomplete=()=>resolve(expected+1);tx.onabort=()=>reject(Error('本机状态已改变或存储不足，合并未保存'));tx.onerror=()=>reject(tx.error||Error('合并保存失败'));
+  });
+}
+async function readMergeBackup(){
+  const db=await openDatabase();
+  return new Promise((resolve,reject)=>{
+    const store=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME);
+    const pointer=store.get('merge-backup-latest');
+    pointer.onsuccess=()=>{
+      if(!pointer.result){resolve(null);return;}
+      const req=store.get(pointer.result.backupId);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);
+    };
+    pointer.onerror=()=>reject(pointer.error);
+  });
+}
+$('mergeBackupExport').addEventListener('click',async()=>{
+  if(!masterKey)return;
+  try{
+    const backup=await readMergeBackup();if(!backup)return toast('尚无合并前的本机备份');
+    if(!masterKey)return;
+    downloadText(JSON.stringify(backup.local,null,2),'PassVault-before-merge.vault.json','application/json');
+  }catch(_){toast('无法读取备份');}
+});
+$('cloudMerge').addEventListener('click',()=>{
+  if(busy||!masterKey||!pvCloud||!pvCloudRemote||!pvMergeAllowed)return;
+  clearTimeout(pvCloudTimer);
+  $('cloudMergeForm').reset();$('cloudMergeError').textContent='';openDialog('cloudMergeDialog');
+});
+$('cloudMergeDialog').addEventListener('close',()=>{$('cloudMergeForm').reset();if(pvCloudUser&&masterKey)cloudSchedule(30000);});
+$('cloudMergeForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  if(busy||!masterKey||!pvCloud||!pvCloudUser||!pvMergeAllowed||!pvCloudRemote)return;
+  const password=$('cloudMergeMaster').value;$('cloudMergeMaster').value='';
+  const key=masterKey,epoch=vaultEpoch,gen=pvCloudGeneration,local=currentEnvelope,expected=revision,session=pvCloud,user=pvCloudUser;
+  const alive=()=>epoch===vaultEpoch&&gen===pvCloudGeneration&&key===masterKey&&expected===revision&&local===currentEnvelope&&!pvIsBackground()&&$('cloudMergeDialog').open;
+  const submit=$('cloudMergeForm').querySelector('button[type=submit]');
+  busy=true;submit.disabled=true;clearTimeout(pvCloudTimer);$('cloudMergeError').textContent='正在验证两端保险箱…';
+  let committed=false;
+  try{
+    const stored=await readStoredVault();
+    if(!alive()||!stored||stored.revision!==expected||stored.sync&&stored.sync.userId!==user)throw Error('本机状态已改变，请重新解锁');
+    await withCloudSessionLock(async()=>{if(!alive())return;const changed=await session.refreshIfNeeded();if(changed&&alive())await storeCloudSession(session,epoch);});
+    if(!alive())return;
+    const remote=await session.read(PV_CORE);
+    if(!alive()||!remote)throw Error('云端保险箱已改变，请重新同步');
+    const plan=PV_CORE.plan(local,remote,stored.sync?{revision:stored.sync.revision,envelope:stored.sync.envelope}:null);
+    if(!['initial_conflict','conflict','key_change_requires_resolution'].includes(plan.action))throw Error('同步状态已改变，请关闭窗口并重新同步');
+    const opened=await decryptEnvelope(remote.envelope,password);
+    if(!alive())return;
+    const merged=PV_CORE.mergeRecords(records,opened.records,()=>crypto.randomUUID());
+    const combined=normalizeRecords(merged.records);
+    const next=await encryptEnvelope(combined,opened.key,opened.salt);
+    if(!PV_CORE.validEnvelope(next))throw Error('合并后的保险箱超出同步容量，原数据未修改');
+    if(!alive())return;
+    let sessionRow=null;
+    const sessionData=pvRemember?session.exportSession():null;
+    if(sessionData){
+      const iv=randomBytes(12);
+      const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:PV_SESSION_AAD},opened.key,enc.encode(JSON.stringify(sessionData)));
+      sessionRow={id:PV_SESSION_ID,salt:next.salt,iv:toBase64(iv),ciphertext:toBase64(new Uint8Array(ct))};
+    }
+    if(!alive())return;
+    const r=await commitMergedVault(next,expected,{userId:user,revision:remote.revision,envelope:remote.envelope},epoch,{id:crypto.randomUUID(),local,remote:remote.envelope,at:new Date().toISOString()},sessionRow);
+    committed=true;
+    if(epoch!==vaultEpoch||gen!==pvCloudGeneration||key!==masterKey){if(masterKey)lockVault(false);return;}
+    masterKey=opened.key;vaultSalt=opened.salt;currentEnvelope=next;records=combined;revision=r;pvMergeAllowed=false;
+    if(window.VaultNative&&local.salt!==next.salt){try{VaultNative.disableBiometric();if(typeof pvRefreshBiometric==='function')pvRefreshBiometric(true);}catch(_){}}
+    if(channel)channel.postMessage({type:'changed'});
+    $('cloudMergeForm').reset();closeDialog('cloudMergeDialog');renderAll();resetAutoLock();
+    cloudStatus('已合并 '+combined.length+' 个账号，本机备份已保存，正在上传合并结果…');
+  }catch(err){
+    if(epoch===vaultEpoch&&gen===pvCloudGeneration)$('cloudMergeError').textContent=err.name==='OperationError'?'电脑端保险箱主密码错误，两端数据未修改。':String(err.message||'合并失败，两端数据保留');
+  }finally{
+    busy=false;submit.disabled=false;
+    if(committed&&masterKey&&pvCloudUser)cloudSchedule(100);else if(pvCloudUser&&masterKey)cloudSchedule(30000);
+  }
+});
+
 $('cloudRegister').addEventListener('click',async()=>{
   if(busy||!masterKey||!currentEnvelope||pvCloudRestore)return;
   if(!$('cloudForm').reportValidity())return;
@@ -1142,7 +1235,7 @@ async function cloudSync(manual){
     if(!alive())return;
     const remote=await session.read(PV_CORE);
     if(!alive())return;
-    pvCloudRemote=remote;
+    pvCloudRemote=remote;pvMergeAllowed=false;
     let plan=PV_CORE.plan(local,remote,cp?{revision:cp.revision,envelope:cp.envelope}:null);
     if(plan.action==='confirm_initial_upload'){
       if(!manual){cloudStatus('首次连接，请点击立即同步并确认上传');return;}
@@ -1164,7 +1257,8 @@ async function cloudSync(manual){
       next=remote.envelope;
     }else if(plan.action==='noop'){cloudStatus('已同步 · '+new Date().toLocaleTimeString());return;}
     else if(plan.action!=='checkpoint'){
-      cloudStatus('同步暂停：两端数据不同或密钥已变化。两份数据均保留，请导出本机及云端密文备份。');return;
+      pvMergeAllowed=['initial_conflict','conflict','key_change_requires_resolution'].includes(plan.action)&&!!remote;
+      cloudStatus(pvMergeAllowed?'两端保险箱不同，已保护双方数据。请点击「合并本机与云端保险箱」，验证电脑端主密码。':'同步暂停：云端版本异常。两份数据均保留，请导出本机及云端密文备份。');return;
     }
     if(!alive()||!base)return;
     if(cp&&cp.revision===base.revision&&PV_CORE.canonical(cp.envelope)===PV_CORE.canonical(base.envelope)&&next===local){cloudStatus('已同步 · '+new Date().toLocaleTimeString());return;}

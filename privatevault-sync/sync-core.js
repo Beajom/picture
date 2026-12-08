@@ -44,7 +44,28 @@ function plan(local, remote, base){
   if(!localChanged&&remoteChanged)return remote.envelope.salt===base.envelope.salt?{action:'pull',revision:remote.revision}:{action:'key_change_requires_resolution'};
   return {action:'conflict'};
 }
-const api={validEnvelope,canonical,plan};
+function mergeRecords(local,remote,newId){
+  if(!Array.isArray(local)||!Array.isArray(remote)||typeof newId!=='function')throw Error('Invalid merge inputs');
+  const all=remote.map(item=>({...item}));
+  const used=new Map(all.map(item=>[item.id,item]));
+  const fields=['name','username','password','website','notes','category','favorite'];
+  let added=0,duplicates=0,conflicts=0;
+  for(const item of local){
+    const existing=used.get(item.id);
+    if(existing&&fields.every(k=>existing[k]===item[k])){duplicates++;continue;}
+    let copy={...item};
+    if(existing){
+      let id;
+      for(let i=0;i<10;i++){id=newId();if(typeof id==='string'&&id.length>0&&id.length<=100&&!used.has(id)&&!local.some(x=>x.id===id))break;id=null;}
+      if(!id)throw Error('Unable to allocate unique record ID');
+      copy.id=id;conflicts++;
+    }
+    all.push(copy);used.set(copy.id,copy);added++;
+  }
+  if(all.length>10000)throw Error('Combined vault exceeds record limit');
+  return {records:all,added,duplicates,conflicts};
+}
+const api={validEnvelope,canonical,plan,mergeRecords};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.PassVaultSyncCore=Object.freeze(api);
 })(typeof globalThis==='object'?globalThis:this);
