@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
             int limit=(int)Math.min(remaining,metadata?3500:12000);
             java.net.HttpURLConnection c=(java.net.HttpURLConnection)url.openConnection();
             c.setConnectTimeout(limit);c.setReadTimeout(limit);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+            if(metadata){c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");c.setRequestProperty("Pragma","no-cache");}
             int status;
             try{status=c.getResponseCode();}catch(Exception e){c.disconnect();throw e;}
             if(status>=300&&status<400){String target=c.getHeaderField("Location");c.disconnect();if(target==null)throw new IOException("Missing redirect");url=new java.net.URL(url,target);continue;}
@@ -117,7 +118,7 @@ public final class MainActivity extends Activity {
         final int request=++updateGeneration;
         if(manual)updateMessage("正在检查新版本…");
         updateState("正在检查新版本…",true);
-        if(cachedVersion!=null&&now-cachedVersionAt<15000){
+        if(!manual&&cachedVersion!=null&&now-cachedVersionAt<15000){
             showVersionResult(request,cachedVersion);return;
         }
         final long deadline=now+12000;
@@ -125,8 +126,17 @@ public final class MainActivity extends Activity {
         new Thread(()->{
             try{
                 JSONObject o;
-                try{o=fetchUpdateMetadata(metadataFast+"?t="+(System.currentTimeMillis()/60000),Math.min(deadline,android.os.SystemClock.elapsedRealtime()+4500));}
-                catch(Exception primary){o=fetchUpdateMetadata(metadataFallback,deadline);}
+                JSONObject primary=null;
+                long current=installedVersion();
+                String nonce="?t="+System.currentTimeMillis();
+                try{primary=fetchUpdateMetadata(metadataFast+nonce,Math.min(deadline,android.os.SystemClock.elapsedRealtime()+4500));}catch(Exception ignored){}
+                if(primary!=null&&primary.getLong("versionCode")>current){o=primary;}
+                else{
+                    JSONObject secondary=null;
+                    try{secondary=fetchUpdateMetadata(metadataFallback+nonce,deadline);}catch(Exception ignored){}
+                    if(secondary==null)throw new IOException("Unable to confirm latest version");
+                    o=primary!=null&&primary.getLong("versionCode")>secondary.getLong("versionCode")?primary:secondary;
+                }
                 final JSONObject result=o;
                 runOnUiThread(()->{if(request!=updateGeneration||!checkingUpdate)return;cachedVersion=result;cachedVersionAt=android.os.SystemClock.elapsedRealtime();showVersionResult(request,result);});
             }catch(Exception e){runOnUiThread(()->{if(request==updateGeneration&&checkingUpdate)clearCheck(request,"网络连接失败，请重试",manualUpdateRequested);});}
@@ -136,7 +146,7 @@ public final class MainActivity extends Activity {
         if(request!=updateGeneration||!checkingUpdate)return;
         try{
             long version=o.getLong("versionCode");String label=o.getString("versionName"),digest=o.getString("sha256").toLowerCase(java.util.Locale.ROOT),url=o.getString("apkUrl");
-            if(version<=installedVersion()){clearCheck(request,"当前已是最新版本",manualUpdateRequested);return;}
+            if(version<=installedVersion()){clearCheck(request,"当前已是最新版本 "+label,manualUpdateRequested);return;}
             checkingUpdate=false;manualUpdateRequested=false;
             updateState("发现新版本 "+label,true);
             if(!foreground||isFinishing()||isDestroyed()||bioActive){clearCheck(request,"发现新版，请在设置中检查更新",false);return;}

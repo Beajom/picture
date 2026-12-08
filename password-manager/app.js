@@ -1106,7 +1106,7 @@ $('cloudMerge').addEventListener('click',()=>{
   clearTimeout(pvCloudTimer);
   $('cloudMergeForm').reset();$('cloudMergeError').textContent='';openDialog('cloudMergeDialog');
 });
-$('cloudMergeDialog').addEventListener('close',()=>{$('cloudMergeForm').reset();if(pvCloudUser&&masterKey)cloudSchedule(30000);});
+$('cloudMergeDialog').addEventListener('close',()=>{$('cloudMergeForm').reset();if(!busy&&pvMergeAllowed&&pvCloudUser&&masterKey)cloudSchedule(30000);});
 $('cloudMergeForm').addEventListener('submit',async ev=>{
   ev.preventDefault();
   if(busy||!masterKey||!pvCloud||!pvCloudUser||!pvMergeAllowed||!pvCloudRemote)return;
@@ -1152,8 +1152,9 @@ $('cloudMergeForm').addEventListener('submit',async ev=>{
     if(epoch===vaultEpoch&&gen===pvCloudGeneration)$('cloudMergeError').textContent=err.name==='OperationError'?'电脑端保险箱主密码错误，两端数据未修改。':String(err.message||'合并失败，两端数据保留');
   }finally{
     busy=false;submit.disabled=false;
-    if(committed&&masterKey&&pvCloudUser)cloudSchedule(100);else if(pvCloudUser&&masterKey)cloudSchedule(30000);
+    if(!committed&&pvCloudUser&&masterKey)cloudSchedule(30000);
   }
+  if(committed&&masterKey&&pvCloudUser)await cloudSync(false);
 });
 
 $('cloudRegister').addEventListener('click',async()=>{

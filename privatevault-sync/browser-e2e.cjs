@@ -32,7 +32,7 @@ const assert=require('node:assert/strict');
  }
  async function visible(p,id){await p.locator(id).waitFor({state:'visible',timeout:20000});}
  async function fill(p,id,value){await p.locator(id).fill(value);}
- async function status(p,re){await p.locator('#cloudStatus').filter({hasText:new RegExp(re)}).waitFor({state:'visible',timeout:25000});}
+ async function status(p,re){try{await p.locator('#cloudStatus').filter({hasText:new RegExp(re)}).waitFor({state:'visible',timeout:25000});}catch(e){console.error('Sync test status:',await p.locator('#cloudStatus').textContent(),'merge dialog:',await p.locator('#cloudMergeDialog').isVisible(),'merge message:',await p.locator('#cloudMergeError').textContent());throw e;}}
  const d1=await newDevice(),a=d1.page;
  await fill(a,'#masterPassword',master);await fill(a,'#confirmPassword',master);await a.locator('#unlockButton').click();
  await visible(a,'#bottomNav');await a.locator('.hero-add').click();await fill(a,'#entryName','Test account A');await fill(a,'#entryUsername','fake-account');await fill(a,'#entryPassword','dummy-password-123');await a.locator('#entryForm button[type=submit]').click();
