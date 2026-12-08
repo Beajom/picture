@@ -948,7 +948,7 @@ async function setColorVariantHiddenFromButton(btn,hidden){
   }
   await api('/inventory/visibility',{method:'POST',body:JSON.stringify({product_ids:rows.map(p=>p.id),hidden:!!hidden})});
   rows.forEach(p=>p.hidden=hidden?1:0);
-  persistCache();
+  window.__supplyWorkspacePersistCurrentSnapshot?.();
   render();
   toastMsg(hidden?'变体已隐藏，库存数据未改变':'变体已恢复显示')
 }
@@ -1020,7 +1020,7 @@ function setSafetyStock(pid){
     const inv=cache.inventory.find(x=>x.product_id===pid);
     if(inv)inv.safety_stock=safety;
     if(p)p.safety_stock=safety;
-    persistCache();
+    window.__supplyWorkspacePersistCurrentSnapshot?.();
     closeModal();
     render();
     toastMsg('库存预警已更新')
@@ -1428,7 +1428,20 @@ function downloadInventoryReport(id){
 function openModal(t,h){mt.textContent=t;mc.innerHTML=h;mb.classList.add('open')}function closeModal(){mb.classList.remove('open')}
 function quick(){openModal('快速新建','<div class="quick"><button onclick="closeModal();newPO()"><b>采购单</b><span>创建采购</span></button><button onclick="closeModal();newOutbound()"><b>出库单</b><span>创建出库</span></button><button onclick="closeModal();newMaterialPO()"><b>包装采购</b><span>材料采购 → 合同 → 入库</span></button><button onclick="closeModal();editMaterial()"><b>辅料</b><span>新增包材</span></button><button onclick="closeModal();adjustStock()"><b>库存调整</b><span>盘点/期初</span></button><button onclick="closeModal();migrateImages()"><b>迁移旧图片</b><span>一键搬到 Cloudflare KV</span></button></div>')}
 function productOptions(){return cache.products.filter(p=>!Number(p.archived)).slice().sort((a,b)=>model(a).localeCompare(model(b),'zh-CN',{numeric:true})||String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size)).map(p=>'<option value="'+p.id+'">'+esc(model(p)+'-'+p.color+'-'+p.size)+'</option>').join('')}
-async function editProduct(id){const p=cache.products.find(x=>x.id===id)||{};openModal(id?'编辑商品':'新增商品','<form id="f" class="form"><label>父ASIN<input class="field" name="parent_asin" value="'+esc(p.parent_asin||'')+'" required></label><label>子ASIN<input class="field" name="child_asin" value="'+esc(p.child_asin||'')+'"></label><label>SKU<input class="field" name="sku" value="'+esc(p.sku||'')+'" required></label><label>内部编码<input class="field" name="internal_code" value="'+esc(p.internal_code||'')+'" placeholder="1697-1级-黑色-S" required></label><label>商品名称<input class="field" name="product_name" value="'+esc(p.product_name||'')+'" required></label><label>颜色<input class="field" name="color" value="'+esc(p.color||'')+'" required></label><label>尺码<input class="field" name="size" value="'+esc(p.size||'')+'" required></label><label>不含税价格<input class="field" type="number" step="0.01" name="untaxed_price" value="'+Number(p.untaxed_price||0)+'"></label><label>税率 %<input class="field" type="number" step="0.01" name="tax_rate" value="'+Number(p.tax_rate||0)+'"></label><label>安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+inventorySafety(p.id||'')+'"><span class="small muted">达到或低于此数量时触发库存预警</span></label><label>商品图片<input class="field" type="file" name="image" accept="image/*"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),file=f.image.files[0];delete d.image;d.untaxed_price=Number(d.untaxed_price||0);d.tax_rate=Number(d.tax_rate||0);d.safety_stock=Math.max(0,Math.trunc(Number(d.safety_stock||0)));d.taxed_price=d.untaxed_price*(1+d.tax_rate/100);const saved=await api('/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(d)});if(file)await uploadImage(file,{type:'color',parent_asin:d.parent_asin,color:d.color,product_id:saved.id});closeModal();await refresh()}}
+async function editProduct(id){const p=cache.products.find(x=>x.id===id)||{};openModal(id?'编辑商品':'新增商品','<form id="f" class="form"><label>父ASIN<input class="field" name="parent_asin" value="'+esc(p.parent_asin||'')+'" required></label><label>子ASIN<input class="field" name="child_asin" value="'+esc(p.child_asin||'')+'"></label><label>SKU<input class="field" name="sku" value="'+esc(p.sku||'')+'" required></label><label>内部编码<input class="field" name="internal_code" value="'+esc(p.internal_code||'')+'" placeholder="1697-1级-黑色-S" required></label><label>商品名称<input class="field" name="product_name" value="'+esc(p.product_name||'')+'" required></label><label>颜色<input class="field" name="color" value="'+esc(p.color||'')+'" required></label><label>尺码<input class="field" name="size" value="'+esc(p.size||'')+'" required></label><label>不含税价格<input class="field" type="number" step="0.01" name="untaxed_price" value="'+Number(p.untaxed_price||0)+'"></label><label>税率 %<input class="field" type="number" step="0.01" name="tax_rate" value="'+Number(p.tax_rate||0)+'"></label><label>安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+inventorySafety(p.id||'')+'"><span class="small muted">达到或低于此数量时触发库存预警</span></label><label>商品图片<input class="field" type="file" name="image" accept="image/*"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),file=f.image.files[0];delete d.image;d.untaxed_price=Number(d.untaxed_price||0);d.tax_rate=Number(d.tax_rate||0);d.safety_stock=Math.max(0,Math.trunc(Number(d.safety_stock||0)));d.taxed_price=d.untaxed_price*(1+d.tax_rate/100);const button=e.currentTarget.querySelector('button.primary');if(button.disabled)return;
+button.disabled=true;button.textContent='保存中…';
+try{
+ const saved=await api('/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(d)});
+ if(file){
+   const uploaded=await uploadImage(file,{type:'color',parent_asin:d.parent_asin,color:d.color,product_id:saved.id});
+   if(uploaded?.url){
+     const local=cache.products.find(x=>x.id===saved.id);
+     if(local){local.image_url=uploaded.url;local.resolved_image_url=uploaded.url;}
+   }
+ }
+ window.__supplyWorkspacePersistCurrentSnapshot?.();
+ closeModal();render();toastMsg('商品已保存');
+}catch(error){toastMsg('商品保存失败：'+error.message);button.disabled=false;button.textContent='重试保存'}}}
 let showArchivedProducts=false;
 let productActionMessage='';
 const busyProductActions=new Set();
@@ -1531,7 +1544,19 @@ async function uploadImage(file,meta){
   if(!r.ok)throw new Error(j.error||'图片上传失败');
   return j
 }
-async function editSupplier(id){const s=cache.suppliers.find(x=>x.id===id)||{};openModal(id?'编辑供应商':'新增供应商','<form id="f" class="form"><label>公司名称<input class="field" name="company_name" value="'+esc(s.company_name||'')+'" required></label><label>网址<input class="field" name="website" value="'+esc(s.website||'')+'"></label><label class="full">公司地址<input class="field" name="company_address" value="'+esc(s.company_address||'')+'"></label><label>联系人<input class="field" name="contact_name" value="'+esc(s.contact_name||'')+'"></label><label>电话<input class="field" name="phone" value="'+esc(s.phone||'')+'"></label><label>银行账户类型<select class="field" name="bank_type"><option>公户</option><option>私户</option></select></label><label>收款人<input class="field" name="account_name" value="'+esc(s.account_name||'')+'"></label><label>收款银行<input class="field" name="bank_name" value="'+esc(s.bank_name||'')+'"></label><label>银行账户<input class="field" name="bank_account" value="'+esc(s.bank_account||'')+'"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{e.preventDefault();await api('/suppliers'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});closeModal();refresh()}}
+async function editSupplier(id){const s=cache.suppliers.find(x=>x.id===id)||{};openModal(id?'编辑供应商':'新增供应商','<form id="f" class="form"><label>公司名称<input class="field" name="company_name" value="'+esc(s.company_name||'')+'" required></label><label>网址<input class="field" name="website" value="'+esc(s.website||'')+'"></label><label class="full">公司地址<input class="field" name="company_address" value="'+esc(s.company_address||'')+'"></label><label>联系人<input class="field" name="contact_name" value="'+esc(s.contact_name||'')+'"></label><label>电话<input class="field" name="phone" value="'+esc(s.phone||'')+'"></label><label>银行账户类型<select class="field" name="bank_type"><option>公户</option><option>私户</option></select></label><label>收款人<input class="field" name="account_name" value="'+esc(s.account_name||'')+'"></label><label>收款银行<input class="field" name="bank_name" value="'+esc(s.bank_name||'')+'"></label><label>银行账户<input class="field" name="bank_account" value="'+esc(s.bank_account||'')+'"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{
+ e.preventDefault();
+ const form=e.currentTarget,button=form.querySelector('button.primary');
+ if(button.disabled)return;
+ button.disabled=true;button.textContent='保存中…';
+ try{
+   await api('/suppliers'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(Object.fromEntries(new FormData(form).entries()))});
+   closeModal();render();toastMsg('供应商已保存');
+ }catch(error){
+   toastMsg('保存失败：'+error.message);
+   button.disabled=false;button.textContent='重新保存';
+ }
+}}
 async function editMaterial(id){
   const m=cache.materials.find(x=>x.id===id)||{};
   openModal(id?'编辑辅料':'新增辅料','<form id="f" class="form"><label>编码<input class="field" name="material_code" value="'+esc(m.material_code||'')+'" required></label><label>名称<input class="field" name="name" value="'+esc(m.name||'')+'" required></label>'+
@@ -1732,7 +1757,7 @@ async function newPO(){
     const shortages=reqs.filter(x=>Number(x.shortage||0)>0);
     if(shortages.length)toastMsg('采购单已保存；包材不足：'+shortages.map(x=>x.name+' 缺'+Number(x.shortage).toLocaleString()).join('，'));
     else toastMsg('采购单已保存；包材充足（入库时扣减）');
-    refresh()
+    render()
   }
 }
 async function viewPO(id){
@@ -1797,7 +1822,13 @@ function previewSimplePOPDF(id){
     w.document.open();w.document.write(html);w.document.close();w.focus()
   }).catch(e=>{w.document.body.innerHTML='<p style="font-family:Arial;padding:24px">生成失败：'+esc(e.message)+'</p>'})
 }
-async function delPO(id){if(!confirm('删除采购单？已占用的辅料会自动返还；已入库的采购单不允许删除。'))return;await api('/purchase-orders/'+id,{method:'DELETE'});refresh()}
+async function delPO(id){
+ if(!confirm('删除采购单？已入库的采购单不能删除，历史流水应保留。'))return;
+ try{
+   await api('/purchase-orders/'+id,{method:'DELETE'});
+   render();toastMsg('采购单删除成功');
+ }catch(err){toastMsg('采购单删除失败：'+err.message)}
+}
 async function advanceProduction(id){
   const r=await api('/production-orders/'+id+'/advance',{method:'POST'});
   if(r.status==='已入库'){
