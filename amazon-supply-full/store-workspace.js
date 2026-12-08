@@ -59,6 +59,19 @@ async function fetchSection(store,section){
  }
  return all;
 }
+// One query retrieves all lightweight business sections rather than six separate requests.
+async function fetchBusinessSnapshot(store){
+ const allowed=["suppliers","materials","purchase_orders","production_orders","outbound_orders","ledger"];
+ const groups=Object.fromEntries(allowed.map(x=>[x,[]]));
+ for(let offset=0;offset<10000;offset+=500){
+   const rows=check(await db.from("supply_v2_business_records")
+     .select("id,section,data").eq("store_id",store).in("section",allowed)
+     .order("created_at",{ascending:false}).range(offset,offset+499))||[];
+   for(const row of rows)if(groups[row.section])groups[row.section].push({...row.data,id:row.id});
+   if(rows.length<500)break;
+ }
+ return groups;
+}
 async function fetchRows(store){
  let all=[];
  for(let offset=0;offset<10000;offset+=500){
@@ -69,7 +82,7 @@ async function fetchRows(store){
  return all;
 }
 async function fetchMovements(store){
- const a=check(await db.from("supply_v2_stock_movements").select("id,product_id,delta,reason,created_at").eq("store_id",store).order("created_at",{ascending:false}).limit(1000))||[];
+ const a=check(await db.from("supply_v2_stock_movements").select("id,product_id,delta,reason,created_at,balance_after").eq("store_id",store).order("created_at",{ascending:false}).limit(1000))||[];
  return a.map(x=>({...x,qty_change:x.delta,business_type:x.reason,notes:x.reason,movement_date:x.created_at}));
 }
 window.__supplyWorkspaceRefresh=async function(){
@@ -77,11 +90,11 @@ window.__supplyWorkspaceRefresh=async function(){
  if(loading && loadingStore===store)return loading;
  const request=(async()=>{
   const startingStore=store; await user();
-  const [products,suppliers,materials,purchases,productions,outbounds,ledger,stockMovements]=await Promise.all([
-   fetchRows(actualStore),fetchSection(actualStore,"suppliers"),fetchSection(actualStore,"materials"),
-   fetchSection(actualStore,"purchase_orders"),fetchSection(actualStore,"production_orders"),
-   fetchSection(actualStore,"outbound_orders"),fetchSection(actualStore,"ledger"),fetchMovements(actualStore)
+  const [products,records,stockMovements]=await Promise.all([
+   fetchRows(actualStore),fetchBusinessSnapshot(actualStore),fetchMovements(actualStore)
   ]);
+  const {suppliers,materials,purchase_orders:purchases,production_orders:productions,
+         outbound_orders:outbounds,ledger}=records;
   if(current()!==startingStore)return null;
   // Historical Cloudflare document line items reference original product IDs.
   // Resolve them to Supabase product IDs while preserving all original document IDs.
