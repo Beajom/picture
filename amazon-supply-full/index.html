@@ -714,7 +714,8 @@ async function api(path,opt={}){
   const method=String(opt.method||'GET').toUpperCase(), attempts=method==='GET'?2:1;
   if(window.__supplyPrimaryMigrated){
     if(!window.__supplyWorkspaceApi)throw Error('Supabase 商品及业务接口尚未加载');
-    if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh){
+    if(method!=='GET' && method!=='HEAD' && !supplyCloudFresh &&
+       !window.__supplyCanWriteWithoutBootstrap?.(path,method)){
       const currentShop=window.__supplyCurrentStore?.()||'__legacy__';
       await load(true);
       if((window.__supplyCurrentStore?.()||'__legacy__')!==currentShop||!supplyCloudFresh)throw Error('云端校验失败或切换了店铺，已阻止写入');
@@ -1426,7 +1427,7 @@ function downloadInventoryReport(id){
 }
 function openModal(t,h){mt.textContent=t;mc.innerHTML=h;mb.classList.add('open')}function closeModal(){mb.classList.remove('open')}
 function quick(){openModal('快速新建','<div class="quick"><button onclick="closeModal();newPO()"><b>采购单</b><span>创建采购</span></button><button onclick="closeModal();newOutbound()"><b>出库单</b><span>创建出库</span></button><button onclick="closeModal();newMaterialPO()"><b>包装采购</b><span>材料采购 → 合同 → 入库</span></button><button onclick="closeModal();editMaterial()"><b>辅料</b><span>新增包材</span></button><button onclick="closeModal();adjustStock()"><b>库存调整</b><span>盘点/期初</span></button><button onclick="closeModal();migrateImages()"><b>迁移旧图片</b><span>一键搬到 Cloudflare KV</span></button></div>')}
-function productOptions(){return cache.products.slice().sort((a,b)=>model(a).localeCompare(model(b),'zh-CN',{numeric:true})||String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size)).map(p=>'<option value="'+p.id+'">'+esc(model(p)+'-'+p.color+'-'+p.size)+'</option>').join('')}
+function productOptions(){return cache.products.filter(p=>!Number(p.archived)).slice().sort((a,b)=>model(a).localeCompare(model(b),'zh-CN',{numeric:true})||String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size)).map(p=>'<option value="'+p.id+'">'+esc(model(p)+'-'+p.color+'-'+p.size)+'</option>').join('')}
 async function editProduct(id){const p=cache.products.find(x=>x.id===id)||{};openModal(id?'编辑商品':'新增商品','<form id="f" class="form"><label>父ASIN<input class="field" name="parent_asin" value="'+esc(p.parent_asin||'')+'" required></label><label>子ASIN<input class="field" name="child_asin" value="'+esc(p.child_asin||'')+'"></label><label>SKU<input class="field" name="sku" value="'+esc(p.sku||'')+'" required></label><label>内部编码<input class="field" name="internal_code" value="'+esc(p.internal_code||'')+'" placeholder="1697-1级-黑色-S" required></label><label>商品名称<input class="field" name="product_name" value="'+esc(p.product_name||'')+'" required></label><label>颜色<input class="field" name="color" value="'+esc(p.color||'')+'" required></label><label>尺码<input class="field" name="size" value="'+esc(p.size||'')+'" required></label><label>不含税价格<input class="field" type="number" step="0.01" name="untaxed_price" value="'+Number(p.untaxed_price||0)+'"></label><label>税率 %<input class="field" type="number" step="0.01" name="tax_rate" value="'+Number(p.tax_rate||0)+'"></label><label>安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+inventorySafety(p.id||'')+'"><span class="small muted">达到或低于此数量时触发库存预警</span></label><label>商品图片<input class="field" type="file" name="image" accept="image/*"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),file=f.image.files[0];delete d.image;d.untaxed_price=Number(d.untaxed_price||0);d.tax_rate=Number(d.tax_rate||0);d.safety_stock=Math.max(0,Math.trunc(Number(d.safety_stock||0)));d.taxed_price=d.untaxed_price*(1+d.tax_rate/100);const saved=await api('/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(d)});if(file)await uploadImage(file,{type:'color',parent_asin:d.parent_asin,color:d.color,product_id:saved.id});closeModal();await refresh()}}
 let showArchivedProducts=false;
 let productActionMessage='';
@@ -1616,7 +1617,47 @@ async function editMaterial(id){
     })();
   }
 }
-async function adjustStock(pid=''){openModal('库存调整','<form id="f" class="form"><label class="full">产品<select class="field" name="product_id">'+productOptions()+'</select></label><label>调整数量<input class="field" type="number" name="qty_change" placeholder="入库正数，出库负数" required></label><label>类型<select class="field" name="business_type"><option>库存调整</option><option>期初库存</option><option>退货入库</option><option>样品出库</option></select></label><label class="full">备注<input class="field" name="notes"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">确认</button></div></form>');if(pid)f.product_id.value=pid;f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries());d.qty_change=Number(d.qty_change);await api('/inventory/adjust',{method:'POST',body:JSON.stringify(d)});closeModal();refresh()}}
+async function adjustStock(pid=''){
+ openModal('库存调整',
+   '<form id="f" class="form">'+
+   '<label class="full">产品<select class="field" name="product_id">'+productOptions()+'</select></label>'+
+   '<label>调整数量<input class="field" type="number" step="1" name="qty_change" placeholder="入库正数，出库负数" required></label>'+
+   '<label>类型<select class="field" name="business_type"><option>库存调整</option><option>期初库存</option><option>退货入库</option><option>样品出库</option></select></label>'+
+   '<label class="full">备注<input class="field" name="notes"></label>'+
+   '<div class="full" id="stockSaveStatus" role="status" aria-live="polite" style="display:none;font-size:12px;padding:8px 0;color:#64748b"></div>'+
+   '<div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button type="submit" class="btn primary" id="stockSaveBtn">确认保存</button></div></form>'
+ );
+ const form=document.getElementById('f');
+ if(pid)form.elements.product_id.value=pid;
+ form.addEventListener('input',()=>{if(!form.dataset.saving)delete form.dataset.requestId});
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   if(form.dataset.saving==='1')return;
+   const d=Object.fromEntries(new FormData(form).entries());
+   d.qty_change=Number(d.qty_change);
+   if(!Number.isSafeInteger(d.qty_change)||d.qty_change===0||Math.abs(d.qty_change)>1000000){
+     const label=document.getElementById('stockSaveStatus');label.style.display='block';label.style.color='#b42318';label.textContent='数量必须为非零整数，绝对值不超过100万';return;
+   }
+   d.request_id=form.dataset.requestId||crypto.randomUUID();
+   form.dataset.requestId=d.request_id;
+   const button=form.querySelector('#stockSaveBtn'),status=form.querySelector('#stockSaveStatus');
+   const activeStore=window.__supplyCurrentStore?.()||'__legacy__';
+   form.dataset.saving='1';
+   button.disabled=true;button.textContent='保存中…';
+   status.style.display='block';status.style.color='#475467';status.textContent='正在安全保存库存及流水…';
+   try{
+     const res=await api('/inventory/adjust',{method:'POST',body:JSON.stringify(d)});
+     if(!res?.ok||!Number.isFinite(Number(res.available_qty)))throw new Error('云端未确认库存保存');
+     closeModal();
+     if((window.__supplyCurrentStore?.()||'__legacy__')===activeStore)render();
+     toastMsg('已保存 · 最新库存 '+Number(res.available_qty).toLocaleString()+' 双');
+   }catch(err){
+     status.style.color='#b42318';
+     status.textContent='保存未确认：'+(err.message||String(err))+'。可直接重试，不会重复入库';
+     button.disabled=false;button.textContent='重新保存';
+   }finally{delete form.dataset.saving}
+ };
+}
 function poModels(){return [...new Set(cache.products.map(p=>model(p)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}))}
 function poRowsByModel(m){return cache.products.filter(p=>model(p)===m)}
 function poColors(m){return [...new Set(poRowsByModel(m).map(p=>p.color).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'zh-CN'))}
