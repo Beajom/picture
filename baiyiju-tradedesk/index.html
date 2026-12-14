@@ -1061,17 +1061,21 @@ function previewLegacySafeLimit(root,d){
  const nodes=previewEditableNodes(root),i=nodes.findIndex(el=>!!el.closest('tr.contract-summary-row'));
  return i<0?nodes.length:i;
 }
-function safeLegacyContractOverride(el,value){
+function safeLegacyContractOverride(el,value,d){
  if(value==null)return false;
- const raw=String(value).replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&');
+ const raw=String(value).replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').trim();
  if(/[\u3400-\u9fff]/.test(raw))return false;
- if(el?.closest('.sales-contract-paper .trad-table:nth-of-type(2) tr[data-doc-item-index]')&&
-    (raw.length>120||/TOTAL CONTRACT VALUE|PRODUCT SUBTOTAL|FREIGHT|AMOUNT IN WORDS|BANK NAME|BANK ADDRESS|SWIFT|ACCOUNT NUMBER|PAYMENT:|SHIPMENT:/i.test(raw)))return false;
+ const row=el?.closest('.sales-contract-paper .trad-table:nth-of-type(2) tr[data-doc-item-index]');
+ if(row){
+  const item=d?.items?.[Number(row.dataset.docItemIndex)];
+  if(isDocFreightLine(item)||isDocEmptyItem(item)||raw.length>120||/TOTAL CONTRACT VALUE|PRODUCT SUBTOTAL|FREIGHT|AMOUNT IN WORDS|BANK NAME|BANK ADDRESS|SWIFT|ACCOUNT NUMBER|PAYMENT:|SHIPMENT:/i.test(raw))return false;
+  if(/^(USD|EUR|GBP|AUD|CAD|NZD|CNY|RMB)\s*[\d,]+(?:\.\d{1,2})?$/i.test(raw)&&raw!==String(el.textContent||'').trim())return false;
+ }
  return true;
 }
 function legacyPreviewValue(el,d,i,overrides,safeLimit){
  const value=d?.type==='contract'?(i<safeLimit?overrides['e'+i]:undefined):overrides['e'+i];
- return d?.type==='contract'&&!safeLegacyContractOverride(el,value)?undefined:value;
+ return d?.type==='contract'&&!safeLegacyContractOverride(el,value,d)?undefined:value;
 }
 function applyPreviewOverrides(root,d){
  const overrides=d?.meta?.previewOverrides||{},nodes=previewEditableNodes(root),safeLimit=previewLegacySafeLimit(root,d);
@@ -1764,7 +1768,7 @@ function purchaseXlsx(model){
 function purchaseDocx(model){
  const h=purchaseXmlHead,x=purchaseXml,w='http://schemas.openxmlformats.org/wordprocessingml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships';
  const files={},relationships=[],imageTypes=new Set();let imageId=0;
- const run=(v,style='paragraph')=>'<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="宋体"/><w:sz w:val="'+(style==='title'?40:style==='subtitle'?20:style==='header'?20:22)+'"/><w:szCs w:val="'+(style==='title'?40:22)+'"/>'+(['title','section','header','bold','sumlabel','sumvalue'].includes(style)?'<w:b/>':'')+'</w:rPr>'+String(v??'').split('\n').map((p,i)=>(i?'<w:br/>':'')+'<w:t xml:space="preserve">'+x(p)+'</w:t>').join('')+'</w:r>';
+ const run=(v,style='paragraph')=>'<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Arial"/><w:sz w:val="'+(style==='title'?40:style==='subtitle'?20:style==='header'?20:22)+'"/><w:szCs w:val="'+(style==='title'?40:22)+'"/>'+(['title','section','header','bold','sumlabel','sumvalue'].includes(style)?'<w:b/>':'')+'</w:rPr>'+String(v??'').split('\n').map((p,i)=>(i?'<w:br/>':'')+'<w:t xml:space="preserve">'+x(p)+'</w:t>').join('')+'</w:r>';
  const para=(text,style='paragraph',align)=>'<w:p><w:pPr><w:spacing w:before="'+(style==='section'?110:0)+'" w:after="'+(style==='title'?60:style==='section'?40:55)+'" w:line="290" w:lineRule="auto"/>'+(['title','subtitle','section'].includes(style)?'<w:keepNext/>':'')+'<w:jc w:val="'+(align||(['title','subtitle'].includes(style)?'center':'left'))+'"/></w:pPr>'+run(text,style)+'</w:p>';
  const image=(src,ratio=1)=>{const m=/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=\s]+)$/i.exec(src||'');if(!m)return '';try{const ext=m[1].toLowerCase()==='png'?'png':'jpeg',id=++imageId,data=Uint8Array.from(atob(m[2]),c=>c.charCodeAt(0));files['word/media/stamp'+id+'.'+ext]=data;imageTypes.add(ext);relationships.push('<Relationship Id="rIdImage'+id+'" Type="'+rel+'/image" Target="media/stamp'+id+'.'+ext+'"/>');const cx=Math.round(Math.min(1300000,1050000*(ratio||1))),cy=Math.round(cx/(ratio||1));return '<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="合同章"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+id+'" name="合同章"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImage'+id+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'}catch(e){return ''}};
  const tw=10100,cols=model.widths.map(v=>Math.floor(tw*v/model.total));cols[8]+=tw-cols.reduce((a,b)=>a+b,0);
