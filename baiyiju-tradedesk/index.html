@@ -2029,7 +2029,7 @@ function orderDocNeedsSync(d,o){
     String(d.currency||'').toUpperCase()!==String(o.currency||'').toUpperCase()||
     String(d.incoterm||'').toUpperCase()!==String(o.incoterm||'').toUpperCase()||
     String(d.destination||'')!==String(o.destination||'')||
-    JSON.stringify(comparableDocItems(d.items))!==JSON.stringify(comparableDocItems(o.items))||
+    JSON.stringify(comparableDocItems(d.type==='contract'?(d.items||[]).filter(it=>!isDocFreightLine(it)):d.items))!==JSON.stringify(comparableDocItems(d.type==='contract'?(o.items||[]).filter(it=>!isDocFreightLine(it)):o.items))||
     freightChanged||paymentChanged||freightSnapshotChanged;
 }
 function docVersionComparable(d){const meta={...(d?.meta||{})};delete meta.versionHistory;delete meta.versionNumber;delete meta.lastVersionAt;delete meta.lastVersionReason;return JSON.stringify({no:d?.no||'',date:d?.date||'',customerId:d?.customerId||'',currency:d?.currency||'',incoterm:d?.incoterm||'',destination:d?.destination||'',payment:d?.payment||'',notes:d?.notes||'',status:d?.status||'',salesOrderId:d?.salesOrderId||'',items:d?.items||[],meta})}
@@ -2043,7 +2043,7 @@ function docVersionPanel(d){const meta=d.meta||{},history=Array.isArray(meta.ver
 function docSyncItemsFromOrder(d,o){
  const old=d.items||[],orderItems=cloneDocValue(o.items||[]);
  if(d.type==='contract'){
-  const extras=cloneDocValue(old.filter(it=>!it.productId&&!isDocFreightLine(it)&&!orderItems.some(oi=>String(oi.description||'').trim().toLowerCase()===String(it.description||'').trim().toLowerCase())));
+  const extras=cloneDocValue(old.filter(it=>!it.productId&&!isDocFreightLine(it)&&!isDocEmptyItem(it)&&!orderItems.some(oi=>String(oi.description||'').trim().toLowerCase()===String(it.description||'').trim().toLowerCase())));
   return orderItems.filter(it=>!isDocFreightLine(it)).concat(extras);
  }
  const extras=cloneDocValue(old.filter(it=>!it.productId&&!orderItems.some(oi=>String(oi.description||'').trim().toLowerCase()===String(it.description||'').trim().toLowerCase())));
