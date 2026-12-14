@@ -47,7 +47,7 @@ export function installSupplierPortalAdmin(ctx){
       '<div class="field"><label>登录邮箱（可留空）</label><input id="spPortalEmail" type="email" value="'+esc(acc?.email||sp.email||'')+'" placeholder="supplier@example.com"></div>'+
       '<div class="field"><label>邀请码</label><div class="row"><input id="spInviteCode" style="flex:1;font-weight:800;letter-spacing:1.5px" readonly value="'+esc(lastCode)+'" placeholder="点击“生成邀请码”">'+
       '<button class="btn" onclick="window.copySupplierPortalText(\'spInviteCode\')">复制</button>'+
-      '<button class="btn primary" onclick="window.createSupplierPortalInvite(\''+id+'\')">生成邀请码</button></div><div class="hint">'+esc(expiryInfo)+'。邀请码有效期 14 天；新生成邀请码会使之前未使用的旧码失效。</div></div>'+
+      '<button class="btn primary" onclick="window.createSupplierPortalInvite(\''+id+'\')">生成邀请码</button></div><div class="hint" id="spInviteExpiry">'+esc(expiryInfo)+'。邀请码有效期 14 天；新生成邀请码会使之前未使用的旧码失效。</div></div>'+
       '<div class="field full"><label>固定登录入口</label><div class="row"><input id="spPortalUrl" style="flex:1" readonly value="'+esc(portalLink())+'"><button class="btn" onclick="window.copySupplierPortalText(\'spPortalUrl\')">复制网址</button><a class="btn" href="'+esc(portalLink())+'" target="_blank" rel="noopener">打开入口 ↗</a></div><div class="hint">以后所有供应商都使用同一个登录网址，只需要给不同供应商不同的邀请码。</div></div>'+
       '</div></div></div>';
 
@@ -153,6 +153,7 @@ export function installSupplierPortalAdmin(ctx){
     if(clean.length!==12)return toast('服务端没有返回有效的 12 位邀请码','err');
     const code=clean.match(/.{4}/g).join('-');
     const el=document.getElementById('spInviteCode');if(el)el.value=code;
+    const expiry=document.getElementById('spInviteExpiry');if(expiry){const date=result?.expires_at?new Date(result.expires_at):null;expiry.textContent=date&&!Number.isNaN(date.getTime())?'有效期至 '+date.toLocaleString('zh-CN')+'。请在有效期内使用。':'新邀请码已生成。有效期以服务端记录为准；重新打开窗口可查看。';}
     try{await navigator.clipboard.writeText(code);toast('邀请码已生成并复制','ok')}
     catch(e){toast('邀请码已生成，请点击复制按钮','ok')}
   };
