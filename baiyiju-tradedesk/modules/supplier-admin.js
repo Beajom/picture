@@ -19,8 +19,9 @@ export function installSupplierPortalAdmin(ctx){
   async function copyText(id){
     const el=document.getElementById(id);if(!el)return;
     const value=el.value||el.textContent||'';
+    if(!value)return toast('暂无可复制内容，请先生成邀请码','warn');
     try{await navigator.clipboard.writeText(value);toast('已复制','ok')}
-    catch(e){try{el.select?.();document.execCommand?.('copy');toast('已复制','ok')}catch(_){}}
+    catch(e){el.focus?.();el.select?.();let ok=false;try{ok=!!document.execCommand?.('copy')}catch(_){}toast(ok?'已复制':'自动复制失败，请按 Ctrl+C 或 Command+C 手动复制',ok?'ok':'warn')}
   }
 
   window.copySupplierPortalText=copyText;
@@ -37,6 +38,7 @@ export function installSupplierPortalAdmin(ctx){
     const acc=aRes.data,inv=Array.isArray(iRes.data)?iRes.data[0]:null,rows=pRes.data||[];
     const submitted=rows.filter(x=>x.status==='submitted').length;
     const lastCode=inv&&inv.accepted_at==null&&new Date(inv.expires_at)>new Date()?String(inv.token||'').toUpperCase():'';
+    const expiryInfo=lastCode?'有效期至 '+new Date(inv.expires_at).toLocaleString('zh-CN'):'暂无有效邀请码';
     const accountInfo=acc
       ? '<div class="notice"><b>登录状态：</b>'+esc(statusLabel(acc.status))+'<br><b>登录邮箱：</b>'+esc(acc.email||'未绑定')+'<br><b>产品总数：</b>'+rows.length+' 个 · <b>自主新增：</b>'+rows.filter(x=>x.source_type==='supplier').length+' 个 · <b>待审核：</b>'+submitted+' 个</div>'
       : '<div class="notice">该供应商还没有登录账号。生成邀请码后，把“固定登录入口 + 邀请码”发给供应商即可。</div>';
@@ -45,7 +47,7 @@ export function installSupplierPortalAdmin(ctx){
       '<div class="field"><label>登录邮箱（可留空）</label><input id="spPortalEmail" type="email" value="'+esc(acc?.email||sp.email||'')+'" placeholder="supplier@example.com"></div>'+
       '<div class="field"><label>邀请码</label><div class="row"><input id="spInviteCode" style="flex:1;font-weight:800;letter-spacing:1.5px" readonly value="'+esc(lastCode)+'" placeholder="点击“生成邀请码”">'+
       '<button class="btn" onclick="window.copySupplierPortalText(\'spInviteCode\')">复制</button>'+
-      '<button class="btn primary" onclick="window.createSupplierPortalInvite(\''+id+'\')">生成邀请码</button></div><div class="hint">邀请码有效期 14 天；新生成邀请码会使之前未使用的旧码失效。</div></div>'+
+      '<button class="btn primary" onclick="window.createSupplierPortalInvite(\''+id+'\')">生成邀请码</button></div><div class="hint">'+esc(expiryInfo)+'。邀请码有效期 14 天；新生成邀请码会使之前未使用的旧码失效。</div></div>'+
       '<div class="field full"><label>固定登录入口</label><div class="row"><input id="spPortalUrl" style="flex:1" readonly value="'+esc(portalLink())+'"><button class="btn" onclick="window.copySupplierPortalText(\'spPortalUrl\')">复制网址</button><a class="btn" href="'+esc(portalLink())+'" target="_blank" rel="noopener">打开入口 ↗</a></div><div class="hint">以后所有供应商都使用同一个登录网址，只需要给不同供应商不同的邀请码。</div></div>'+
       '</div></div></div>';
 
@@ -138,15 +140,21 @@ export function installSupplierPortalAdmin(ctx){
 
   window.createSupplierPortalInvite=async id=>{
     if(state().saving)return;
-    const email=String(document.getElementById('spPortalEmail')?.value||'').trim();
+    const emailInput=document.getElementById('spPortalEmail');
+    if(emailInput&&!emailInput.checkValidity()){emailInput.reportValidity();return;}
+    const email=String(emailInput?.value||'').trim();
     state().saving=true;
     const {data,error}=await supabase.rpc('create_trade_supplier_invite',{p_supplier_id:id,p_email:email||null});
     state().saving=false;
-    if(error)return toast('邀请链接生成失败','err',niceError(error));
-    const code=String(data?.code||data?.token||'').toUpperCase();
+    if(error)return toast('邀请码生成失败','err',niceError(error));
+    const result=Array.isArray(data)?data[0]:data;
+    const raw=typeof result==='string'?result:result?.code||result?.token||'';
+    const clean=String(raw).toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(clean.length!==12)return toast('服务端没有返回有效的 12 位邀请码','err');
+    const code=clean.match(/.{4}/g).join('-');
     const el=document.getElementById('spInviteCode');if(el)el.value=code;
-    try{await navigator.clipboard.writeText(code);toast('邀请码已生成并复制','ok',code)}
-    catch(e){toast('邀请码已生成','ok',code)}
+    try{await navigator.clipboard.writeText(code);toast('邀请码已生成并复制','ok')}
+    catch(e){toast('邀请码已生成，请点击复制按钮','ok')}
   };
 
   window.setSupplierPortalStatus=async(id,status)=>{
