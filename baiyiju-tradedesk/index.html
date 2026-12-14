@@ -550,6 +550,12 @@ input,select,textarea,button{max-width:100%}
 .supplier-contact-list{padding:6px 14px 14px;display:flex;flex-direction:column;gap:8px}.supplier-contact-card{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:11px;align-items:center;padding:11px;border:1px solid #e8edf2;border-radius:11px;background:#fbfcfe}.supplier-contact-avatar{width:42px;height:42px;border-radius:12px;background:#eaf1f7;color:#31536b;display:grid;place-items:center;font-weight:800;font-size:15px}.supplier-contact-name{display:flex;align-items:center;gap:7px}.supplier-contact-name b{font-size:11px}.supplier-contact-name span{padding:2px 6px;border-radius:999px;background:#edf9f2;color:#067647;font-size:8px;font-weight:800}.supplier-contact-info>small{display:block;margin-top:2px;color:#98a2b3;font-size:9px}.supplier-contact-lines{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}.supplier-contact-lines span{font-size:9px;color:#667085}.supplier-contact-cardfiles{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}.supplier-contact-cardfiles button{border:0;background:#eef4ff;color:#175cd3;border-radius:6px;padding:3px 6px;font-size:8px;cursor:pointer}.supplier-contact-cardfiles span{font-size:8px;color:#98a2b3}.supplier-contact-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.supplier-contact-primary-check{display:flex!important;flex-direction:row!important;align-items:center;gap:7px;font-weight:600!important}.supplier-contact-primary-check input{width:auto!important}@media(max-width:720px){.supplier-contact-card{grid-template-columns:42px 1fr}.supplier-contact-actions{grid-column:1/-1;justify-content:flex-start}}
 
 .supplier-credential-panel .attachment-list{padding:0}.supplier-credential-group{border-top:1px solid #eef1f4}.supplier-credential-group:first-of-type{border-top:0}.supplier-credential-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;background:#fbfcfe}.supplier-credential-head b{display:block;font-size:10.5px;color:#344054}.supplier-credential-head span{display:block;font-size:8.5px;color:#98a2b3;margin-top:2px}.supplier-credential-group .attachment-item{margin:0 12px 8px;border:1px solid #eef1f4;border-radius:8px;padding:8px}.supplier-doc-credential-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}.supplier-doc-credential-grid>div{border:1px solid #e7ebf0;border-radius:10px;padding:10px;background:#fbfcfe}.supplier-doc-credential-grid>div>b{display:inline-block;margin-right:8px;font-size:10px}.supplier-doc-credential-grid .attachment-list{margin-top:8px}@media(max-width:720px){.supplier-doc-credential-grid{grid-template-columns:1fr}}
+
+/* Supplier invitation entry: visible on laptop and small displays */
+.supplier-modern-actions .supplier-invite-btn{border-color:#b6ccf6;color:#175cd3;background:#f3f7ff;font-weight:750;white-space:nowrap}
+.supplier-modern-actions .supplier-invite-btn:hover{background:#e7f0ff;border-color:#84adff}
+@media(max-width:1300px){.supplier-modern-actions .btn.supplier-invite-btn{display:inline-flex!important;align-items:center;justify-content:center}}
+@media(max-width:1050px){.supplier-modern-actions .supplier-invite-btn{font-size:10px;padding:6px 8px}}
 </style>
 </head>
 <body>
@@ -1270,7 +1276,7 @@ function supplierDetailPage(){
   const licenseHtml=license?'<div class="supplier-license-card"><div class="supplier-license-icon">📄</div><div class="supplier-license-info"><b>营业执照已归档</b><span>'+esc(license.split('/').pop())+'</span><small>私有存储 · 仅授权账号可查看</small></div><button class="btn small" onclick="window.openSupplierLicenseFile(\''+s.id+'\')">查看原件</button></div>':'<div class="supplier-empty-inline">尚未上传营业执照 <button class="btn small" onclick="window.supplierModal(\''+s.id+'\')">上传营业执照</button></div>';
   return '<div class="supplier-detail-page">'+
     '<div class="supplier-detail-top"><button class="btn" onclick="window.closeSupplierDetail()">← 返回供应商列表</button><div class="supplier-detail-actions">'+
-    (can('suppliers')?'<button class="btn" onclick="window.supplierModal(\''+s.id+'\')">编辑资料</button>':'')+
+    (can('suppliers')?'<button class="btn" onclick="window.supplierPortalModal(\''+s.id+'\')">供应商账号 / 邀请码</button><button class="btn" onclick="window.supplierModal(\''+s.id+'\')">编辑资料</button>':'')+
     (can('purchases')?'<button class="btn primary" onclick="window.newPurchase(\''+s.id+'\')">＋ 新建采购合同</button>':'')+
     (s.orderUrl?'<button class="btn" onclick="window.openSupplierUrl(\''+s.id+'\')">打开下单链接 ↗</button>':'')+
     '</div></div>'+
@@ -1356,7 +1362,7 @@ function suppliers(){
   const all=rows,list=pagedRows(all,'suppliers');
   return '<div class="supplier-list-page">'+
     '<div class="supplier-page-hero"><div><span class="supplier-page-eyebrow">SUPPLIER MANAGEMENT</span><h2>供应商管理</h2><p>供应商档案、报价、采购、目录和综合评分统一管理。</p></div><div class="supplier-page-actions">'+
-      (canEdit?'<button class="btn" onclick="window.supplierReviewCenter()">✓ 产品审核</button><button class="btn primary" onclick="window.supplierModal()">＋ 新增供应商</button>':'')+
+      (canEdit?'<a class="btn" href="./supplier.html" target="_blank" rel="noopener noreferrer">供应商登录入口</a><button class="btn" onclick="window.supplierReviewCenter()">✓ 产品审核</button><button class="btn primary" onclick="window.supplierModal()">＋ 新增供应商</button>':'')+
     '</div></div>'+
     '<div class="supplier-overview-grid">'+
       '<div class="supplier-overview-card"><span>供应商总数</span><b>'+db.suppliers.length+'</b><small>当前有效供应商</small></div>'+
@@ -1375,7 +1381,7 @@ function suppliers(){
         '<div class="supplier-modern-score">'+supplierScoreBadge(score)+'</div>'+
         '<div class="supplier-modern-stats"><div><span>产品</span><b>'+products+'</b></div><div><span>报价</span><b>'+quotes+'</b></div><div><span>采购</span><b>'+purchases+'</b></div></div>'+
         '<div class="supplier-modern-recent"><span>最近合作</span><b>'+last+'</b><small>'+esc(s.paymentTerms||'未设置付款条件')+'</small></div>'+
-        '<div class="supplier-modern-actions"><button class="btn small primary" onclick="window.openSupplierDetail(\''+s.id+'\')">查看档案</button><button class="btn small" onclick="window.supplierModal(\''+s.id+'\')">编辑</button><button class="supplier-more-btn" onclick="window.toggleSupplierMenu(\''+s.id+'\',this)">•••</button><div class="supplier-row-menu" id="supplierMenu_'+s.id+'"><button onclick="window.supplierDocumentCenter(\''+s.id+'\')">资料中心</button><button onclick="window.newPurchase(\''+s.id+'\')">新建采购合同</button>'+(s.orderUrl?'<button onclick="window.openSupplierUrl(\''+s.id+'\')">打开下单链接</button>':'')+(canDelete?'<button class="danger" onclick="window.delSupplier(\''+s.id+'\')">删除供应商</button>':'')+'</div></div>'+
+        '<div class="supplier-modern-actions"><button class="btn small primary" onclick="window.openSupplierDetail(\''+s.id+'\')">查看档案</button><button class="btn small supplier-invite-btn" onclick="window.supplierPortalModal(\''+s.id+'\')">账号 / 邀请码</button><button class="btn small" onclick="window.supplierModal(\''+s.id+'\')">编辑</button><button class="supplier-more-btn" onclick="window.toggleSupplierMenu(\''+s.id+'\',this)">•••</button><div class="supplier-row-menu" id="supplierMenu_'+s.id+'"><button onclick="window.supplierPortalModal(\''+s.id+'\')">供应商账号 / 生成邀请码</button><button onclick="window.supplierDocumentCenter(\''+s.id+'\')">资料中心</button><button onclick="window.newPurchase(\''+s.id+'\')">新建采购合同</button>'+(s.orderUrl?'<button onclick="window.openSupplierUrl(\''+s.id+'\')">打开下单链接</button>':'')+(canDelete?'<button class="danger" onclick="window.delSupplier(\''+s.id+'\')">删除供应商</button>':'')+'</div></div>'+
       '</article>';
     }).join('')+'</div>':'<div class="card"><div class="empty-state-card"><b>没有匹配的供应商</b><span>可以调整搜索或评分筛选条件。</span></div></div>')+
     paginationBar(all.length,'suppliers')+
