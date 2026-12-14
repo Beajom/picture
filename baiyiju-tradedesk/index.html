@@ -1599,16 +1599,72 @@ const purchaseXmlHead='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 function purchaseXlsx(model){
  const x=purchaseXml,h=purchaseXmlHead,ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships';
  const rows=[],merges=[],widths=model.widths,refs={},formulaCells=[];let first=0,last=0,manualAmounts=false;
- const col=i=>{let n=i+1,out='';while(n>0){n--;out=String.fromCharCode(65+n%26)+out;n=Math.floor(n/26)}return out},ids={paragraph:0,title:1,subtitle:2,section:3,header:4,body:5,quantity:6,number:7,sumlabel:8,sumvalue:9,bold:10,signature:11,meta:12};
- const chars=v=>Array.from(String(v||'')).reduce((a,b)=>a+(/[^\x00-\x7F]/.test(b)?1.75:1),0);
- function add(cells,kind){let j=0,r=rows.length+1,ht=19,arr=[];for(const c of cells){const span=c.span||1,style=ids[c.style]??0,ref=col(j)+r,w=widths.slice(j,j+span).reduce((a,b)=>a+b,0),lines=String(c.text||'').split('\n').reduce((a,l)=>a+Math.max(1,Math.ceil(chars(l)/Math.max(4,w-1))),0);ht=Math.max(ht,Math.min(310,lines*14+5),c.style==='title'?36:c.style==='subtitle'?22:c.style==='section'?24:0);if(kind==='signature')ht=Math.max(ht,24);if(c.image)ht=Math.max(ht,66);const a={...c,ref,style,col:j,row:r-1,cellWidth:w};arr.push(a);if(span>1){merges.push(ref+':'+col(j+span-1)+r);for(let k=1;k<span;k++)arr.push({ref:col(j+k)+r,style,empty:true})}if(c.formula){formulaCells.push(a);if(c.formula==='item'){if(!first)first=r;last=r}else refs[c.formula]=ref}j+=span}rows.push({cells:arr,ht})}
- for(const b of model.blocks){if(b.type==='paragraph')add([{text:b.text,span:widths.length,style:b.style}],b.style);else for(const row of b.rows){if(b.kind==='goods'&&row.some(c=>c.manual))manualAmounts=true;add(row,b.kind)}}
+ const col=i=>{let n=i+1,out='';while(n>0){n--;out=String.fromCharCode(65+n%26)+out;n=Math.floor(n/26)}return out},ids={paragraph:0,title:1,subtitle:2,section:3,header:4,body:5,quantity:6,number:7,sumlabel:8,sumvalue:9,bold:10,signature:11,meta:12,goodsHeader:13,note:14,space:15};
+ // Excel/WPS does not auto-fit merged cells: calculate physical line width, with safety allowance.
+ const measureCtx=typeof document!=='undefined'?document.createElement('canvas').getContext('2d'):null;
+ function textPixels(v,pt,bold){
+  if(measureCtx){measureCtx.font=(bold?'bold ':'')+(pt*96/72)+'px Arial, "Microsoft YaHei", sans-serif';return measureCtx.measureText(v).width}
+  return Array.from(String(v)).reduce((a,ch)=>a+(/[^\x00-\x7F]/.test(ch)?pt*1.34:/[MW@%]/.test(ch)?pt*1.05:/[ilI.,' ]/.test(ch)?pt*.43:pt*.78),0)*(bold?1.08:1)
+ }
+ function wrappedLines(v,width,pt,bold){
+  const max=Math.max(24,width*.88-16);let total=0;
+  for(const line of String(v??'').split(/\r\n|\r|\n/)){
+   let used=0,n=1;
+   for(const token of line.match(/\s+|[^\s]+/g)||[]){
+    let w=textPixels(token,pt,bold);
+    if(w<=max){if(used&&used+w>max){n++;used=0}used+=w}
+    else{for(const ch of Array.from(token)){const cw=textPixels(ch,pt,bold);if(used&&used+cw>max){n++;used=0}used+=cw}}
+   }
+   total+=n;
+  }return Math.max(1,total)
+ }
+ function add(cells,kind){
+  let j=0,r=rows.length+1,ht=22,arr=[];
+  for(const c of cells){
+   const span=c.span||1,role=kind==='goods'&&c.style==='header'?'goodsHeader':c.style,
+    style=ids[role]??0,ref=col(j)+r,w=widths.slice(j,j+span).reduce((a,b)=>a+b,0),
+    px=widths.slice(j,j+span).reduce((a,b)=>a+Math.floor(b*7+5),0),
+    pt=role==='title'?20:role==='subtitle'?10:11,bold=['title','header','goodsHeader','section','sumlabel','sumvalue','bold','meta'].includes(role),
+    lines=wrappedLines(c.text,px,pt,bold);
+   const need=lines*(pt*1.5+2)+12;
+   ht=Math.max(ht,Math.min(409,need),role==='title'?42:role==='subtitle'?25:role==='section'?29:0);
+   if(kind==='signature')ht=Math.max(ht,c.image?76:58);
+   if(kind==='letterhead')ht=Math.max(ht,57);
+   if(c.image)ht=Math.max(ht,76);
+   if(kind==='space')ht=10;
+   const a={...c,ref,style,col:j,row:r-1,cellWidth:w};arr.push(a);
+   if(span>1){merges.push(ref+':'+col(j+span-1)+r);for(let k=1;k<span;k++)arr.push({ref:col(j+k)+r,style,empty:true})}
+   if(c.formula){formulaCells.push(a);if(c.formula==='item'){if(!first)first=r;last=r}else refs[c.formula]=ref}
+   j+=span;
+  }rows.push({cells:arr,ht:Math.round(ht*2)/2})
+ }
+ const spacer=()=>add([{text:'',span:widths.length,style:'space'}],'space');
+ let previous='';
+ for(const b of model.blocks){
+  if(b.type==='paragraph'){
+   if(b.style==='title'||b.style==='subtitle'){add([{text:b.text,span:widths.length,style:b.style}],b.style)}
+   else{
+    if(previous==='goods'||previous==='summary')spacer();
+    // Preserve every original line; put each on its own editable row instead of one oversized merge.
+    for(const line of String(b.text??'').split(/\r\n|\r|\n/)){
+     if(!line.trim()){spacer();continue}
+     // Excel has a 409pt maximum row height. Split exceptionally long lines without dropping text.
+     const chunks=line.match(/[\s\S]{1,240}/gu)||[''];
+     for(const part of chunks)add([{text:part,span:widths.length,style:b.style==='section'?'section':b.style==='bold'?'bold':'note'}],b.style);
+    }
+   }previous='paragraph';
+  }else{
+   if(['goods','signature'].includes(b.kind)&&previous&&previous!==b.kind)spacer();
+   for(const row of b.rows){if(b.kind==='goods'&&row.some(c=>c.manual))manualAmounts=true;add(row,b.kind)}
+   previous=b.kind;
+  }
+ }
  for(const a of formulaCells){const r=Number(a.ref.replace(/^[A-Z]+/,''));if(a.formula==='item')a.f=(model.qtyCol||'E')+r+'*'+(model.priceCol||'G')+r;else if(a.formula==='goods'&&first&&last&&!manualAmounts)a.f='SUM('+(model.amountCol||'I')+first+':'+(model.amountCol||'I')+last+')';else if(a.formula==='goodsCopy'&&refs.goods&&!manualAmounts)a.f=refs.goods;else if(a.formula==='quoteGrand'&&refs.goods&&refs.tooling&&refs.freight&&!manualAmounts)a.f=refs.goods+'+'+refs.tooling+'+'+refs.freight;else if(a.formula==='grand'&&refs.goods&&refs.freight)a.f=refs.goods+'+'+refs.freight;else if(a.formula==='balance'&&refs.grand&&refs.advance)a.f='MAX(0,'+refs.grand+'-'+refs.advance+')'}
  const rowXml=rows.map((r,i)=>'<row r="'+(i+1)+'" ht="'+r.ht+'" customHeight="1">'+r.cells.map(c=>'<c r="'+c.ref+'" s="'+c.style+'"'+(c.empty? '/>':typeof c.number==='number'&&Number.isFinite(c.number)? '>'+(c.f?'<f>'+x(c.f)+'</f>':'')+'<v>'+c.number+'</v></c>':' t="inlineStr"><is><t xml:space="preserve">'+x(c.text)+'</t></is></c>')).join('')+'</row>').join('');
  let sheet=h+'<worksheet xmlns="'+ns+'" xmlns:r="'+rel+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'+col(widths.length-1)+rows.length+'"/><sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="100" zoomScaleNormal="100"><selection activeCell="A1" sqref="A1"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rowXml+'</sheetData><mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.45" bottom="0.45" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="'+(model.landscape?'landscape':'portrait')+'" fitToWidth="1" fitToHeight="0"/></worksheet>';
- const font=(size,bold=false,color='202020')=>'<font>'+(bold?'<b/>':'')+'<sz val="'+size+'"/><color rgb="FF'+color+'"/><name val="Microsoft YaHei"/></font>';
- const formats=[[0,0,0,0,'left'],[2,0,0,0,'center'],[3,0,0,0,'center'],[1,0,0,0,'left'],[1,2,1,0,'center'],[0,0,1,0,'left'],[0,0,1,0,'right'],[0,0,1,164,'right'],[1,0,0,0,'right'],[1,0,2,164,'right'],[1,0,0,0,'left'],[0,0,1,0,'left'],[1,0,2,0,'left']];
- const styles=h+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;'+x(model.currency||'CNY')+'&quot; #,##0.00##"/></numFmts><fonts count="4">'+font(11)+font(11,true)+font(20,true)+font(10,false,'526070')+'</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0F2F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD4D8DD"/></left><right style="thin"><color rgb="FFD4D8DD"/></right><top style="thin"><color rgb="FFD4D8DD"/></top><bottom style="thin"><color rgb="FFD4D8DD"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFB5BCC5"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+formats.length+'">'+formats.map(([font,fill,border,num,align])=>'<xf numFmtId="'+num+'" fontId="'+font+'" fillId="'+fill+'" borderId="'+border+'" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1"><alignment vertical="center" horizontal="'+align+'" wrapText="1"/></xf>').join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+ const font=(size,bold=false,color='202020')=>'<font>'+(bold?'<b/>':'')+'<sz val="'+size+'"/><color rgb="FF'+color+'"/><name val="Arial"/></font>';
+ const formats=[[0,0,0,0,'left'],[2,0,0,0,'center'],[3,0,0,0,'center'],[1,2,0,0,'left'],[1,2,1,0,'center'],[0,0,1,0,'left'],[0,0,1,0,'right'],[0,0,1,164,'right'],[1,2,1,0,'right'],[1,2,1,164,'right'],[1,0,0,0,'left'],[0,0,1,0,'left'],[1,0,0,0,'left'],[4,3,1,0,'center'],[0,0,0,0,'left'],[0,0,0,0,'left']];
+ const styles=h+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;'+x(model.currency||'CNY')+'&quot; #,##0.00##"/></numFmts><fonts count="5">'+font(11)+font(11,true)+font(20,true,'173C36')+font(10,false,'526070')+font(11,true,'FFFFFF')+'</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0EF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF31564F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD4D8DD"/></left><right style="thin"><color rgb="FFD4D8DD"/></right><top style="thin"><color rgb="FFD4D8DD"/></top><bottom style="thin"><color rgb="FFD4D8DD"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFB5BCC5"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+formats.length+'">'+formats.map(([font,fill,border,num,align])=>'<xf numFmtId="'+num+'" fontId="'+font+'" fillId="'+fill+'" borderId="'+border+'" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1"><alignment vertical="center" horizontal="'+align+'" wrapText="1"/></xf>').join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
  const files={'[Content_Types].xml':h+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>','_rels/.rels':h+'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':h+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="'+x(model.sheetName||'采购合同')+'" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">\''+x(model.sheetName||'采购合同')+'\'!$A$1:$'+col(widths.length-1)+'$'+rows.length+'</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>','xl/_rels/workbook.xml.rels':h+'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>','xl/styles.xml':styles,'xl/worksheets/sheet1.xml':sheet};
  const anchors=[],imageRels=[],imageTypes=new Set();let imageId=0;
  for(const r of rows)for(const c of r.cells){
@@ -1737,12 +1793,12 @@ window.printSalesContract=async()=>{
 };
 
 const tradeExportLayouts={
- quote:{widths:[5,20,14,9,13,12,9,12,15],spans:[1,1,1,1,1,1,1,1,1],qty:6,price:4,amount:8,qtyCol:'G',priceCol:'E',sheet:'Quotation'},
- pi:{widths:[5,15,15,9,9,9,9,13,15],spans:[1,2,2,1,1,1,1],qty:3,price:5,amount:6,qtyCol:'F',priceCol:'H',sheet:'Proforma Invoice'},
- invoice:{widths:[9,12,13,12,9,8,10,10,15],spans:[1,3,1,1,2,1],qty:2,price:4,amount:5,qtyCol:'E',priceCol:'G',sheet:'Commercial Invoice'},
- packing:{widths:[5,22,13,8,8,9,20,11,11],spans:[1,1,1,1,1,1,1,1,1],qty:3,sheet:'Packing List'},
- customs:{widths:[5,15,15,9,9,9,9,13,15],spans:[1,2,2,1,1,1,1],qty:3,price:5,amount:6,qtyCol:'F',priceCol:'H',sheet:'Customs Declaration'},
- contract:{widths:[5,11,12,12,9,8,10,9,14],spans:[1,3,1,1,2,1],qty:2,price:4,amount:5,qtyCol:'E',priceCol:'G',sheet:'Sales Contract'}
+ quote:{widths:[6,22,15,10,14,13,10,13,17],spans:[1,1,1,1,1,1,1,1,1],qty:6,price:4,amount:8,qtyCol:'G',priceCol:'E',sheet:'Quotation'},
+ pi:{widths:[6,16,16,10,10,11,10,15,18],spans:[1,2,2,1,1,1,1],qty:3,price:5,amount:6,qtyCol:'F',priceCol:'H',sheet:'Proforma Invoice'},
+ invoice:{widths:[11,13,14,13,10,9,11,11,18],spans:[1,3,1,1,2,1],qty:2,price:4,amount:5,qtyCol:'E',priceCol:'G',sheet:'Commercial Invoice'},
+ packing:{widths:[6,24,15,10,9,10,22,12,12],spans:[1,1,1,1,1,1,1,1,1],qty:3,sheet:'Packing List'},
+ customs:{widths:[6,16,16,10,10,11,10,15,18],spans:[1,2,2,1,1,1,1],qty:3,price:5,amount:6,qtyCol:'F',priceCol:'H',sheet:'Customs Declaration'},
+ contract:{widths:[6,13,13,12,10,9,12,10,18],spans:[1,3,1,1,2,1],qty:2,price:4,amount:5,qtyCol:'E',priceCol:'G',sheet:'Sales Contract'}
 };
 function tradeExportModel(d,useLive=true){
  const layout=tradeExportLayouts[d.type];if(!layout)throw Error('不支持的单据类型');
@@ -1755,7 +1811,7 @@ function tradeExportModel(d,useLive=true){
  const table=(kind,rows)=>{if(rows.length)blocks.push({type:'table',kind,rows})};
  const pic=el=>{const img=el?.querySelector('img');return img?{image:img.getAttribute('src')||'',imageRatio:img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:0}:{}};
  const getHead=p.querySelector('.trad-header,.trad-quote-head');
- if(getHead){const co=getHead.querySelector('.trad-company'),quoteCompany=[...getHead.querySelectorAll('.co,.addr,.contact')].map(text).filter(Boolean).join('\n');table('letterhead',[[cell('',2,'body',pic(getHead)),cell(co?text(co):quoteCompany,7,'meta')]])}
+ if(getHead){const co=getHead.querySelector('.trad-company'),quoteCompany=[...getHead.querySelectorAll('.co,.addr,.contact')].map(text).filter(Boolean).join('\n');table('letterhead',[[cell('',2,'body',pic(getHead)),cell(co?[text(co.querySelector('strong')),text(co.querySelector('.contact-line'))].filter(Boolean).join('\n')||text(co):quoteCompany,7,'meta')]])}
  const title=p.querySelector('.trad-title,.trad-quote-title,.ci-right-title .en');para(text(title)||layout.sheet.toUpperCase(),'title');if(d.type==='invoice')para(text(p.querySelector('.ci-right-title .cn')),'subtitle');
  const tables=[...p.querySelectorAll('table')],origTables=[...orig.querySelectorAll('table')];
  let monetaryManual=false;
