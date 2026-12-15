@@ -6,7 +6,7 @@ on:
       - 'AGENTS.md'
       - '.github/workflows/business-os-checks.yml'
   push:
-    branches: [main, business-os-foundation-v1, business-os-data-v1]
+    branches: [main, business-os-foundation-v1, business-os-data-v1, business-os-ads-v1]
     paths:
       - 'business-os/**'
       - 'AGENTS.md'
