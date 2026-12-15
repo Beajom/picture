@@ -44,8 +44,9 @@ function integrate(snapshot,supply,finance,mapping,cfg){
  if(!invFresh)add('全局','Supply数据缺失或过期','国内库存不能作为采购抵扣依据');
  if(!finFresh)add('全局','财务资料缺失或过期','重新从财务系统导出已同步账套');
  if(finance&&!cfg.confirmFinanceStore)add('全局','账套店铺范围待确认','财务按公司SKU汇总，不能自动归属到店铺');
- for(const a of report.alerts){if(!baseFresh&&['replenishment_review','coverage_below_lead','acos_review','ads_no_attributed_sales','margin_review'].includes(a.type))continue;add(a.sku_id,a.type,a.detail)}
  const raw=new Map(snapshot.rows.map(r=>[r.sku_id,r]));
+ for(const a of report.alerts){const r=raw.get(a.sku_id),inventoryAction=['replenishment_review','coverage_below_lead'].includes(a.type),adsAction=['acos_review','ads_no_attributed_sales'].includes(a.type);if((inventoryAction&&(!baseFresh||!fresh(r?.inventory_at,asOf,hours)))||(adsAction&&(!baseFresh||!fresh(r?.ads_at,asOf,hours)))||(!baseFresh&&a.type==='margin_review'))continue;add(a.sku_id,a.type,a.detail)}
+ for(const r of snapshot.rows){if(r.inventory_at&&!fresh(r.inventory_at,asOf,hours)&&fresh(r.inventory_at,snapshot.as_of,hours))add(r.sku_id,'库存资料已过期','重新导入FBA库存');if(r.ads_at&&!fresh(r.ads_at,asOf,hours)&&fresh(r.ads_at,snapshot.as_of,hours))add(r.sku_id,'广告资料已过期','重新导入广告数据')}
  for(const r of report.rows){const a=r.sku_id.slice(5),m=maps.get(a),source=raw.get(r.sku_id);
  let domestic=null,packs=null,procure=null,ledger=null;
  if(!m)add(a,'缺少产品映射','需核对内部SKU、财务SKU及每包双数');
