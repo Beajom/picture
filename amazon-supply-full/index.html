@@ -1680,14 +1680,33 @@ function refreshSampleMeasurementNumbers(form){
 // Sample attachments: private storage paths only; signed viewing URLs are kept in memory.
 const SAMPLE_PHOTO_BUCKET='supply-sample-photos';
 const sampleSignedPhotos=new Map();
+// Compact human-readable code; the database UUID remains the actual record identity.
+function sampleCodeBase(d){
+ const clean=x=>String(x??'').normalize('NFKC').trim().replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,28);
+ return [clean(d.model)||clean(d.name)||'SP',clean(d.color),clean(d.size)].filter(Boolean).join('-');
+}
 function sampleNumberFor(d,id){
- const clean=x=>String(x??'').normalize('NFKC').trim().replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,60);
- const model=clean(d.model),color=clean(d.color),size=clean(d.size),spec=clean(d.specification);
- let name=clean(d.name);
- if(model&&name.toLowerCase().startsWith(model.toLowerCase()))name=name.slice(model.length).replace(/^-+/,'');
- const parts=[model,name,color,size,spec].filter(Boolean);
- const unique=[...new Map(parts.map(x=>[x.toLowerCase(),x])).values()];
- return (unique.join('-')||'SP')+'-'+String(id).replace(/-/g,'').slice(0,8).toUpperCase();
+ const base=sampleCodeBase(d),rows=(cache.samples||[]).filter(x=>x.id!==id&&sampleCodeBase(x)===base);
+ const original=(cache.samples||[]).find(x=>x.id===id);
+ rows.push({...original,...d,id});
+ rows.sort((a,b)=>String(a.created_at||'9999').localeCompare(String(b.created_at||'9999'))||String(a.id).localeCompare(String(b.id)));
+ const used=new Set(),assigned=new Map();
+ // Keep already saved short codes stable, including archived samples.
+ for(const row of rows){
+   const old=String(row.sample_no||'');
+   if(!old.startsWith(base+'-'))continue;
+   const tail=old.slice(base.length+1);
+   if(!/^\d{2,6}$/.test(tail))continue;
+   const n=Number(tail);
+   if(n>0&&!used.has(n)){used.add(n);assigned.set(row.id,n)}
+ }
+ let n=1;
+ for(const row of rows){
+   if(assigned.has(row.id))continue;
+   while(used.has(n))n++;
+   used.add(n);assigned.set(row.id,n);
+ }
+ return base+'-'+String(assigned.get(id)||1).padStart(2,'0');
 }
 function samplePhotoHTML(path,small=false){
  if(!path)return '<span class="small muted">暂无图片</span>';
@@ -1797,13 +1816,13 @@ function sampleRowsHTML(){
  const q=sampleFilter.trim().toLowerCase();
  const rows=(cache.samples||[]).filter(r=>(sampleShowArchived||!r.archived_at)&&
   (sampleStatusFilter==='all'||r.status===sampleStatusFilter)&&
-  (!q||[r.sample_no,r.legacy_sample_no,r.name,r.model,r.color,r.size,r.specification,sampleSupplierName(r),r.top_opening_cm,r.bottom_opening_cm,r.total_length_cm,r.foot_length_cm,r.cuff_width_cm,r.lower_cuff_width_cm,r.notes,r.feedback].some(v=>String(v||'').toLowerCase().includes(q))))
+  (!q||[sampleNumberFor(r,r.id),r.sample_no,r.legacy_sample_no,r.previous_sample_no,r.name,r.model,r.color,r.size,r.specification,sampleSupplierName(r),r.top_opening_cm,r.bottom_opening_cm,r.total_length_cm,r.foot_length_cm,r.cuff_width_cm,r.lower_cuff_width_cm,r.notes,r.feedback].some(v=>String(v||'').toLowerCase().includes(q))))
   .sort((a,b)=>String(b.received_date||'').localeCompare(String(a.received_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
  if(!rows.length)return '<div class="panel"><div class="empty">暂无符合条件的样品记录。点击右上角“登记样品”添加。</div></div>';
  return '<div class="panel table" style="overflow:auto"><table style="min-width:1080px"><thead><tr><th>样品图片</th><th>样品编号 / 收样日期</th><th>样品名称 / 型号</th><th>供应商</th><th>颜色 / 尺码</th><th>收样数量</th><th>样品费</th><th>评估状态</th><th>测量数据（cm）</th><th>操作</th></tr></thead><tbody>'+
  rows.map(r=>{
   const tone=r.status==='已通过'?'ok':'';
-  return '<tr><td>'+samplePhotoHTML(r.sample_image_path,true)+'</td><td style="max-width:220px;overflow-wrap:anywhere"><b>'+esc(r.sample_no||'—')+'</b><div class="small muted">'+esc(r.received_date||'—')+'</div></td>'+
+  return '<tr><td>'+samplePhotoHTML(r.sample_image_path,true)+'</td><td style="max-width:220px;overflow-wrap:anywhere"><b>'+esc(sampleNumberFor(r,r.id))+'</b><div class="small muted">'+esc(r.received_date||'—')+'</div></td>'+
   '<td><b>'+esc(r.name)+'</b><div class="small muted">'+esc(r.model||'')+'</div></td>'+
   '<td>'+esc(sampleSupplierName(r))+'</td><td>'+esc(r.color||'—')+' / '+esc(r.size||'—')+(r.specification?'<div class="small muted">'+esc(r.specification)+'</div>':'')+'</td>'+
   '<td>'+Number(r.quantity||0).toLocaleString()+' '+esc(r.unit||'件')+'</td><td>'+(r.sample_fee==null||r.sample_fee===''?'—':money(r.sample_fee))+'</td>'+
@@ -1830,7 +1849,7 @@ function editSample(id){
  const field=(title,name,value,type='text',extra='')=>'<label>'+title+'<input class="field" name="'+name+'" type="'+type+'" value="'+esc(value??'')+'" '+extra+'></label>';
  const supplierOptions='<option value="">请选择供应商</option>'+cache.suppliers.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===r.supplier_id?'selected':'')+'>'+esc(x.company_name)+'</option>').join('');
  openModal(id?'编辑样品':'登记工厂样品','<form id="sampleForm" class="form">'+
- field('样品编号（按产品信息自动生成）','sample_no',r.sample_no,'text','readonly style="background:#f8fafc"')+
+ field('样品编号（型号-颜色-尺码-序号）','sample_no',r.sample_no,'text','readonly style="background:#f8fafc"')+
  field('收样日期','received_date',r.received_date||sampleToday(),'date','required')+
  '<label>供应商 / 工厂<select class="field" name="supplier_id" required>'+supplierOptions+'</select></label>'+
  field('样品名称','name',r.name,'text','required maxlength="200"')+
@@ -1868,7 +1887,7 @@ function editSample(id){
  const photos=setupSamplePhotos(form,r,draftId);
  const syncNumber=()=>{form.elements.sample_no.value=sampleNumberFor(Object.fromEntries(new FormData(form)),draftId)};
  syncNumber();
- form.addEventListener('input',e=>{if(['name','model','color','size','specification'].includes(e.target.name))syncNumber()});
+ form.addEventListener('input',e=>{if(['name','model','color','size'].includes(e.target.name))syncNumber()});
  form.onsubmit=async e=>{
    e.preventDefault();const btn=form.querySelector('button.primary');if(btn.disabled)return;
    const d=Object.fromEntries(new FormData(form));
@@ -1880,7 +1899,7 @@ function editSample(id){
      d[key]=Math.round(n*10)/10;
    }
    d.sample_no=sampleNumberFor(d,draftId);
-   if(r.sample_no&&r.sample_no!==d.sample_no)d.legacy_sample_no=r.legacy_sample_no||r.sample_no;
+   if(r.sample_no&&r.sample_no!==d.sample_no){d.legacy_sample_no=r.legacy_sample_no||r.sample_no;d.previous_sample_no=r.sample_no;}
    d.id=draftId;
    btn.disabled=true;btn.textContent='保存中…';photos.lock(true);
    try{
