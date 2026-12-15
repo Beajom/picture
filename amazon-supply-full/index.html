@@ -957,6 +957,7 @@ function render(){
     const shopBar=sharedPage?'':(window.__supplyWorkspaceTopbar?.()||window.__supplyStoreTopbar?.()||'');
     root.innerHTML=shopBar+inner;
     if(route==='products')restoreExpandedProductView();
+    if(route==='samples')bindSampleListPhotos();
 
   }catch(e){
     try{root.innerHTML=views.dashboard()}catch(_){
@@ -1510,7 +1511,7 @@ function downloadInventoryReport(id){
   a.download='';
   document.body.appendChild(a);a.click();a.remove()
 }
-function openModal(t,h){mt.textContent=t;mc.innerHTML=h;mb.classList.add('open')}function closeModal(){mb.classList.remove('open')}
+function openModal(t,h){mc.querySelector('#sampleForm')?.__samplePhotoCleanup?.();mt.textContent=t;mc.innerHTML=h;mb.classList.add('open')}function closeModal(){mc.querySelector('#sampleForm')?.__samplePhotoCleanup?.();mb.classList.remove('open')}
 function quick(){openModal('快速新建','<div class="quick"><button onclick="closeModal();newPO()"><b>采购单</b><span>创建采购</span></button><button onclick="closeModal();newOutbound()"><b>出库单</b><span>创建出库</span></button><button onclick="closeModal();newMaterialPO()"><b>包装采购</b><span>材料采购 → 合同 → 入库</span></button><button onclick="closeModal();editMaterial()"><b>辅料</b><span>新增包材</span></button><button onclick="closeModal();adjustStock()"><b>库存调整</b><span>盘点/期初</span></button><button onclick="closeModal();go(\'samples\');editSample()"><b>登记样品</b><span>工厂寄样 / 测试反馈</span></button></div>')}
 function productOptions(){return cache.products.filter(p=>!Number(p.archived)).slice().sort((a,b)=>model(a).localeCompare(model(b),'zh-CN',{numeric:true})||String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size)).map(p=>'<option value="'+p.id+'">'+esc(model(p)+'-'+p.color+'-'+p.size)+'</option>').join('')}
 async function editProduct(id){const p=cache.products.find(x=>x.id===id)||{};openModal(id?'编辑商品':'新增商品','<form id="f" class="form"><label>父ASIN<input class="field" name="parent_asin" value="'+esc(p.parent_asin||'')+'" required></label><label>子ASIN<input class="field" name="child_asin" value="'+esc(p.child_asin||'')+'"></label><label>SKU<input class="field" name="sku" value="'+esc(p.sku||'')+'" required></label><label>内部编码<input class="field" name="internal_code" value="'+esc(p.internal_code||'')+'" placeholder="1697-1级-黑色-S" required></label><label>商品名称<input class="field" name="product_name" value="'+esc(p.product_name||'')+'" required></label><label>颜色<input class="field" name="color" value="'+esc(p.color||'')+'" required></label><label>尺码<input class="field" name="size" value="'+esc(p.size||'')+'" required></label><label>不含税价格<input class="field" type="number" step="0.01" name="untaxed_price" value="'+Number(p.untaxed_price||0)+'"></label><label>税率 %<input class="field" type="number" step="0.01" name="tax_rate" value="'+Number(p.tax_rate||0)+'"></label><label>安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+inventorySafety(p.id||'')+'"><span class="small muted">达到或低于此数量时触发库存预警</span></label><label>商品图片<input class="field" type="file" name="image" accept="image/*"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),file=f.image.files[0];delete d.image;d.untaxed_price=Number(d.untaxed_price||0);d.tax_rate=Number(d.tax_rate||0);d.safety_stock=Math.max(0,Math.trunc(Number(d.safety_stock||0)));d.taxed_price=d.untaxed_price*(1+d.tax_rate/100);const button=e.currentTarget.querySelector('button.primary');if(button.disabled)return;
@@ -1676,19 +1677,135 @@ function refreshSampleMeasurementNumbers(form){
  const values=Object.fromEntries(sampleMeasureKeys.map(key=>[key,form.elements[key]?.value??'']));
  form.querySelector('#sampleMeasureDiagram').innerHTML=sampleMeasurementDiagram(form.elements.measurement_type.value,values);
 }
+// Sample attachments: private storage paths only; signed viewing URLs are kept in memory.
+const SAMPLE_PHOTO_BUCKET='supply-sample-photos';
+const sampleSignedPhotos=new Map();
+function sampleNumberFor(d,id){
+ const clean=x=>String(x??'').normalize('NFKC').trim().replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,60);
+ const model=clean(d.model),color=clean(d.color),size=clean(d.size),spec=clean(d.specification);
+ let name=clean(d.name);
+ if(model&&name.toLowerCase().startsWith(model.toLowerCase()))name=name.slice(model.length).replace(/^-+/,'');
+ const parts=[model,name,color,size,spec].filter(Boolean);
+ const unique=[...new Map(parts.map(x=>[x.toLowerCase(),x])).values()];
+ return (unique.join('-')||'SP')+'-'+String(id).replace(/-/g,'').slice(0,8).toUpperCase();
+}
+function samplePhotoHTML(path,small=false){
+ if(!path)return '<span class="small muted">暂无图片</span>';
+ return '<button type="button" class="btn" data-sample-preview="'+esc(path)+'" title="点击查看大图" style="padding:0;border-radius:8px;overflow:hidden;width:'+(small?'64px':'88px')+';height:'+(small?'64px':'88px')+';background:#f1f5f9;display:inline-flex;align-items:center;justify-content:center"><img data-sample-photo="'+esc(path)+'" alt="样品图片" loading="lazy" style="width:100%;height:100%;object-fit:contain"></button>';
+}
+async function hydrateSamplePhotos(scope){
+ if(!scope)return;
+ const nodes=[...scope.querySelectorAll('img[data-sample-photo]')];
+ const owner=window.__supplyAuthUserId;
+ if(!owner||!nodes.length)return;
+ const valid=nodes.filter(n=>n.dataset.samplePhoto.startsWith(owner+'/'));
+ const now=Date.now();
+ const missing=[...new Set(valid.map(n=>n.dataset.samplePhoto))].filter(p=>!(sampleSignedPhotos.get(p)?.expires>now));
+ try{
+   if(missing.length){
+     const {data,error}=await window.__supplyDB.storage.from(SAMPLE_PHOTO_BUCKET).createSignedUrls(missing,3600);
+     if(error)throw error;
+     for(const entry of data||[])if(entry.signedUrl&&!entry.error)sampleSignedPhotos.set(entry.path,{url:entry.signedUrl,expires:Date.now()+3300000});
+   }
+   for(const n of valid)if(n.isConnected&&window.__supplyAuthUserId===owner){
+     const url=sampleSignedPhotos.get(n.dataset.samplePhoto)?.url;
+     if(url)n.src=url;
+   }
+ }catch(err){console.warn('样品图片预览加载失败',err)}
+}
+function showSamplePhoto(url){
+ if(!url)return toastMsg('图片暂未加载，请稍后重试');
+ const overlay=document.createElement('div');
+ overlay.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.83);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out';
+ const img=document.createElement('img');img.src=url;img.alt='样品大图';img.style.cssText='max-width:95vw;max-height:90vh;object-fit:contain;border-radius:8px';
+ const button=document.createElement('button');button.type='button';button.textContent='关闭 ×';button.className='btn';button.style.cssText='position:absolute;top:18px;right:18px';
+ function dismiss(){overlay.remove();document.removeEventListener('keydown',key)}
+ function key(e){if(e.key==='Escape'){e.stopPropagation();dismiss()}}
+ overlay.addEventListener('click',dismiss);button.addEventListener('click',dismiss);document.addEventListener('keydown',key);
+ overlay.append(img,button);document.body.append(overlay);
+}
+function samplePhotoDropHTML(kind,title,hint){
+ return '<div data-photo-zone="'+kind+'" tabindex="0" role="group" aria-label="'+title+'" style="border:1px dashed #a8bad4;border-radius:9px;background:#f8fafc;padding:12px;margin-top:6px">'+
+ '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button type="button" class="btn" data-photo-pick="'+kind+'">＋ '+title+'</button><span class="small muted">'+hint+'</span></div>'+
+ '<input type="file" data-photo-file="'+kind+'" accept="image/jpeg,image/png,image/webp" '+(kind==='notes'?'multiple':'')+' hidden><div data-photo-gallery="'+kind+'" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div></div>';
+}
+function setupSamplePhotos(form,r,draftId){
+ const make=path=>({key:crypto.randomUUID(),path});
+ const state={cover:r.sample_image_path?[make(r.sample_image_path)]:[],notes:(Array.isArray(r.note_image_paths)?r.note_image_paths:[]).filter(p=>typeof p==='string').slice(0,12).map(make)};
+ let saving=false,disposed=false;
+ const gallery=kind=>form.querySelector('[data-photo-gallery="'+kind+'"]');
+ function draw(kind){
+   const el=gallery(kind);el.innerHTML=state[kind].map(x=>'<div style="position:relative">'+
+     (x.url?'<button type="button" class="btn" data-photo-local="'+esc(x.key)+'" style="padding:0;width:88px;height:88px;overflow:hidden"><img src="'+esc(x.url)+'" alt="待保存图片" style="width:100%;height:100%;object-fit:contain"></button>':samplePhotoHTML(x.path))+
+     '<button type="button" data-photo-remove="'+esc(x.key)+'" data-photo-kind="'+kind+'" title="移除图片" style="position:absolute;right:-3px;top:-4px;border:0;background:#334155;color:white;width:22px;height:22px;border-radius:50%;cursor:pointer">×</button></div>').join('')||'<span class="small muted">暂无图片</span>';
+   void hydrateSamplePhotos(el);
+ }
+ function add(kind,files){
+   if(saving||disposed)return;
+   const valid=[...files].filter(f=>['image/jpeg','image/png','image/webp'].includes(f.type)&&f.size<=20*1024*1024&&f.size>0);
+   if(!valid.length){toastMsg('请选择 JPG / PNG / WebP 图片，原图不超过20MB');return}
+   if(kind==='cover'){state.cover.forEach(x=>{if(x.url)URL.revokeObjectURL(x.url)});state.cover=[]}
+   const room=kind==='cover'?1:12-state.notes.length;
+   for(const file of valid.slice(0,room))state[kind].push({key:crypto.randomUUID(),file,url:URL.createObjectURL(file)});
+   draw(kind);
+   if(valid.length>room)toastMsg(kind==='cover'?'主图仅保留一张':'备注最多12张图片');
+ }
+ for(const kind of ['cover','notes']){
+   const zone=form.querySelector('[data-photo-zone="'+kind+'"]'),input=form.querySelector('[data-photo-file="'+kind+'"]');
+   form.querySelector('[data-photo-pick="'+kind+'"]').onclick=()=>{if(!saving)input.click()};
+   input.onchange=()=>{add(kind,input.files);input.value=''};
+   zone.addEventListener('dragover',e=>{e.preventDefault();zone.style.borderColor='#2563eb'});
+   zone.addEventListener('dragleave',()=>zone.style.borderColor='#a8bad4');
+   zone.addEventListener('drop',e=>{e.preventDefault();zone.style.borderColor='#a8bad4';add(kind,e.dataTransfer.files)});
+   zone.addEventListener('paste',e=>{const files=[...e.clipboardData.items].filter(x=>x.kind==='file'&&x.type.startsWith('image/')).map(x=>x.getAsFile()).filter(Boolean);if(files.length){e.preventDefault();add(kind,files)}});
+   draw(kind);
+ }
+ for(const name of ['notes','feedback'])form.elements[name]?.addEventListener('paste',e=>{
+   const files=[...e.clipboardData.items].filter(x=>x.kind==='file'&&x.type.startsWith('image/')).map(x=>x.getAsFile()).filter(Boolean);
+   if(files.length){e.preventDefault();add('notes',files)}
+ });
+ form.addEventListener('click',e=>{
+   const remove=e.target.closest('[data-photo-remove]');
+   if(remove&&!saving){const kind=remove.dataset.photoKind;const found=state[kind].find(x=>x.key===remove.dataset.photoRemove);if(found?.url)URL.revokeObjectURL(found.url);state[kind]=state[kind].filter(x=>x!==found);draw(kind);return}
+   const local=e.target.closest('[data-photo-local]');if(local){const item=[...state.cover,...state.notes].find(x=>x.key===local.dataset.photoLocal);showSamplePhoto(item?.url);return}
+   const remote=e.target.closest('[data-sample-preview]');if(remote)showSamplePhoto(remote.querySelector('img')?.getAttribute('src'));
+ });
+ form.__samplePhotoCleanup=()=>{disposed=true;for(const item of [...state.cover,...state.notes])if(item.url)URL.revokeObjectURL(item.url)};
+ return {
+   lock(v){saving=v},
+   async save(){
+     const session=await window.__supplyDB.auth.getSession(),uid=session.data?.session?.user?.id;
+     if(!uid)throw Error('请先登录');
+     const upload=async item=>{
+       if(item.path)return item.path;
+       const file=await compressImageForUpload(item.file,1600,.84);
+       if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('图片压缩后仍超过5MB，请缩小图片');
+       const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];
+       const path=uid+'/'+draftId+'/'+item.key+'.'+ext;
+       const {error}=await window.__supplyDB.storage.from(SAMPLE_PHOTO_BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+       if(error&&!/already exists|duplicate/i.test(error.message||''))throw error;
+       item.path=path;return path;
+     };
+     // Limited batches, preserve successful uploads on retries.
+     const all=[...state.cover,...state.notes];
+     for(let i=0;i<all.length;i+=3)await Promise.all(all.slice(i,i+3).map(upload));
+     return {sample_image_path:state.cover[0]?.path||null,note_image_paths:state.notes.map(x=>x.path)};
+   }
+ };
+}
 function sampleRowsHTML(){
  const q=sampleFilter.trim().toLowerCase();
  const rows=(cache.samples||[]).filter(r=>(sampleShowArchived||!r.archived_at)&&
   (sampleStatusFilter==='all'||r.status===sampleStatusFilter)&&
-  (!q||[r.sample_no,r.name,r.model,r.color,r.size,sampleSupplierName(r),r.top_opening_cm,r.bottom_opening_cm,r.total_length_cm,r.foot_length_cm,r.cuff_width_cm,r.lower_cuff_width_cm,r.notes,r.feedback].some(v=>String(v||'').toLowerCase().includes(q))))
+  (!q||[r.sample_no,r.legacy_sample_no,r.name,r.model,r.color,r.size,r.specification,sampleSupplierName(r),r.top_opening_cm,r.bottom_opening_cm,r.total_length_cm,r.foot_length_cm,r.cuff_width_cm,r.lower_cuff_width_cm,r.notes,r.feedback].some(v=>String(v||'').toLowerCase().includes(q))))
   .sort((a,b)=>String(b.received_date||'').localeCompare(String(a.received_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
  if(!rows.length)return '<div class="panel"><div class="empty">暂无符合条件的样品记录。点击右上角“登记样品”添加。</div></div>';
- return '<div class="panel table" style="overflow:auto"><table style="min-width:980px"><thead><tr><th>样品编号 / 收样日期</th><th>样品名称 / 型号</th><th>供应商</th><th>颜色 / 尺码</th><th>收样数量</th><th>样品费</th><th>评估状态</th><th>测量数据（cm）</th><th>操作</th></tr></thead><tbody>'+
+ return '<div class="panel table" style="overflow:auto"><table style="min-width:1080px"><thead><tr><th>样品图片</th><th>样品编号 / 收样日期</th><th>样品名称 / 型号</th><th>供应商</th><th>颜色 / 尺码</th><th>收样数量</th><th>样品费</th><th>评估状态</th><th>测量数据（cm）</th><th>操作</th></tr></thead><tbody>'+
  rows.map(r=>{
   const tone=r.status==='已通过'?'ok':'';
-  return '<tr><td><b>'+esc(r.sample_no||'—')+'</b><div class="small muted">'+esc(r.received_date||'—')+'</div></td>'+
+  return '<tr><td>'+samplePhotoHTML(r.sample_image_path,true)+'</td><td style="max-width:220px;overflow-wrap:anywhere"><b>'+esc(r.sample_no||'—')+'</b><div class="small muted">'+esc(r.received_date||'—')+'</div></td>'+
   '<td><b>'+esc(r.name)+'</b><div class="small muted">'+esc(r.model||'')+'</div></td>'+
-  '<td>'+esc(sampleSupplierName(r))+'</td><td>'+esc(r.color||'—')+' / '+esc(r.size||'—')+'</td>'+
+  '<td>'+esc(sampleSupplierName(r))+'</td><td>'+esc(r.color||'—')+' / '+esc(r.size||'—')+(r.specification?'<div class="small muted">'+esc(r.specification)+'</div>':'')+'</td>'+
   '<td>'+Number(r.quantity||0).toLocaleString()+' '+esc(r.unit||'件')+'</td><td>'+(r.sample_fee==null||r.sample_fee===''?'—':money(r.sample_fee))+'</td>'+
   '<td><span class="status '+tone+'">'+esc(r.status||'待评估')+'</span>'+(r.archived_at?'<div class="small muted">已归档</div>':'')+'</td>'+
   '<td style="min-width:120px;line-height:1.65">'+sampleMeasureSummary(r)+'</td>'+
@@ -1706,22 +1823,24 @@ function samplePageHTML(){
  '<select class="field" style="width:auto" onchange="sampleStatusFilter=this.value;renderSampleRows()"><option value="all">全部状态</option>'+sampleStatuses.map(x=>'<option '+(sampleStatusFilter===x?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select>'+
  '<label class="small muted"><input type="checkbox" '+(sampleShowArchived?'checked':'')+' onchange="sampleShowArchived=this.checked;renderSampleRows()"> 显示归档</label></div><div id="sampleRows">'+sampleRowsHTML()+'</div>';
 }
-function renderSampleRows(){const el=document.getElementById('sampleRows');if(el)el.innerHTML=sampleRowsHTML()}
+function bindSampleListPhotos(){const el=document.getElementById('sampleRows');if(!el)return;el.onclick=e=>{const p=e.target.closest('[data-sample-preview]');if(p)showSamplePhoto(p.querySelector('img')?.getAttribute('src'))};void hydrateSamplePhotos(el)}
+function renderSampleRows(){const el=document.getElementById('sampleRows');if(el){el.innerHTML=sampleRowsHTML();bindSampleListPhotos()}}
 function editSample(id){
  const r=(cache.samples||[]).find(x=>x.id===id)||{};
  const field=(title,name,value,type='text',extra='')=>'<label>'+title+'<input class="field" name="'+name+'" type="'+type+'" value="'+esc(value??'')+'" '+extra+'></label>';
  const supplierOptions='<option value="">请选择供应商</option>'+cache.suppliers.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===r.supplier_id?'selected':'')+'>'+esc(x.company_name)+'</option>').join('');
  openModal(id?'编辑样品':'登记工厂样品','<form id="sampleForm" class="form">'+
- field('样品编号（可自动生成）','sample_no',r.sample_no)+
+ field('样品编号（按产品信息自动生成）','sample_no',r.sample_no,'text','readonly style="background:#f8fafc"')+
  field('收样日期','received_date',r.received_date||sampleToday(),'date','required')+
  '<label>供应商 / 工厂<select class="field" name="supplier_id" required>'+supplierOptions+'</select></label>'+
  field('样品名称','name',r.name,'text','required maxlength="200"')+
  field('型号 / 内部编号（可选）','model',r.model)+field('颜色','color',r.color)+
- field('尺码 / 规格','size',r.size)+field('收样数量','quantity',r.quantity??1,'number','min="1" step="1" required')+
+ field('尺码','size',r.size)+field('规格（选填）','specification',r.specification)+field('收样数量','quantity',r.quantity??1,'number','min="1" step="1" required')+
  '<label>数量单位<select class="field" name="unit">'+['双','只','件','套','个','份','盒'].map(x=>'<option '+(x===(r.unit||'双')?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
  field('样品费用（人民币，选填）','sample_fee',r.sample_fee,'number','min="0" step="0.01"')+
  '<label>评估状态<select class="field" name="status">'+sampleStatuses.map(x=>'<option '+(x===(r.status||'待评估')?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
  field('下次跟进日期','follow_up_date',r.follow_up_date,'date')+
+ '<div class="full"><b>样品主图</b>'+samplePhotoDropHTML('cover','添加样品图片','点击选择、拖入图片或 Ctrl+V 粘贴一张主图')+'</div>'+
  '<section class="full" style="border:1px solid #dbe3ed;border-radius:10px;background:#f8fafc;padding:14px;margin:2px 0">'+
  '<div style="font-size:14px;font-weight:700;margin-bottom:10px;color:#1e293b">样品测量数据</div>'+
  '<label>测量类型<select class="field" name="measurement_type">'+[['tube','两端开口（小腿套 / 护臂）'],['sock','有脚袜（长筒袜 / 压力袜）'],['other','其他样品']].map(x=>'<option value="'+x[0]+'" '+(sampleMeasurementType(r)===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
@@ -1737,7 +1856,8 @@ function editSample(id){
  '<p id="sampleMeasureHint" style="font-size:12px;color:#475569;line-height:1.6;margin:10px 0 0"></p>'+
  '<p style="font-size:12px;color:#64748b;margin:5px 0 0">统一自然平铺、不拉伸测量；A/B 为横向平铺宽（不是周长），E/F 为罗口织边纵向高度。未测量可留空。</p></section>'+
  '<label class="full">测试结果 / 改样要求<textarea class="field" name="feedback" rows="3">'+esc(r.feedback||'')+'</textarea></label>'+
- '<label class="full">备注 / 样品处理记录<textarea class="field" name="notes" rows="2">'+esc(r.notes||'')+'</textarea></label>'+
+ '<label class="full">备注 / 样品处理记录<textarea class="field" name="notes" rows="3" placeholder="输入文字，也可直接 Ctrl+V 粘贴截图">'+esc(r.notes||'')+'</textarea></label>'+
+ '<div class="full"><b>备注 / 测试图片</b>'+samplePhotoDropHTML('notes','添加图片','支持多图拖拽、Ctrl+V 粘贴截图，最多12张')+'</div>'+
  '<div class="full small muted">样品独立记录，不需要已有 ASIN，不会增加或扣减正式商品库存。</div>'+
  '<div class="actions full"><button class="btn" type="button" onclick="closeModal()">取消</button><button class="btn primary" type="submit">保存样品</button></div></form>');
  const form=document.getElementById('sampleForm');
@@ -1745,6 +1865,10 @@ function editSample(id){
  form.elements.measurement_type.addEventListener('change',()=>updateSampleMeasurementGuide(form));
  form.addEventListener('input',e=>{if(sampleMeasureKeys.includes(e.target.name))refreshSampleMeasurementNumbers(form)});
  const draftId=id||crypto.randomUUID();
+ const photos=setupSamplePhotos(form,r,draftId);
+ const syncNumber=()=>{form.elements.sample_no.value=sampleNumberFor(Object.fromEntries(new FormData(form)),draftId)};
+ syncNumber();
+ form.addEventListener('input',e=>{if(['name','model','color','size','specification'].includes(e.target.name))syncNumber()});
  form.onsubmit=async e=>{
    e.preventDefault();const btn=form.querySelector('button.primary');if(btn.disabled)return;
    const d=Object.fromEntries(new FormData(form));
@@ -1755,14 +1879,16 @@ function editSample(id){
      const n=Number(raw);if(!Number.isFinite(n)||n<0.1||n>500)return toastMsg('测量尺寸需为0.1至500 cm');
      d[key]=Math.round(n*10)/10;
    }
-   d.sample_no=d.sample_no.trim()||('SP-'+sampleToday().replace(/-/g,'')+'-'+draftId.slice(0,6).toUpperCase());
+   d.sample_no=sampleNumberFor(d,draftId);
+   if(r.sample_no&&r.sample_no!==d.sample_no)d.legacy_sample_no=r.legacy_sample_no||r.sample_no;
    d.id=draftId;
-   btn.disabled=true;btn.textContent='保存中…';
+   btn.disabled=true;btn.textContent='保存中…';photos.lock(true);
    try{
+     Object.assign(d,await photos.save());
      // Stable ID on retries; a lost network response does not create duplicate samples.
      await api('/samples'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(d)});
      closeModal();render();toastMsg('样品已保存');
-   }catch(err){toastMsg('样品保存失败：'+err.message);btn.disabled=false;btn.textContent='重新保存'}
+   }catch(err){toastMsg('样品保存失败：'+err.message);btn.disabled=false;btn.textContent='重新保存'}finally{photos.lock(false)}
  };
 }
 async function toggleSampleArchive(btn){
