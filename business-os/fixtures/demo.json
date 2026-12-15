@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-01-15T12:00:00Z",
+  "thresholds": {
+    "max_age_hours": 24,
+    "safety_days": 10,
+    "target_acos": 0.3,
+    "min_ad_spend_cents": 2000,
+    "low_margin": 0.1
+  },
+  "rows": [
+    {
+      "company_id": "DEMO",
+      "store_id": "TEST-US",
+      "sku_id": "SAMPLE-A",
+      "currency": "USD",
+      "unit": "pack",
+      "window_days": 30,
+      "sales_units": 300,
+      "sales_cents": 300000,
+      "ads_cents": 50000,
+      "ad_sales_cents": 100000,
+      "contribution_cents": 20000,
+      "available_units": 50,
+      "eligible_inbound_units": 20,
+      "lead_days": 20,
+      "inventory_at": "2026-01-15T10:00:00Z",
+      "ads_at": "2026-01-15T10:00:00Z"
+    }
+  ]
+}
