@@ -14,6 +14,35 @@ let originalSnapshot=null;
 let loading=null, loadingStore=null;
 const SNAPSHOT_PREFIX='asw_secondary_snapshot_v1_';
 const SNAPSHOT_TTL=30*24*60*60*1000;
+// Company-wide directory, independent of the selected shop; existing RLS still restricts every row to its owner.
+const SHARED_SECTIONS=["suppliers","samples"];
+const sharedSection=section=>SHARED_SECTIONS.includes(section);
+const sharedMemory=new Map();
+const sharedKey=uid=>"asw_company_directory_v1_"+uid;
+let sharedGeneration=0;
+function sharedSnapshot(uid){
+ if(!uid)return null;
+ if(sharedMemory.has(uid))return sharedMemory.get(uid);
+ try{
+  const x=JSON.parse(localStorage.getItem(sharedKey(uid))||"null");
+  if(x?.owner===uid&&Date.now()-x.time<=SNAPSHOT_TTL&&SHARED_SECTIONS.every(k=>Array.isArray(x.data?.[k]))){
+    sharedMemory.set(uid,x.data);return x.data;
+  }
+ }catch(e){}
+ return null;
+}
+function rememberShared(uid,data){
+ if(!uid)return;
+ const safe={suppliers:data.suppliers||[],samples:data.samples||[]};
+ sharedMemory.set(uid,safe);
+ try{localStorage.setItem(sharedKey(uid),JSON.stringify({owner:uid,time:Date.now(),data:safe}))}catch(e){}
+}
+function attachShared(uid,target){
+ const saved=sharedSnapshot(uid);
+ if(!saved)return false;
+ for(const section of SHARED_SECTIONS)target[section]=saved[section].slice();
+ return true;
+}
 function snapshotKey(uid,store){return SNAPSHOT_PREFIX+uid+'_'+store}
 function persistShopSnapshot(uid,store,payload){
  try{localStorage.setItem(snapshotKey(uid,store),JSON.stringify({owner:uid,store,time:Date.now(),data:payload}))}
@@ -26,7 +55,10 @@ window.__supplyWorkspaceRestoreSnapshot=(uid,store)=>{
   if(!raw)return false;
   const saved=JSON.parse(raw);
   if(saved?.owner!==uid||saved?.store!==store||!saved.data||Date.now()-saved.time>SNAPSHOT_TTL)return false;
-  cache=clone(saved.data);
+  const restored=clone(saved.data);
+  // One cloud sync on upgrade is needed to load the shared directory. Afterwards startup stays cache-first.
+  if(!attachShared(uid,restored))return false;
+  cache=restored;
   window.__supplySyncItemsFromCache?.();
   lastCloudSync=saved.time;
   supplyCloudFresh=false;
@@ -34,13 +66,13 @@ window.__supplyWorkspaceRestoreSnapshot=(uid,store)=>{
   return true;
  }catch(e){return false}
 };
-const keys=["products","inventory","suppliers","purchase_orders","materials","production_orders","outbound_orders","ledger"];
+const keys=["products","inventory","suppliers","samples","purchase_orders","materials","production_orders","outbound_orders","ledger"];
 const clone=data=>normalizeCache(data);
 const user=async()=>{if(!db)throw Error("Supabase 登录不可用");const {data,error}=await db.auth.getSession();if(error||!data?.session?.user)throw Error("请先登录 Bsera Supabase 账号");return data.session.user;};
 const moneyValue=x=>{const n=Number(x);if(!Number.isFinite(n)||n<0)throw Error("数量或价格无效");return n;};
 const fail=e=>{throw e instanceof Error?e:new Error(e?.message||String(e))};
 const check=o=>{if(o.error)fail(o.error);return o.data};
-const sectionType=s=>["suppliers","materials","purchase_orders","production_orders","outbound_orders","ledger","material_purchase_orders","material_contracts"].includes(s);
+const sectionType=s=>["suppliers","materials","purchase_orders","production_orders","outbound_orders","ledger","material_purchase_orders","material_contracts","samples"].includes(s);
 const main=()=>document.querySelector("#root");
 function adaptedProduct(p){
  return {...p, product_name:p.name||"",archived:p.archived_at?1:0,hidden:p.hidden?1:0,
@@ -53,7 +85,9 @@ function inventoryRecord(p){
 async function fetchSection(store,section){
  let all=[];
  for(let start=0;start<10000;start+=500){
-  let r=check(await db.from("supply_v2_business_records").select("id,data").eq("store_id",store).eq("section",section).order("created_at",{ascending:false}).range(start,start+499))||[];
+  let query=db.from("supply_v2_business_records").select("id,data").eq("section",section);
+  query=sharedSection(section)?query.eq("owner_id",(await user()).id):query.eq("store_id",store);
+  let r=check(await query.order("created_at",{ascending:false}).order("id").range(start,start+499))||[];
   all.push(...r.map(x=>({...x.data,id:x.id})));
   if(r.length<500)break;
  }
@@ -61,13 +95,24 @@ async function fetchSection(store,section){
 }
 // One query retrieves all lightweight business sections rather than six separate requests.
 async function fetchBusinessSnapshot(store){
- const allowed=["suppliers","materials","purchase_orders","production_orders","outbound_orders","ledger"];
+ const allowed=["materials","purchase_orders","production_orders","outbound_orders","ledger"];
  const groups=Object.fromEntries(allowed.map(x=>[x,[]]));
  for(let offset=0;offset<10000;offset+=500){
    const rows=check(await db.from("supply_v2_business_records")
      .select("id,section,data").eq("store_id",store).in("section",allowed)
      .order("created_at",{ascending:false}).range(offset,offset+499))||[];
    for(const row of rows)if(groups[row.section])groups[row.section].push({...row.data,id:row.id});
+   if(rows.length<500)break;
+ }
+ return groups;
+}
+async function fetchSharedDirectory(uid){
+ const groups={suppliers:[],samples:[]};
+ for(let offset=0;;offset+=500){
+   const rows=check(await db.from("supply_v2_business_records").select("id,section,data")
+     .eq("owner_id",uid).in("section",SHARED_SECTIONS)
+     .order("created_at",{ascending:false}).order("id").range(offset,offset+499))||[];
+   for(const row of rows)groups[row.section].push({...row.data,id:row.id});
    if(rows.length<500)break;
  }
  return groups;
@@ -89,11 +134,13 @@ window.__supplyWorkspaceRefresh=async function(){
  const store=current(), actualStore=physicalStore(store);
  if(loading && loadingStore===store)return loading;
  const request=(async()=>{
-  const startingStore=store; await user();
-  const [products,records,stockMovements]=await Promise.all([
-   fetchRows(actualStore),fetchBusinessSnapshot(actualStore),fetchMovements(actualStore)
+  const startingStore=store,account=await user(),generation=sharedGeneration;
+  const [products,records,stockMovements,directory]=await Promise.all([
+   fetchRows(actualStore),fetchBusinessSnapshot(actualStore),fetchMovements(actualStore),fetchSharedDirectory(account.id)
   ]);
-  const {suppliers,materials,purchase_orders:purchases,production_orders:productions,
+  if(generation===sharedGeneration||!sharedSnapshot(account.id))rememberShared(account.id,directory);
+  const {suppliers,samples}=sharedSnapshot(account.id)||directory;
+  const {materials,purchase_orders:purchases,production_orders:productions,
          outbound_orders:outbounds,ledger}=records;
   if(current()!==startingStore)return null;
   // Historical Cloudflare document line items reference original product IDs.
@@ -108,7 +155,7 @@ window.__supplyWorkspaceRefresh=async function(){
   const incoming=clone({
    products:products.map(adaptedProduct),
    inventory:products.map(inventoryRecord),
-   suppliers,materials,purchase_orders:purchases.map(restoreIds),production_orders:productions.map(restoreIds),
+   suppliers,samples,materials,purchase_orders:purchases.map(restoreIds),production_orders:productions.map(restoreIds),
    outbound_orders:outbounds.map(restoreIds),ledger:[...stockMovements,...ledger.map(restoreIds)]
   });
   cache=incoming;
@@ -129,6 +176,7 @@ window.__supplyWorkspaceLoad=async function(force){
  return await window.__supplyWorkspaceRefresh();
 };
 function topBar(){
+ if(route==="suppliers"||route==="samples")return "";
  const content=window.__supplyStoreTopbar?.()||"";
  if(current()===OLD)return content;
  return content.replace("当前店铺商品保存于 Supabase。父体和子体可独立管理；原采购、生产、出库等模块暂仍对应 Cloudflare 旧店铺，请勿将不同店铺的单据混用。",
@@ -149,6 +197,7 @@ async function selectStore(next){
  }
  // No cached data for this shop: clear the old shop immediately to avoid cross-shop exposure.
  cache=clone(Object.fromEntries(keys.map(x=>[x,[]])));
+ attachShared(uid,cache);
  render();
  try{
    await window.__supplyWorkspaceRefresh();
@@ -169,7 +218,36 @@ function applyConfirmedDoc(section,record,expectedStore){
  if(ix>=0)collection[ix]=merged;else collection.unshift(merged);
  window.__supplyWorkspacePersistCurrentSnapshot?.();
 }
+async function saveSharedDoc(section,data,id){
+ const account=await user(),uid=account.id;
+ if(!sharedSection(section))throw Error("非公共资料");
+ // Only an account's existing owned stores may contain shared records. New rows use the original store when available.
+ const stores=check(await db.from("supply_v2_stores").select("id").eq("owner_id",uid).is("archived_at",null))||[];
+ const preferred=physicalStore(OLD);
+ const sharedHome=stores.some(x=>x.id===preferred)?preferred:stores[0]?.id;
+ if(!sharedHome)throw Error("当前账号没有可用店铺");
+ let record;
+ if(id){
+   const prior=check(await db.from("supply_v2_business_records").select("id,data").eq("owner_id",uid).eq("section",section).eq("id",id).single());
+   record=check(await db.from("supply_v2_business_records").update({data:{...prior.data,...data,id},updated_at:new Date().toISOString()})
+    .eq("owner_id",uid).eq("section",section).eq("id",id).select("id,data").single());
+ }else{
+   const newId=data.id||crypto.randomUUID();
+   record=check(await db.from("supply_v2_business_records").insert({id:newId,owner_id:uid,store_id:sharedHome,section,data:{...data,id:newId}}).select("id,data").single());
+ }
+ const saved={...record.data,id:record.id};
+ sharedGeneration++;
+ const all=sharedSnapshot(uid)||await fetchSharedDirectory(uid);
+ const next={...all,[section]:[saved,...all[section].filter(x=>x.id!==saved.id)]};
+ rememberShared(uid,next);
+ if(window.__supplyAuthUserId===uid){
+   attachShared(uid,cache);
+   window.__supplyWorkspacePersistCurrentSnapshot?.();
+ }
+ return saved;
+}
 async function saveDoc(section,data,id){
+ if(sharedSection(section))return saveSharedDoc(section,data,id);
  const selectedShop=current(),store=physicalStore(selectedShop);
  if(!sectionType(section))throw Error("不支持的业务记录类型");
  if(id){
@@ -187,10 +265,13 @@ async function saveDoc(section,data,id){
  return saved;
 }
 async function readDoc(section,id){
- const x=check(await db.from("supply_v2_business_records").select("id,data").eq("store_id",physicalStore()).eq("section",section).eq("id",id).single());
+ let q=db.from("supply_v2_business_records").select("id,data").eq("section",section).eq("id",id);
+ q=sharedSection(section)?q.eq("owner_id",(await user()).id):q.eq("store_id",physicalStore());
+ const x=check(await q.single());
  return {...x.data,id:x.id};
 }
 async function removeDoc(section,id){
+ if(sharedSection(section))throw Error("公共资料不支持直接永久删除");
  const selectedShop=current();
  check(await db.from("supply_v2_business_records").delete().eq("store_id",physicalStore(selectedShop)).eq("section",section).eq("id",id).select("id").single());
  if(current()===selectedShop&&Array.isArray(cache[section])){
@@ -280,7 +361,7 @@ async function handlePostOrder(d){
    db.from("supply_v2_products").select("id,sku,internal_code,name,color,size,archived_at")
      .eq("store_id",store).eq("id",p.id).is("archived_at",null).single(),
    db.from("supply_v2_business_records").select("id,data")
-     .eq("store_id",store).eq("section","suppliers").eq("id",vendor.id).single()
+     .eq("owner_id",(await user()).id).eq("section","suppliers").eq("id",vendor.id).single()
  ]);
  const authoritativeProduct=check(productCheck),authoritativeSupplier=check(supplierCheck).data;
  const nowVendor={...vendor,...authoritativeSupplier};
@@ -330,6 +411,17 @@ async function docHandler(path,method,d){
   }
   if(section==="production_orders")throw Error("生产入库流程尚未完成适配，请先使用当前店铺的库存调整记录真实到货");
   if(section==="material_purchase_orders")throw Error("包材采购高级流程尚未完成适配，当前店铺不可借用原 Cloudflare 单据");
+  if(section==="samples"){
+    if(!String(d.name||"").trim())throw Error("请填写样品名称");
+    if(!d.supplier_id)throw Error("请选择供应商");
+    if(!Number.isSafeInteger(Number(d.quantity))||Number(d.quantity)<1)throw Error("样品数量必须为正整数");
+    if(!["待评估","测试中","已通过","需改样","不采用"].includes(d.status))throw Error("样品状态无效");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d.received_date||""))throw Error("请填写收样日期");
+    const vendor=await readDoc("suppliers",d.supplier_id);
+    const fee=d.sample_fee===""||d.sample_fee==null?null:Number(d.sample_fee);
+    if(fee!==null&&(!Number.isFinite(fee)||fee<0))throw Error("样品费用无效");
+    return saveDoc(section,{...d,quantity:Number(d.quantity),sample_fee:fee,supplier_name:vendor.company_name,...(id?{}:{created_at:new Date().toISOString()})},id);
+  }
   if(section==="suppliers"||section==="materials")return saveDoc(section,{...d,...(id?{}:{created_at:new Date().toISOString()})},id);
   return saveDoc(section,d,id);
  }
@@ -343,7 +435,7 @@ window.__supplyCanWriteWithoutBootstrap=function(path,method){
  return route==="/inventory/adjust"||
    route==="/inventory/safety-stock"||
    route==="/inventory/visibility"||
-   /^\/(suppliers|materials)(\/|$)/.test(route)||
+   /^\/(suppliers|materials|samples)(\/|$)/.test(route)||
    /^\/products(\/|$)/.test(route)||
    (route==="/purchase-orders"&&verb==="POST")||
    (route.startsWith("/purchase-orders/")&&verb==="DELETE")||
