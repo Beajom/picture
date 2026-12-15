@@ -647,7 +647,7 @@ const API="https://whajxxonwtlfuvjyrooh.supabase.co/functions/v1/amazon-supply-l
 const nav=document.getElementById('nav'), root=document.getElementById('root'), pageTitle=document.getElementById('pageTitle'),
       mb=document.getElementById('mb'), mt=document.getElementById('mt'), mc=document.getElementById('mc'), toast=document.getElementById('toast');
 let route=location.hash.slice(1)||'dashboard', cache={products:[],inventory:[],suppliers:[],purchase_orders:[],materials:[],production_orders:[],outbound_orders:[],ledger:[]};
-const navs=[['dashboard','经营总览','总览','⌂'],['products','商品 / ASIN','基础资料','◫'],['suppliers','供应商','基础资料','▥'],['samples','样品管理','基础资料','◇'],['purchase','采购中心','采购与生产','🛒'],['materials','辅料 / 包材','采购与生产','▤'],['materialPurchase','包装采购','采购与生产','◧'],['production','生产进度','采购与生产','▣'],['inventory','库存中心','库存与物流','⌂'],['outbound','出库单','库存与物流','⇥'],['ledger','库存流水','库存与物流','▧'],['inventoryReports','库存报告','库存与物流','⇩']];
+const navs=[['dashboard','经营总览','总览','⌂'],['products','商品 / ASIN','基础资料','◫'],['suppliers','供应商','基础资料','▥'],['samples','样品管理','基础资料','◇'],['purchase','采购中心','采购与生产','🛒'],['materials','辅料 / 包材','采购与生产','▤'],['materialPurchase','包装采购','采购与生产','◧'],['production','生产进度','采购与生产','▣'],['inventory','库存中心','库存与物流','⌂'],['outbound','出库单','库存与物流','⇥'],['ledger','库存流水','库存与物流','▧'],['inventoryReports','库存报告','库存与物流','⇩'],['restock','智能补货','库存与物流','▥']];
 const validRoutes=new Set(navs.map(x=>x[0]));
 function normalizeCache(x){
   const base={products:[],inventory:[],suppliers:[],samples:[],purchase_orders:[],materials:[],production_orders:[],outbound_orders:[],ledger:[]};
@@ -935,6 +935,36 @@ function restoreExpandedProductView(){
     body.hidden=false;
   }
 }
+// Restock is an embedded copy of the existing calculator; the original standalone site is unchanged.
+function restockScope(){return String(window.__supplyAuthUserId||'')+':'+String(window.__supplyCurrentStore?.()||'__legacy__')}
+function restockTitle(){return '<div class="title" style="margin:8px 0 12px"><div><h1>智能补货</h1><p>亚马逊销量、FBA库存、国内库存及补货计划</p></div><a class="btn" href="https://beajom.github.io/picture/amazon-restock-workbench/" target="_blank" rel="noopener noreferrer">原工作台</a></div>'}
+function restockView(){
+ if(!window.__supplyAuthUserId)return '<div class="panel">登录后即可打开智能补货。</div>';
+ return restockTitle()+'<iframe id="supplyRestockFrame" data-scope="'+esc(restockScope())+'" title="智能补货工作台" src="assets/restock-workbench.html?v=20261215-integration1" style="display:block;border:0;width:100%;height:calc(100dvh - 215px);min-height:560px;background:transparent;border-radius:10px"></iframe>';
+}
+function sendRestockStock(frame,error){
+ if(!frame?.contentWindow||route!=='restock'||frame.dataset.scope!==restockScope()||!window.__supplyAuthUserId)return;
+ const stockMap=new Map(cache.inventory.map(x=>[x.product_id,Number(x.available_qty)]));
+ const rows=cache.products.filter(p=>!Number(p.archived)&&!p.archived_at&&stockMap.has(p.id)).map(p=>({
+  model:model(p)||'未设置型号',color:p.color||'未设置',size:p.size||'未设置',
+  asin:p.child_asin||'',sku:p.sku||'',qty:stockMap.get(p.id)
+ })).filter(p=>Number.isFinite(p.qty)&&p.qty>=0);
+ frame.contentWindow.postMessage({type:'asw-restock-stock',scope:restockScope(),available:!!(supplyCloudFresh||cache.products.length),fresh:!!supplyCloudFresh,time:lastCloudSync?new Date(lastCloudSync).toLocaleString('zh-CN'):'',rows,error:error||''},location.origin);
+}
+let restockStockSync=null;
+window.addEventListener('message',async e=>{
+ const frame=document.getElementById('supplyRestockFrame'),d=e.data;
+ if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin||d?.type!=='asw-restock-stock-request'||d.scope!==restockScope()||frame.dataset.scope!==d.scope||route!=='restock'||!window.__supplyAuthUserId)return;
+ if(!d.force){sendRestockStock(frame);return}
+ if(restockStockSync===d.scope)return;
+ const scope=d.scope;restockStockSync=scope;
+ try{
+  await load(true);
+  if(scope===restockScope()&&route==='restock')sendRestockStock(document.getElementById('supplyRestockFrame'));
+ }catch(err){
+  if(scope===restockScope()&&route==='restock')sendRestockStock(document.getElementById('supplyRestockFrame'),String(err.message||err));
+ }finally{if(restockStockSync===scope)restockStockSync=null}
+});
 function render(){
   captureExpandedProductView();
   renderNav();
@@ -955,7 +985,16 @@ function render(){
     const fn=typeof views[route]==='function'?views[route]:views.dashboard;
     const inner=fn();
     const shopBar=sharedPage?'':(window.__supplyWorkspaceTopbar?.()||window.__supplyStoreTopbar?.()||'');
-    root.innerHTML=shopBar+inner;
+    if(route==='restock'){
+      const oldFrame=document.getElementById('supplyRestockFrame');
+      if(oldFrame&&oldFrame.dataset.scope===restockScope()&&window.__supplyAuthUserId){
+        // Preserve current tab, imported pending files and form values during parent refresh.
+        const bar=document.getElementById('restockShopBar');if(bar)bar.innerHTML=shopBar;
+        sendRestockStock(oldFrame);
+        return;
+      }
+      root.innerHTML='<div id="restockShopBar">'+shopBar+'</div>'+inner;
+    }else root.innerHTML=shopBar+inner;
     if(route==='products')restoreExpandedProductView();
     if(route==='samples')bindSampleListPhotos();
 
@@ -1278,6 +1317,7 @@ function renderDashboardHome(){
 
 const views={
 dashboard(){return renderDashboardHome()},
+restock(){return restockView()},
 products(){return '<div class="title"><div><h1>商品 / ASIN</h1><p>默认只展示父体，点击卡片后才加载子SKU和图片</p></div>'+
   '<div class="row" style="gap:8px"><button class="btn" onclick="toggleArchivedProducts()">'+
   (showArchivedProducts?'隐藏已归档':'显示已归档')+' ('+cache.products.filter(p=>Number(p.archived)).length+')</button>'+
