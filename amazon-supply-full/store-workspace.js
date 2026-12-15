@@ -221,19 +221,23 @@ function applyConfirmedDoc(section,record,expectedStore){
 async function saveSharedDoc(section,data,id){
  const account=await user(),uid=account.id;
  if(!sharedSection(section))throw Error("非公共资料");
- // Only an account's existing owned stores may contain shared records. New rows use the original store when available.
- const stores=check(await db.from("supply_v2_stores").select("id").eq("owner_id",uid).is("archived_at",null))||[];
- const preferred=physicalStore(OLD);
- const sharedHome=stores.some(x=>x.id===preferred)?preferred:stores[0]?.id;
- if(!sharedHome)throw Error("当前账号没有可用店铺");
  let record;
  if(id){
    const prior=check(await db.from("supply_v2_business_records").select("id,data").eq("owner_id",uid).eq("section",section).eq("id",id).single());
    record=check(await db.from("supply_v2_business_records").update({data:{...prior.data,...data,id},updated_at:new Date().toISOString()})
     .eq("owner_id",uid).eq("section",section).eq("id",id).select("id,data").single());
  }else{
+   // New shared records retain a valid owned store as a physical FK, not a visibility filter.
+   const stores=check(await db.from("supply_v2_stores").select("id").eq("owner_id",uid).is("archived_at",null))||[];
+   const preferred=physicalStore(OLD);
+   const sharedHome=stores.some(x=>x.id===preferred)?preferred:stores[0]?.id;
+   if(!sharedHome)throw Error("当前账号没有可用店铺");
    const newId=data.id||crypto.randomUUID();
-   record=check(await db.from("supply_v2_business_records").insert({id:newId,owner_id:uid,store_id:sharedHome,section,data:{...data,id:newId}}).select("id,data").single());
+   const result=await db.from("supply_v2_business_records").insert({id:newId,owner_id:uid,store_id:sharedHome,section,data:{...data,id:newId}}).select("id,data").single();
+   if(result.error?.code==="23505"&&section==="samples"&&data.id){
+     // Retry the same receipt safely after an uncertain response, never add a duplicate row.
+     record=check(await db.from("supply_v2_business_records").select("id,data").eq("owner_id",uid).eq("section",section).eq("id",newId).single());
+   }else record=check(result);
  }
  const saved={...record.data,id:record.id};
  sharedGeneration++;
