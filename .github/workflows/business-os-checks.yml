@@ -6,7 +6,7 @@ on:
       - 'AGENTS.md'
       - '.github/workflows/business-os-checks.yml'
   push:
-    branches: [main, business-os-foundation-v1]
+    branches: [main, business-os-foundation-v1, business-os-data-v1]
     paths:
       - 'business-os/**'
       - 'AGENTS.md'
@@ -22,5 +22,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test business-os/tests/report.test.mjs
+      - run: node --test business-os/tests/*.test.mjs
       - run: node business-os/scripts/daily-report.mjs business-os/fixtures/demo.json
