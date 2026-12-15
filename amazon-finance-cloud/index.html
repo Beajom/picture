@@ -175,7 +175,7 @@ body{font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
 @media print{.finance-brand-icon,.workspace-kicker{display:none!important}}
 
 
-/* V4.1.0 information-first workbench */
+/* V4.1.1 information-first workbench */
 @media screen {
 :root{--bg:#f5f6f8;--text:#18273a;--muted:#64748b;--line:#e3e8ef;--primary:#2856a5;--primary2:#214581;--shadow:0 1px 3px rgba(23,39,58,.045)}
 body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1fr)}
@@ -206,7 +206,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
 @media print{.workspace-footer,.flow-filters,.overview-head{display:none!important}}
 
 
-/* Dashboard account balances — V4.1.0 */
+/* Dashboard account balances — V4.1.1 */
 @media screen {
 .dashboard-balances{margin-bottom:23px}
 .balance-heading{margin-bottom:12px}.balance-heading h2{font-size:19px;line-height:1.4;margin:0 0 3px}
@@ -226,6 +226,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
 @media screen and (max-width:560px){.dashboard-cash-grid,.dashboard-other-grid{grid-template-columns:minmax(0,1fr)}}
 
 @media screen{#financeOverview{margin:0 0 22px}#financecenter .grid.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#financecenter .table-wrap{max-height:460px}#financecenter p{margin:0 0 12px}#financecenter .section{margin-top:14px}.btn:disabled{opacity:.45;cursor:not-allowed}}@media screen and (max-width:1000px){#financecenter .grid.two{grid-template-columns:1fr}}
+@media screen{.import-edit{min-width:105px;max-width:210px;width:100%;padding:7px;border:1px solid #d4deea;border-radius:5px;background:#fff;font:inherit}.import-table td{min-width:115px}.import-table td:nth-child(2),.import-table td:nth-child(3){min-width:170px}#reconcile .check-grid{margin-bottom:10px}#reconcile .section,#imports .section,#partners .section{max-width:100%}.dashboard-balance-card .balance-card-foot{line-height:1.6}.nav-group{margin-top:9px}.nav button{min-height:34px}}
 </style>
 </head>
 <body>
@@ -244,7 +245,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
           <div class="auth-feature">✓ 公户 / 万里汇 / 个人垫付分账户管理</div>
         </div>
       </div>
-      <div style="font-size:11px;color:#7185b8">Cloud V4.1.0 · Supabase PostgreSQL + RLS 权限</div>
+      <div style="font-size:11px;color:#7185b8">Cloud V4.1.1 · Supabase PostgreSQL + RLS 权限</div>
     </div>
     <div class="auth-card">
       <div><strong style="font-size:22px">Amazon 云财务中心</strong><div class="subtitle">登录后进入公司共享账套</div></div>
@@ -278,7 +279,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
       <button data-page="smart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3M7 9h10M7 13h10M7 17h6"/></svg><span>智能记账</span></button>
       <button data-page="entry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 8v8m-4-4h8"/></svg><span>录入收支</span></button>
       <button data-page="vouchers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/></svg><span>会计凭证</span></button>
-      <div class="nav-group">资金与核算</div><button data-page="financecenter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h8M8 16h4"/></svg><span>财务管理中心</span></button><div class="nav-group">账簿与报表</div>
+      <div class="nav-group">资金与核算</div><button data-page="financecenter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h8M8 16h4"/></svg><span>财务管理中心</span></button><button data-page="reconcile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>资金对账</span></button><button data-page="imports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>账单导入</span></button><button data-page="partners"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>往来单位</span></button><div class="nav-group">账簿与报表</div>
       <button data-page="books"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h7a2 2 0 0 1 2 2v14a3 3 0 0 0-3-3H4zM13 7a2 2 0 0 1 2-2h5v13h-4a3 3 0 0 0-3 3"/></svg><span>账簿中心</span></button>
       <button data-page="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-6 5h3"/></svg><span>资金账户</span></button>
       <button data-page="balance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v17M6 21h12M4 7h16M6 7l-4 8h8L6 7zm12 0-4 8h8l-4-8z"/></svg><span>资产负债表</span></button>
@@ -291,7 +292,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
       <div class="nav-group">系统</div>
       <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg><span>科目与设置</span></button>
       <button data-page="team" class="owner-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-16a3 3 0 0 1 0 6m1 4a4 4 0 0 1 3 4v2"/></svg><span>团队与权限</span></button>
-    </div><div class="workspace-footer">版本 V4.1.0</div>
+    </div><div class="workspace-footer">版本 V4.1.1</div>
   </aside>
 
   <main class="main">
@@ -326,12 +327,12 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
     <section id="smart" class="page hidden">
       <div class="grid two">
         <div class="card section">
-          <h3>截图识别</h3>
+          <h3>截图识别</h3><div id="v41BatchStatus" class="toolbar small muted" style="margin-bottom:10px"></div>
           <div id="dropzone" class="dropzone" tabindex="0" onclick="document.getElementById('receiptFile').click()" ondragover="smartDrag(event,true)" ondragleave="smartDrag(event,false)" ondrop="smartDrop(event)">
             <div class="upload-mark" aria-hidden="true">↑</div><strong>上传或粘贴交易截图</strong>
             <div class="muted small">点击上传、拖入图片，或按 <b>Ctrl+V / ⌘+V</b></div>
-            <div class="muted small" style="margin-top:6px">PNG · JPG · WEBP</div>
-            <input id="receiptFile" type="file" accept="image/*" hidden onchange="handleReceiptFile(event)">
+            <div class="muted small" style="margin-top:6px">PNG · JPG · WEBP · 支持多张</div>
+            <input id="receiptFile" type="file" accept="image/*" multiple hidden onchange="handleReceiptFile(event)">
           </div>
           <div id="receiptPreviewWrap" class="hidden" style="margin-top:14px"><img id="receiptPreview" class="image-preview" alt="付款截图预览"></div>
           <div id="ocrProgressWrap" class="hidden" style="margin-top:14px"><div class="small muted" id="ocrStatus">正在加载识别引擎…</div><div class="progress"><span id="ocrProgress"></span></div></div>
@@ -420,7 +421,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
       <div class="card section"><div class="notice">正式口径：报表直接来自凭证和期初余额；未结转的损益自动列入“未结转本年利润”，完成月末结转后转入“本年利润”。固定资产按原值减累计折旧列示。外币账户按账面记账汇率折合 CNY。</div></div>
     </section>
 
-    <section id="financecenter" class="page hidden"><div class="card section"><div class="panel-heading"><h3>账务健康检查</h3><div class="toolbar"><button class="btn write-only" onclick="financeRetrySync()">重试同步</button><button class="btn" onclick="renderFinanceCenter()">刷新检查</button></div></div><div id="financeHealth"></div></div><div class="grid two"><div class="card section"><h3>账户对账</h3><div class="field"><label>资金账户</label><select id="reconAccount" onchange="financeRecon()"></select></div><div class="form-grid" style="margin-top:12px"><div class="field span2"><label>账单截止日期（日终）</label><input id="reconDate" type="date" onchange="financeRecon()"></div><div class="field span2"><label>官方账单余额（原币）</label><input id="reconActual" type="number" step="0.01" oninput="financeRecon()"></div></div><div id="reconResult" style="margin-top:14px"></div><div class="small muted">仅核对差额，不直接覆盖账面余额或生成调整分录。</div><button class="btn primary write-only" onclick="v41SaveRecon()" style="margin-top:12px">保存对账记录</button><div id="reconHistory" style="margin-top:14px"></div></div><div class="card section"><h3>账单批量导入</h3><p class="small muted">下载标准模板，将万里汇、公户等流水整理后上传 CSV。先预览、核对业务分类，再确认入账。</p><div class="toolbar"><button class="btn" onclick="financeImportTemplate()">下载 CSV 模板</button><label class="btn">选择 CSV<input type="file" accept=".csv,text/csv" hidden onchange="financeReadImport(this)"></label></div><div id="financeImportSummary" class="small muted" style="margin-top:12px">尚未选择文件</div></div></div><div id="financeImportPreview" class="card section hidden"></div><div class="card section"><h3>供应商及往来单位</h3><div id="financePartners"></div></div><div class="card section"><div class="panel-heading"><h3>Amazon 平台核算</h3><button class="btn" onclick="goPage('reports')">利润表</button></div><div id="financeAmazon"></div><div class="small muted">平台结算回款不等于销售收入；需导入销售结算明细后才能核算完整利润。</div></div></section><section id="cashflow" class="page hidden">
+    <section id="financecenter" class="page hidden"><div class="card section"><div class="panel-heading"><h3>账务健康检查</h3><div class="toolbar"><button class="btn write-only" onclick="financeRetrySync()">重试同步</button><button class="btn" onclick="renderFinanceCenter()">刷新检查</button></div></div><div id="financeHealth"></div></div><div class="card section"><div class="panel-heading"><h3>Amazon 平台核算</h3><button class="btn" onclick="goPage('reports')">利润表</button></div><div id="financeAmazon"></div><div class="small muted">平台结算回款不等于销售收入；需导入销售结算明细后才能核算完整利润。</div></div></section><section id="reconcile" class="page hidden"><div class="card section"><h3>账户对账</h3><div class="field"><label>资金账户</label><select id="reconAccount" onchange="financeRecon()"></select></div><div class="form-grid" style="margin-top:12px"><div class="field span2"><label>账单截止日期（日终）</label><input id="reconDate" type="date" onchange="financeRecon()"></div><div class="field span2"><label>官方账单余额（原币）</label><input id="reconActual" type="number" step="0.01" oninput="financeRecon()"></div></div><div id="reconResult" style="margin-top:14px"></div><div class="small muted">仅核对差额，不直接覆盖账面余额或生成调整分录。</div><button class="btn primary write-only" onclick="v41SaveRecon()" style="margin-top:12px">保存对账记录</button><div id="reconHistory" style="margin-top:14px"></div></div></section><section id="imports" class="page hidden"><div class="card section"><h3>账单批量导入</h3><p class="small muted">支持 Excel / CSV 标准模板及包含常见日期、流入、流出、交易号列的银行账单。无法确定的项目必须在预览中人工确认。</p><div class="toolbar"><button class="btn" onclick="financeImportTemplate()">下载 CSV 模板</button><label class="btn">选择 Excel / CSV<input type="file" accept=".xlsx,.xls,.csv,text/csv" hidden onchange="financeReadImport(this)"></label></div><div class="form-grid" style="margin-top:12px"><div class="field"><label>默认资金账户（原始账单适用）</label><select id="v41ImportAccount"></select></div><div class="field"><label>默认 USD 记账汇率（仅缺汇率时，需核对）</label><input id="v41ImportFx" type="number" min="0.01" step="0.0001"></div></div><div id="financeImportSummary" class="small muted" style="margin-top:12px">尚未选择文件</div></div><div id="financeImportPreview" class="card section hidden"></div></section><section id="partners" class="page hidden"><div class="card section"><h3>供应商及往来单位</h3><div id="financePartners"></div></div></section><section id="cashflow" class="page hidden">
       <div class="card section">
         <div style="display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap">
           <div><h3 style="margin-bottom:5px">现金流量表（经营管理口径）</h3><div class="small muted">只统计公司公户和万里汇等公司资金账户；内部账户划转不重复计入现金流。</div></div>
@@ -577,7 +578,7 @@ function init(){
   $('txCategory').value='采购货款'; updateDirectionFromCategory(); updateFx(); renderAll(); previewVoucher();
   document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goPage(b.dataset.page));
 }
-function goPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));const p=$(id);if(!p)return;p.classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));const titles={financecenter:'财务管理中心',dashboard:'经营财务总览',smart:'智能截图记账',entry:'录入收支',vouchers:'会计凭证',ledger:'科目明细账',books:'账簿中心',accounts:'资金账户',balance:'资产负债表',cashflow:'现金流量表',reports:'利润表',taxes:'主要税金应交明细表',fixedassets:'固定资产',monthend:'月末结账',settings:'科目与设置',team:'团队与权限'};$('pageTitle').textContent=titles[id]||'财务系统';if(id==='financecenter')renderFinanceCenter();if(id==='entry')previewVoucher();if(id==='books')renderBooks();if(id==='balance')renderBalanceSheet();if(id==='cashflow')renderCashflow();if(id==='reports')renderReports();if(id==='taxes')renderTaxes();if(id==='fixedassets')renderFixedAssets();if(id==='monthend')renderMonthEnd();if(id==='settings')renderSettings();if(id==='team')refreshTeam()}
+function goPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));const p=$(id);if(!p)return;p.classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));const titles={reconcile:'资金对账',imports:'账单导入',partners:'供应商及往来单位',financecenter:'财务管理中心',dashboard:'经营财务总览',smart:'智能截图记账',entry:'录入收支',vouchers:'会计凭证',ledger:'科目明细账',books:'账簿中心',accounts:'资金账户',balance:'资产负债表',cashflow:'现金流量表',reports:'利润表',taxes:'主要税金应交明细表',fixedassets:'固定资产',monthend:'月末结账',settings:'科目与设置',team:'团队与权限'};$('pageTitle').textContent=titles[id]||'财务系统';if(['financecenter','reconcile','imports','partners'].includes(id))renderFinanceCenter();if(id==='entry')previewVoucher();if(id==='books')renderBooks();if(id==='balance')renderBalanceSheet();if(id==='cashflow')renderCashflow();if(id==='reports')renderReports();if(id==='taxes')renderTaxes();if(id==='fixedassets')renderFixedAssets();if(id==='monthend')renderMonthEnd();if(id==='settings')renderSettings();if(id==='team')refreshTeam()}
 function updateDirectionFromCategory(){const r=state.rules[$('txCategory').value];if(r)$('txDirection').value=r.direction}
 $('txCategory').addEventListener('change',()=>{updateDirectionFromCategory();const cat=$('txCategory').value;if(cat==='Amazon销售收入'||cat==='Amazon结算到万里汇'||cat==='退款/赔付'){$('txAccount').value='amazon_ar'}if(cat==='Amazon结算到万里汇')$('txAccount').value='worldfirst_usd';if(cat==='万里汇提现到公户')$('txAccount').value='bank_cny';previewVoucher()});
 function updateFx(){ $('txFx').value=$('txCurrency').value==='USD'?state.defaultFx:1 }
@@ -752,23 +753,12 @@ function importJSON(e){const f=e.target.files[0];if(!f)return;const reader=new F
 function resetDemo(){if(confirm('确定清空全部流水和凭证？科目规则会恢复为默认。')){state=structuredClone(initialState);save();init()}}
 let smartSuggestion=null;
 function smartDrag(e,on){e.preventDefault();$('dropzone')?.classList.toggle('drag',on)}
-function smartDrop(e){e.preventDefault();smartDrag(e,false);const f=e.dataTransfer?.files?.[0];if(f)processReceiptImage(f)}
-function handleReceiptFile(e){const f=e.target.files?.[0];if(f)processReceiptImage(f);e.target.value=''}
+function smartDrop(e){e.preventDefault();smartDrag(e,false);v41QueueImages([...(e.dataTransfer?.files||[])])}
+function handleReceiptFile(e){v41QueueImages([...(e.target.files||[])]);e.target.value=''}
 function smartPaste(e){
-  const items=[...(e.clipboardData?.items||[])];
-  const imageItem=items.find(i=>String(i.type||'').startsWith('image/'));
-  if(!imageItem)return;
-  // 仅在“智能记账”页面可见时接管图片粘贴，避免影响系统其他输入框。
-  const smartPage=$('smart');
-  if(!smartPage||smartPage.classList.contains('hidden'))return;
-  const blob=imageItem.getAsFile();
-  if(!blob)return;
-  e.preventDefault();
-  const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
-  const file=new File([blob],`clipboard-${Date.now()}.${ext}`,{type:blob.type||'image/png'});
-  const dz=$('dropzone');
-  if(dz){dz.classList.add('drag');setTimeout(()=>dz.classList.remove('drag'),500)}
-  processReceiptImage(file);
+ const page=$('smart');if(!page||page.classList.contains('hidden'))return;
+ const files=[...(e.clipboardData?.items||[])].filter(i=>String(i.type||'').startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
+ if(!files.length)return;e.preventDefault();v41QueueImages(files);
 }
 document.addEventListener('paste',smartPaste)
 function setOCRProgress(status,pct){if(!$('ocrProgressWrap'))return;$('ocrProgressWrap').classList.remove('hidden');$('ocrStatus').textContent=status;$('ocrProgress').style.width=Math.max(0,Math.min(100,pct||0))+'%'}
@@ -1172,7 +1162,7 @@ function analyzeOCRText(text,fileName=''){
   if(cls.category==='Amazon结算到万里汇')reason+=' 确认为万里汇收款（平台应收结算），借记万里汇、贷记Amazon应收；不作为经营支出或重复销售收入。';else if(accountId.startsWith('worldfirst'))reason+=' 检测到万里汇账户特征。';
   const payment=wfPaymentFields(text);if(payment){reason+=' 主款按扣款金额记账；'+(payment.fee?'识别到服务费 '+money(payment.fee.amount,payment.fee.currency)+'，请按正式流水另记手续费，避免重复扣款。':'服务费未明确，请核对正式流水。')+(payment.remit?' 最终汇出 '+money(payment.remit.amount,payment.remit.currency)+'，不是付款账户原币金额。':'');if(!amount)reason+=' 扣款金额未可靠识别，请手动核对。';}
   smartSuggestion={date,category:cls.category,direction,currency,amount,fx,accountId,party,sku:'',ref,memo,note:'',confidence:amount?cls.confidence:Math.min(45,cls.confidence),reason};
-  renderSmartSuggestion();
+  v41ApplyPartnerHint(smartSuggestion);renderSmartSuggestion();
 }
 function renderSmartVoucher(){const x=smartSuggestion;if(!x)return;const lines=makeLines(x);$('smartVoucher').innerHTML=`<div class="table-wrap"><table><thead><tr><th>会计科目</th><th>借方</th><th>贷方</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${esc(l.subject)}</td><td>${l.debit?money(l.debit,l.currency):'-'}</td><td>${l.credit?money(l.credit,l.currency):'-'}</td></tr>`).join('')}</tbody></table></div>`}
 function cleanReceiptSummary(x,p){
@@ -1191,7 +1181,7 @@ function syncSmartEditor(){if(!smartSuggestion)return;smartSuggestion.category=$
 function reanalyzeOCR(){analyzeOCRText($('ocrRawText').value,'手工文字')}
 function fillFormFromSmart(){const x=smartSuggestion;if(!x)return false;syncSmartEditor();$('txDate').value=x.date;$('txCategory').value=x.category;$('txDirection').value=x.direction;$('txCurrency').value=x.currency;$('txAmount').value=x.amount||'';$('txFx').value=x.fx;$('txAccount').value=x.accountId;$('txParty').value=x.party||'';$('txSku').value=x.sku||'';$('txRef').value=x.ref||'';$('txMemo').value=x.memo||'';$('txNote').value='';editingTxId=null;setEditMode(false);previewVoucher();return true}
 function applySmartToForm(){if(!fillFormFromSmart())return;goPage('entry');window.scrollTo({top:0,behavior:'smooth'})}
-function saveSmartDirect(){if(!smartSuggestion)return;syncSmartEditor();if((smartSuggestion.category==='Amazon结算到万里汇'||(smartSuggestion.accountId.startsWith('worldfirst')&&smartSuggestion.category!=='银行/收款手续费'))&&smartSuggestion.ref&&state.transactions.some(t=>String(t.ref||'').trim()===smartSuggestion.ref&&t.accountId===smartSuggestion.accountId&&t.category!=='银行/收款手续费')){alert('该交易号已存在，请在资金账户中核对或修改原记录，不要重复记账。');return}if(!smartSuggestion.amount){alert('没有识别到金额，请先填写正确金额，再生成凭证。');return}fillFormFromSmart();saveTransaction()}
+function saveSmartDirect(){if(!smartSuggestion)return;syncSmartEditor();if((Number(smartSuggestion.confidence||0)<80||!smartSuggestion.party)&&!confirm('识别结果需要人工复核。已确认金额、账户、往来及业务分类正确？'))return;if((smartSuggestion.category==='Amazon结算到万里汇'||(smartSuggestion.accountId.startsWith('worldfirst')&&smartSuggestion.category!=='银行/收款手续费'))&&smartSuggestion.ref&&state.transactions.some(t=>String(t.ref||'').trim()===smartSuggestion.ref&&t.accountId===smartSuggestion.accountId&&t.category!=='银行/收款手续费')){alert('该交易号已存在，请在资金账户中核对或修改原记录，不要重复记账。');return}if(!smartSuggestion.amount){alert('没有识别到金额，请先填写正确金额，再生成凭证。');return}fillFormFromSmart();saveTransaction()}
 
 function subjectBalanceAt(subject,date){let d=0,c=0;state.vouchers.forEach(v=>{if(date&&v.date>date)return;v.lines.forEach(l=>{if(l.subject===subject){const rate=l.currency==='USD'?Number(l.fx||state.defaultFx):1;d+=Number(l.debit||0)*rate;c+=Number(l.credit||0)*rate}})});return d-c}
 function openingForSubject(subject){return state.accounts.filter(a=>a.subject===subject).reduce((sum,a)=>{const v=Number(a.opening||0)*(a.currency==='USD'?state.defaultFx:1);return sum+(a.normal==='credit'?-v:v)},0)}
@@ -1235,7 +1225,7 @@ async function bootCloudApp(){
   cloudClient.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){showLoggedOut()}else if(session?.user&&event==='SIGNED_IN'&&!currentUser){enterCloud(session.user)}});
   const {data:{session},error}=await cloudClient.auth.getSession();if(error){authMessage(error.message,true);return}if(session?.user)await enterCloud(session.user);else showLoggedOut()
 }
-function showLoggedOut(){clearTimeout(syncTimer);financeImportRows=[];financeSyncAgain=false;financeSettingsVersion=null;cloudReady=false;currentUser=null;currentProfile=null;currentOrg=null;$('authScreen').classList.remove('hidden');$('financeApp').classList.add('hidden');setCloudStatus('未登录','bad');if(realtimeChannel&&cloudClient){cloudClient.removeChannel(realtimeChannel);realtimeChannel=null}}
+function showLoggedOut(){v41Images=[];v41BatchTotal=0;smartSuggestion=null;clearTimeout(syncTimer);financeImportRows=[];financeSyncAgain=false;financeSettingsVersion=null;cloudReady=false;currentUser=null;currentProfile=null;currentOrg=null;$('authScreen').classList.remove('hidden');$('financeApp').classList.add('hidden');setCloudStatus('未登录','bad');if(realtimeChannel&&cloudClient){cloudClient.removeChannel(realtimeChannel);realtimeChannel=null}}
 async function authLogin(){if(!cloudClient){authMessage('请先配置云数据库连接。',true);return}const email=$('loginEmail').value.trim(),password=$('loginPassword').value;if(!email||!password){authMessage('请输入邮箱和密码。',true);return}authMessage('正在登录…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error){authMessage('登录失败：'+error.message,true);return}await enterCloud(data.user)}
 async function authRegister(){if(!cloudClient){authMessage('请先配置云数据库连接。',true);return}const displayName=$('regName').value.trim(),email=$('regEmail').value.trim(),password=$('regPassword').value,invite=$('regInvite').value.trim().toUpperCase(),company=$('regCompany').value.trim();if(!displayName||!email||password.length<6){authMessage('请填写姓名、邮箱，并设置至少 6 位密码。',true);return}if(!invite&&!company){authMessage('没有邀请码时，请填写公司名称。',true);return}localStorage.setItem('amazonFinancePendingOnboarding',JSON.stringify({displayName,invite,company}));authMessage('正在注册…');const {data,error}=await cloudClient.auth.signUp({email,password,options:{data:{display_name:displayName}}});if(error){authMessage('注册失败：'+error.message,true);return}if(data.session){await completePendingOnboarding(data.user);await enterCloud(data.user)}else authMessage('注册成功。若项目开启了邮箱验证，请先到邮箱完成验证，再回来登录。')}
 async function completePendingOnboarding(user){const pending=JSON.parse(localStorage.getItem('amazonFinancePendingOnboarding')||'null');if(!pending)return false;let res;if(pending.invite)res=await cloudClient.rpc('join_organization',{p_code:pending.invite,p_display_name:pending.displayName});else res=await cloudClient.rpc('bootstrap_owner',{p_company_name:pending.company,p_display_name:pending.displayName});if(res.error)throw new Error(res.error.message);localStorage.removeItem('amazonFinancePendingOnboarding');return true}
@@ -1379,7 +1369,7 @@ function financeRecon(){
 function financeHealthHTML(rows){return rows.length?'<div class="table-wrap"><table><thead><tr><th>异常类型</th><th>日期</th><th>往来单位</th><th>业务 / 凭证</th><th>处理</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><span class="check-warn">'+esc(r.type)+'</span></td><td>'+esc(r.date||'')+'</td><td>'+esc(r.party||'')+'</td><td>'+esc(r.detail||'')+'</td><td>'+(r.id?'<button class="btn write-only" data-id="'+esc(r.id)+'" onclick="editTransaction(this.dataset.id)">核对</button>':'<button class="btn" onclick="goPage(\'vouchers\')">查看凭证</button>')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">未发现以上类型的账务异常</div>'}
 function renderFinanceOverview(){const el=$('financeOverview');if(!el)return;const [from,to]=monthBounds(overviewMonthValue()),p=profitMetrics(from,to),sales=state.vouchers.some(v=>v.date>=from&&v.date<=to&&(v.lines||[]).some(l=>codeOf(l.subject)==='6001'&&Number(l.credit)>0)),rows=financeHealthRows();el.innerHTML='<div class="panel-heading"><h3>经营核算与财务待办</h3><button class="btn" onclick="goPage(\'financecenter\')">财务管理中心 →</button></div><div class="check-grid"><div class="check-tile"><span>本期营业收入</span><strong>'+(sales?money(p.revenue):'待确认销售收入')+'</strong></div><div class="check-tile"><span>本期营业成本</span><strong>'+(p.cogs?money(p.cogs):'待核对成本结转')+'</strong></div><div class="check-tile"><span>账面净利润</span><strong>'+(sales?money(p.net):'销售数据待完善')+'</strong></div><div class="check-tile"><span>账务异常与待确认</span><strong class="'+(rows.length?'check-warn':'')+'">'+rows.length+' 项</strong></div></div>';}
 function renderFinanceCenter(){
- if(!$('financeHealth'))return;v41RenderReconHistory();const rows=financeHealthRows();$('financeHealth').innerHTML=financeHealthHTML(rows);
+ if(!$('financeHealth'))return;v41RenderReconHistory();v41ImportDefaults();const rows=financeHealthRows();$('financeHealth').innerHTML=financeHealthHTML(rows);
  const s=$('reconAccount'),prev=s.value;s.innerHTML=state.accounts.filter(a=>a.role==='company').map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('');if(prev)s.value=prev;if(!$('reconDate').value)$('reconDate').value=today();financeRecon();
  const p=new Map();for(const t of state.transactions){if(!t.party)continue;const k=t.party.trim(),r=p.get(k)||{n:0,amount:0,last:'',types:{}};r.n++;r.amount+=Number(t.cny||0);r.last=r.last>t.date?r.last:t.date;r.types[t.category]=(r.types[t.category]||0)+1;p.set(k,r)}
  $('financePartners').innerHTML='<div class="table-wrap"><table><thead><tr><th>往来单位</th><th>历史常用业务</th><th>流水数</th><th>最近交易</th></tr></thead><tbody>'+[...p].sort((a,b)=>b[1].last.localeCompare(a[1].last)).map(([k,r])=>'<tr><td>'+esc(k)+'</td><td>'+esc(Object.entries(r.types).sort((a,b)=>b[1]-a[1])[0]?.[0]||'-')+'</td><td>'+r.n+'</td><td>'+esc(r.last)+'</td></tr>').join('')+'</tbody></table></div>';
@@ -1387,10 +1377,10 @@ function renderFinanceCenter(){
 }
 function financeImportTemplate(){csvDownload('财务账单导入模板.csv',[['日期','业务类型','账户ID','币种','金额','汇率','往来单位','交易号','摘要'],['2026-12-01','包装耗材','worldfirst_usd','USD','100.00','6.7','示例供应商','示例交易号','示例：请删除此行后导入']])}
 function financeParseCSV(text){const rows=[];let row=[],cell='',quoted=false;const s=String(text).replace(/^\uFEFF/,'');for(let i=0;i<s.length;i++){const ch=s[i];if(ch==='"'){if(quoted&&s[i+1]==='"'){cell+='"';i++}else quoted=!quoted}else if(ch===','&&!quoted){row.push(cell);cell=''}else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&s[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}else cell+=ch}if(quoted)throw Error('CSV 引号不完整');row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows}
-async function financeReadImport(input){try{const file=input.files[0];if(!file)return;if(file.size>5000000)throw Error('文件超过5MB');const rs=financeParseCSV(await file.text()),h=rs.shift()?.map(s=>s.trim())||[];if(['日期','业务类型','账户ID','币种','金额','汇率','交易号'].some(x=>!h.includes(x)))throw Error('请使用标准模板列名');if(rs.length>500)throw Error('单次最多500笔');financeImportRows=rs.map(row=>{const get=k=>String(row[h.indexOf(k)]||'').trim(),category=get('业务类型');return {date:get('日期'),category,accountId:get('账户ID'),currency:get('币种'),amount:Number(get('金额').replaceAll(',','')),fx:Number(get('汇率')),party:get('往来单位'),ref:get('交易号'),memo:get('摘要'),direction:state.rules[category]?.direction||'',sku:'',note:'',source:'csv_import'}});financePreviewImport()}catch(e){financeImportRows=[];$('financeImportSummary').textContent=e.message;$('financeImportPreview').classList.add('hidden')}finally{input.value=''}}
-function financeImportChecks(){const seen=[...state.transactions];return financeImportRows.map(t=>{let error=!t.ref?'缺少交易号':financeValidateTx(t,null,seen);if(!error&&/示例/.test(t.ref))error='请删除模板示例';if(!error)seen.push({...t,id:'import-preview-'+seen.length});return error})}
-function financePreviewImport(){const errs=financeImportChecks(),ok=errs.filter(x=>!x).length,el=$('financeImportPreview');$('financeImportSummary').textContent='共 '+errs.length+' 笔，'+ok+' 笔可入账，'+(errs.length-ok)+' 笔需修正';el.classList.remove('hidden');el.innerHTML='<div class="panel-heading"><h3>导入预览</h3><button class="btn primary write-only" onclick="financeCommitImport()" '+(!ok||ok!==errs.length?'disabled':'')+'>确认全部入账</button></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>业务</th><th>账户</th><th>往来</th><th>金额</th><th>检查</th></tr></thead><tbody>'+financeImportRows.map((t,i)=>'<tr><td>'+esc(t.date)+'</td><td>'+esc(t.category)+'</td><td>'+esc(t.accountId)+'</td><td>'+esc(t.party)+'</td><td>'+esc(t.amount+' '+t.currency)+'</td><td>'+esc(errs[i]||'通过')+'</td></tr>').join('')+'</tbody></table></div>';}
-function financeCommitImport(){if(!canManageAll()){alert('仅老板或财务可批量导入');return}if(!financeImportRows.length||financeImportChecks().some(Boolean))return;if(!confirm('确认将 '+financeImportRows.length+' 笔流水和凭证入账？'))return;const now=new Date().toISOString();for(const t of financeImportRows){const tx={...t,id:'T'+crypto.randomUUID(),createdAt:now,cny:toCNY(t)},v={id:'V'+crypto.randomUUID(),no:voucherNo(tx.date),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,txId:tx.id,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines:makeLines(tx),createdAt:now};state.transactions.push(tx);state.vouchers.push(v)}financeImportRows=[];$('financeImportPreview').classList.add('hidden');$('financeImportSummary').textContent='已加入账套，等待云端同步确认';save();}
+async function legacyFinanceReadImportV41(input){try{const file=input.files[0];if(!file)return;if(file.size>5000000)throw Error('文件超过5MB');const rs=financeParseCSV(await file.text()),h=rs.shift()?.map(s=>s.trim())||[];if(['日期','业务类型','账户ID','币种','金额','汇率','交易号'].some(x=>!h.includes(x)))throw Error('请使用标准模板列名');if(rs.length>500)throw Error('单次最多500笔');financeImportRows=rs.map(row=>{const get=k=>String(row[h.indexOf(k)]||'').trim(),category=get('业务类型');return {date:get('日期'),category,accountId:get('账户ID'),currency:get('币种'),amount:Number(get('金额').replaceAll(',','')),fx:Number(get('汇率')),party:get('往来单位'),ref:get('交易号'),memo:get('摘要'),direction:state.rules[category]?.direction||'',sku:'',note:'',source:'csv_import'}});financePreviewImport()}catch(e){financeImportRows=[];$('financeImportSummary').textContent=e.message;$('financeImportPreview').classList.add('hidden')}finally{input.value=''}}
+function financeImportChecks(){const seen=[...state.transactions];return financeImportRows.map(t=>{let error=t._importIssue||(!t.ref?'缺少交易号':financeValidateTx(t,null,seen));if(!error&&t.sourceDirection){const a=accountById(t.accountId),ls=makeLines(t),net=ls.filter(l=>l.subject===a.subject).reduce((s,l)=>s+Number(l.debit||0)-Number(l.credit||0),0);if((t.sourceDirection==='in'&&net<=0)||(t.sourceDirection==='out'&&net>=0))error='分类与原始账单收支方向不符'}if(!error&&/示例/.test(t.ref))error='请删除模板示例';if(!error)seen.push({...t,id:'import-preview-'+seen.length});return error})}
+function legacyFinancePreviewImportV41(){const errs=financeImportChecks(),ok=errs.filter(x=>!x).length,el=$('financeImportPreview');$('financeImportSummary').textContent='共 '+errs.length+' 笔，'+ok+' 笔可入账，'+(errs.length-ok)+' 笔需修正';el.classList.remove('hidden');el.innerHTML='<div class="panel-heading"><h3>导入预览</h3><button class="btn primary write-only" onclick="financeCommitImport()" '+(!ok||ok!==errs.length?'disabled':'')+'>确认全部入账</button></div><div class="table-wrap"><table><thead><tr><th>日期</th><th>业务</th><th>账户</th><th>往来</th><th>金额</th><th>检查</th></tr></thead><tbody>'+financeImportRows.map((t,i)=>'<tr><td>'+esc(t.date)+'</td><td>'+esc(t.category)+'</td><td>'+esc(t.accountId)+'</td><td>'+esc(t.party)+'</td><td>'+esc(t.amount+' '+t.currency)+'</td><td>'+esc(errs[i]||'通过')+'</td></tr>').join('')+'</tbody></table></div>';}
+function financeCommitImport(){if(!canManageAll()){alert('仅老板或财务可批量导入');return}if(!financeImportRows.length||financeImportChecks().some(Boolean))return;if(!confirm('确认将 '+financeImportRows.length+' 笔流水和凭证入账？'))return;const now=new Date().toISOString();for(const t of financeImportRows){const tx={...t,id:'T'+crypto.randomUUID(),createdAt:now,cny:toCNY(t)};delete tx._importIssue;delete tx.sourceDirection;const v={id:'V'+crypto.randomUUID(),no:voucherNo(tx.date),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,txId:tx.id,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines:makeLines(tx),createdAt:now};state.transactions.push(tx);state.vouchers.push(v)}financeImportRows=[];$('financeImportPreview').classList.add('hidden');$('financeImportSummary').textContent='已加入账套，等待云端同步确认';save();}
 
 window.addEventListener('beforeunload',e=>{if(cloudReady&&(syncBusy||financeHasPending())){e.preventDefault();e.returnValue='';}});
 
@@ -1423,6 +1413,55 @@ function monthEndChecks(month){
  checks.push({name:'期间已结束',ok:to<today(),note:to<today()?'正常':'未到月末，不能提前结账'});
  return checks;
 }
+
+
+let v41XlsxPromise=null,v41Images=[],v41ImageBusy=false,v41BatchTotal=0;
+function v41Xlsx(){if(window.XLSX)return Promise.resolve(window.XLSX);if(!v41XlsxPromise)v41XlsxPromise=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=()=>window.XLSX?resolve(window.XLSX):reject(Error('Excel 组件未加载'));s.onerror=()=>{v41XlsxPromise=null;s.remove();reject(Error('Excel 组件加载失败，可使用 CSV'))};document.head.append(s)});return v41XlsxPromise}
+function v41ImportDefaults(){const s=$('v41ImportAccount');if(!s)return;const p=s.value;s.innerHTML='<option value="">请选择原始账单账户</option>'+state.accounts.filter(a=>a.role==='company').map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('');s.value=p;if(!$('v41ImportFx').value)$('v41ImportFx').value=state.defaultFx}
+function v41Date(s){const m=String(s||'').trim().match(/^(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})/);return m?m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'):String(s||'').trim()}
+function v41Amount(s){const v=String(s??'').trim();if(!v)return 0;const m=v.match(/[-+]?\s*[\d,]+(?:\.\d+)?/);return m?Number(m[0].replace(/[,\s]/g,'')):NaN}
+function v41PartnerCategory(party,dir){const key=String(party||'').trim().toLowerCase().replace(/\s+/g,'');if(!key)return '';const idx=financeVoucherIndex(),ts=state.transactions.filter(t=>String(t.party||'').trim().toLowerCase().replace(/\s+/g,'')===key&&idx.has(t.id)&&t.category!=='其他经营支出'&&!/待确认/.test(t.category)&&state.rules[t.category]?.direction===dir);const cats=[...new Set(ts.map(t=>t.category))];return ts.length>=2&&cats.length===1?cats[0]:''}
+function v41ApplyPartnerHint(x){if(!x||!x.party||x.category==='Amazon结算到万里汇'||!['其他经营支出','待确认支出'].includes(x.category))return;const cat=v41PartnerCategory(x.party,x.direction);if(cat){x.category=cat;x.direction=state.rules[cat].direction;x.reason+=' 历史已入账往来匹配：'+cat+'（请确认）';}}
+function v41MapStatement(rs,accountId,fx){
+ const aliases={date:['日期','交易日期','交易时间','创建时间','记账日期','入账日期','date','booking date','posted-date'],category:['业务类型','业务分类','category'],account:['账户id','账户ID','accountid'],currency:['币种','货币','currency','交易币种'],amount:['金额','交易金额','amount','扣款金额'],in:['流入金额','收入金额','贷方发生额','贷方金额','入账金额','存入','credit'],out:['流出金额','支出金额','借方发生额','借方金额','付款金额','支取','debit'],party:['往来单位','对方户名','收款人','付款人','交易对手','对方名称','详情','交易详情','摘要','description'],ref:['交易号','交易单号','交易流水号','银行流水号','流水号','凭证号','reference','transaction id','transaction-id'],fx:['汇率','记账汇率','exchange rate'],memo:['摘要','附言','备注','交易说明','memo','description']};
+ const norm=s=>String(s??'').trim().toLowerCase().replace(/[\s_：:]/g,'');
+ const idx=rs.findIndex(row=>{const h=row.map(norm);return aliases.date.some(x=>h.includes(norm(x)))&&[...aliases.amount,...aliases.in,...aliases.out].some(x=>h.includes(norm(x)))});
+ if(idx<0)throw Error('未找到可识别表头；请使用模板或确认账单有日期和金额列');
+ const h=rs[idx].map(norm),cols={};for(const [k,a] of Object.entries(aliases))cols[k]=a.map(x=>h.indexOf(norm(x))).find(x=>x>=0)??-1;
+ const rows=rs.slice(idx+1).filter(x=>x.some(v=>String(v??'').trim()));
+ if(rows.length>500)throw Error('单次最多500笔');
+ return rows.map(row=>{const g=k=>String(row[cols[k]]??'').trim(),a=accountById(g('account')||accountId),credit=v41Amount(g('in')),debit=v41Amount(g('out')),amt=v41Amount(g('amount')),split=!!g('in')||!!g('out'),dir=split?(credit!==0&&debit!==0?'':credit!==0?'in':debit!==0?'out':''):(amt<0?'out':'');
+ let category=g('category');const party=g('party'),currency=(g('currency')||a?.currency||'').toUpperCase();
+ if(!category&&dir==='in'&&/amazon|亚马逊/i.test(party)&&a?.id==='worldfirst_usd')category='Amazon结算到万里汇';
+ if(!category&&dir==='out')category=v41PartnerCategory(party,'out')||'';
+ const ref=g('ref');
+ return {date:v41Date(g('date')),category,accountId:a?.id||g('account')||'',currency,amount:Math.abs(split?(credit||debit):amt),fx:currency==='CNY'?1:Number(g('fx')||fx||0),party,ref:/e[+-]?\d+/i.test(ref)?'':ref,memo:g('memo'),direction:state.rules[category]?.direction||'',sourceDirection:dir,source:'statement_import',sku:'',note:'',_importIssue:split&&credit!==0&&debit!==0?'同一行同时存在流入与流出，须拆分或核对':''};
+ });
+}
+async function financeReadImport(input){
+ try{const file=input.files[0];if(!file)return;if(file.size>10000000)throw Error('文件超过10MB');let rs;
+ if(/\.csv$/i.test(file.name))rs=financeParseCSV(await file.text());else{const x=await v41Xlsx(),wb=x.read(await file.arrayBuffer(),{type:'array',cellDates:false});rs=x.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:'',blankrows:false,dateNF:'yyyy-mm-dd'});}
+ financeImportRows=v41MapStatement(rs,$('v41ImportAccount').value,$('v41ImportFx').value);financePreviewImport();
+ }catch(e){financeImportRows=[];$('financeImportSummary').textContent=e.message;$('financeImportPreview').classList.add('hidden')}finally{input.value=''}
+}
+function v41EditImport(i,key,value){
+ const t=financeImportRows[i];if(!t)return;t[key]=['amount','fx'].includes(key)?Number(value):value;
+ if(key==='accountId'){const a=accountById(value);if(a){t.currency=a.currency;t.fx=a.currency==='CNY'?1:Number($('v41ImportFx').value||0)}}
+ if(key==='category')t.direction=state.rules[value]?.direction||'';
+ if(key==='amount'||key==='category')t._importIssue='';
+ financePreviewImport();
+}
+function v41RemoveImport(i){financeImportRows.splice(i,1);financePreviewImport()}
+function financePreviewImport(){
+ const errs=financeImportChecks(),ok=errs.filter(x=>!x).length,el=$('financeImportPreview');$('financeImportSummary').textContent='共 '+errs.length+' 笔，'+ok+' 笔可入账，'+(errs.length-ok)+' 笔待修正';
+ el.classList.remove('hidden');const field=(t,i,k,type='text')=>'<input class="import-edit" type="'+type+'" '+(type==='number'?'step="any" ':'')+'value="'+esc(t[k]??'')+'" onchange="v41EditImport('+i+',\''+k+'\',this.value)">';
+ const sel=(t,i,k,opts)=>'<select class="import-edit" onchange="v41EditImport('+i+',\''+k+'\',this.value)"><option value="">请选择</option>'+opts.map(([v,n])=>'<option value="'+esc(v)+'" '+(t[k]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>';
+ el.innerHTML='<div class="panel-heading"><h3>导入预览 · 可修改</h3><button class="btn primary write-only" onclick="financeCommitImport()" '+(!ok||ok!==errs.length?'disabled':'')+'>确认全部入账</button></div><div class="table-wrap"><table class="import-table"><thead><tr><th>日期</th><th>业务分类</th><th>账户</th><th>往来</th><th>原币金额</th><th>汇率</th><th>交易号</th><th>检查</th><th>操作</th></tr></thead><tbody>'+financeImportRows.map((t,i)=>'<tr><td>'+field(t,i,'date','date')+'</td><td>'+sel(t,i,'category',Object.keys(state.rules).map(k=>[k,k]))+'</td><td>'+sel(t,i,'accountId',state.accounts.map(a=>[a.id,a.name]))+'</td><td>'+field(t,i,'party')+'</td><td>'+field(t,i,'amount','number')+' '+esc(t.currency)+'</td><td>'+field(t,i,'fx','number')+'</td><td>'+field(t,i,'ref')+'</td><td class="'+(errs[i]?'check-warn':'money-positive')+'">'+esc(errs[i]||'通过')+'</td><td><button class="btn danger" onclick="v41RemoveImport('+i+')">排除</button></td></tr>').join('')+'</tbody></table></div><div class="small muted">原始流水方向、外币汇率及分类必须核对；表格第一张工作表会被读取。Excel 中被截断的长交易号请手工补齐。</div>';
+}
+function v41QueueImages(files){const xs=files.filter(f=>f.type.startsWith('image/'));if(!xs.length)return;if(v41Images.length+xs.length>30){alert('每批最多30张图片');return}v41Images.push(...xs);v41BatchTotal+=xs.length;v41RenderBatch();if(!v41ImageBusy&&!smartSuggestion)v41NextImage()}
+function v41RenderBatch(){const el=$('v41BatchStatus');if(!el)return;el.innerHTML=v41BatchTotal?'<span>待识别 '+v41Images.length+' 张 · 当前截图请核对后入账</span><button class="btn" onclick="v41NextImage()" '+(v41ImageBusy||!v41Images.length?'disabled':'')+'>下一张</button><button class="btn" onclick="v41ClearBatch()" '+(v41ImageBusy?'disabled':'')+'>清空队列</button>':''}
+function v41ClearBatch(){if(v41ImageBusy)return;v41Images=[];v41BatchTotal=0;v41RenderBatch()}
+async function v41NextImage(){if(v41ImageBusy||!v41Images.length)return;if(smartSuggestion&&!confirm('确认当前截图已处理或不再需要？'))return;v41ImageBusy=true;const f=v41Images.shift();smartSuggestion=null;v41RenderBatch();try{await processReceiptImage(f)}finally{v41ImageBusy=false;v41RenderBatch()}}
 
 bootCloudApp();
 
