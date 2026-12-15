@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {buildReport} from '../scripts/report-core.mjs';
+const demo=()=>JSON.parse(readFileSync(new URL('../fixtures/demo.json',import.meta.url),'utf8'));
+test('expected values',()=>{const r=buildReport(demo());assert.equal(r.rows[0].replenishment_estimate,230);assert.equal(r.rows[0].coverage_days,5);assert.equal(r.rows[0].acos,.5);assert.ok(r.alerts.some(a=>a.type==='margin_review'));});
+test('stale feeds suppress estimates',()=>{const d=demo();d.rows[0].inventory_at=d.rows[0].ads_at='2026-01-10T12:00:00Z';const r=buildReport(d);assert.equal(r.rows[0].replenishment_estimate,null);assert.equal(r.rows[0].acos,null);});
+test('missing vs zero',()=>{const d=demo();d.rows[0].contribution_cents=null;d.rows[0].ad_sales_cents=0;const r=buildReport(d);assert.equal(r.rows[0].contribution_margin,null);assert.ok(r.alerts.some(a=>a.type==='ads_no_attributed_sales'));});
+test('duplicate reject',()=>{const d=demo();d.rows.push({...d.rows[0]});assert.throws(()=>buildReport(d),/duplicate/);});
+test('mixed windows reject',()=>{const d=demo();d.rows.push({...d.rows[0],sku_id:'B',window_days:7});assert.throws(()=>buildReport(d),/mixed/);});
+test('invalid values reject',()=>{const d=demo();d.rows[0].sales_units='300';assert.throws(()=>buildReport(d),/invalid/);});
+test('future timestamps reject',()=>{const d=demo();d.rows[0].ads_at='2026-01-16T12:00:00Z';assert.throws(()=>buildReport(d),/timestamp/);});
