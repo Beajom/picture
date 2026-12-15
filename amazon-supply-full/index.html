@@ -1628,14 +1628,46 @@ function sampleToday(){
 function sampleSupplierName(r){
  return cache.suppliers.find(s=>s.id===r.supplier_id)?.company_name||r.supplier_name||'—';
 }
+// Sample measurement guide: widths are relaxed, flat-laid widths, not circumferences.
+function sampleMeasurementType(r){
+ if(['tube','sock','other'].includes(r.measurement_type))return r.measurement_type;
+ return /1697|长筒袜|压力袜|丝袜|stocking|knee.high|sock/i.test(String(r.model||'')+' '+String(r.name||''))?'sock':'tube';
+}
+function sampleMeasureSummary(r){
+ const sock=r.measurement_type==='sock';
+ const fields=[['上罗口',r.top_opening_cm],[sock?'脚踝宽':'下罗口',r.bottom_opening_cm],[sock?'筒长':'总长',r.total_length_cm]];
+ if(sock)fields.push(['袜底长',r.foot_length_cm]);
+ const lines=fields.filter(x=>x[1]!==null&&x[1]!==undefined&&x[1]!=='').map(x=>esc(x[0])+' '+esc(x[1])+' cm');
+ return lines.length?lines.join('<br>'):'<span class="muted">未测量</span>';
+}
+function sampleMeasurementDiagram(type){
+ const sock=type==='sock';
+ const line=(x1,y1,x2,y2)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#2563eb" stroke-width="1.7" marker-start="url(#sampleArrow)" marker-end="url(#sampleArrow)"/>';
+ const label=(x,y,t,anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="12" font-weight="600" fill="#1e40af">'+t+'</text>';
+ const outline=sock?'<path d="M92 34 L156 34 Q157 91 144 145 L143 185 Q144 199 164 201 L193 205 Q209 210 207 223 Q205 238 185 239 L115 239 Q87 239 87 214 L95 158 Q95 106 92 34Z" fill="#e7d9ca" stroke="#927f70" stroke-width="1.5"/><path d="M93 47H156 M95 55H154" stroke="#ad9988" stroke-width="1.2"/><path d="M90 212 Q108 213 115 239 M188 204 Q178 222 188 239" fill="none" stroke="#b8a394" stroke-dasharray="3 3"/>':'<path d="M83 34 Q82 82 99 140 L106 214 Q126 222 150 214 L157 140 Q174 82 175 34Z" fill="#e7d9ca" stroke="#927f70" stroke-width="1.5"/><path d="M83 45H174 M84 54H173 M105 201Q128 208 151 201" fill="none" stroke="#ad9988" stroke-width="1.2"/>';
+ const guides=sock?
+  '<path d="M92 19V34 M156 19V34 M95 167H143 M78 34H92 M78 239H115" stroke="#94a3b8" fill="none" stroke-dasharray="3 3"/>'+line(93,21,155,21)+label(124,15,'A 上罗口')+line(95,167,143,167)+label(119,159,'B')+line(69,35,69,238)+label(60,124,'C','end')+line(91,252,207,252)+label(149,268,'D 袜底长'):
+  '<path d="M83 19V34 M175 19V34 M106 214V238 M150 214V238 M66 34H83 M66 216H106" stroke="#94a3b8" fill="none" stroke-dasharray="3 3"/>'+line(84,21,174,21)+label(129,15,'A 上罗口')+line(107,236,149,236)+label(128,252,'B 下罗口')+line(60,35,60,216)+label(51,124,'C','end');
+ if(type==='other')return '<div class="small muted" style="padding:30px;text-align:center">其他样品可按实际结构填写尺寸，并在备注说明测量位置。</div>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 278" role="img" aria-label="'+(sock?'袜子上罗口、脚踝宽、筒长和袜底长位置示意':'小腿套或护臂上下罗口及总长位置示意')+'" style="width:100%;max-width:240px;height:auto;display:block;margin:auto"><defs><marker id="sampleArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2563eb"/></marker></defs>'+outline+guides+'</svg>';
+}
+function updateSampleMeasurementGuide(form){
+ const type=form.elements.measurement_type.value,sock=type==='sock';
+ form.querySelector('#sampleLowerLabel').textContent=sock?'B · 脚踝平铺宽（cm）':'B · 下罗口平铺宽（cm）';
+ form.querySelector('#sampleLengthLabel').textContent=sock?'C · 筒长（cm）':'C · 总长（cm）';
+ form.querySelector('#sampleFootField').hidden=!sock;
+ form.elements.foot_length_cm.disabled=!sock;
+ form.querySelector('#sampleMeasureDiagram').innerHTML=sampleMeasurementDiagram(type);
+ form.querySelector('#sampleMeasureHint').textContent=sock?'有脚袜：B 测脚踝位置平铺宽（不是下罗口）；C 从上罗口沿袜筒至袜跟底线；D 从袜跟后缘至袜尖。':'两端开口：A、B 分别量上下罗口边缘的平铺宽，C 沿产品纵向量上口至下口。其他样品可在备注中注明。';
+}
 function sampleRowsHTML(){
  const q=sampleFilter.trim().toLowerCase();
  const rows=(cache.samples||[]).filter(r=>(sampleShowArchived||!r.archived_at)&&
   (sampleStatusFilter==='all'||r.status===sampleStatusFilter)&&
-  (!q||[r.sample_no,r.name,r.model,r.color,r.size,sampleSupplierName(r),r.tracking_no,r.notes,r.feedback,r.location].some(v=>String(v||'').toLowerCase().includes(q))))
+  (!q||[r.sample_no,r.name,r.model,r.color,r.size,sampleSupplierName(r),r.top_opening_cm,r.bottom_opening_cm,r.total_length_cm,r.foot_length_cm,r.notes,r.feedback].some(v=>String(v||'').toLowerCase().includes(q))))
   .sort((a,b)=>String(b.received_date||'').localeCompare(String(a.received_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
  if(!rows.length)return '<div class="panel"><div class="empty">暂无符合条件的样品记录。点击右上角“登记样品”添加。</div></div>';
- return '<div class="panel table" style="overflow:auto"><table style="min-width:980px"><thead><tr><th>样品编号 / 收样日期</th><th>样品名称 / 型号</th><th>供应商</th><th>颜色 / 尺码</th><th>收样数量</th><th>样品费</th><th>评估状态</th><th>存放位置 / 快递单号</th><th>操作</th></tr></thead><tbody>'+
+ return '<div class="panel table" style="overflow:auto"><table style="min-width:980px"><thead><tr><th>样品编号 / 收样日期</th><th>样品名称 / 型号</th><th>供应商</th><th>颜色 / 尺码</th><th>收样数量</th><th>样品费</th><th>评估状态</th><th>测量数据（cm）</th><th>操作</th></tr></thead><tbody>'+
  rows.map(r=>{
   const tone=r.status==='已通过'?'ok':'';
   return '<tr><td><b>'+esc(r.sample_no||'—')+'</b><div class="small muted">'+esc(r.received_date||'—')+'</div></td>'+
@@ -1643,7 +1675,7 @@ function sampleRowsHTML(){
   '<td>'+esc(sampleSupplierName(r))+'</td><td>'+esc(r.color||'—')+' / '+esc(r.size||'—')+'</td>'+
   '<td>'+Number(r.quantity||0).toLocaleString()+' '+esc(r.unit||'件')+'</td><td>'+(r.sample_fee==null||r.sample_fee===''?'—':money(r.sample_fee))+'</td>'+
   '<td><span class="status '+tone+'">'+esc(r.status||'待评估')+'</span>'+(r.archived_at?'<div class="small muted">已归档</div>':'')+'</td>'+
-  '<td>'+esc(r.location||'—')+'<div class="small muted">'+esc(r.tracking_no||'')+'</div></td>'+
+  '<td style="min-width:120px;line-height:1.65">'+sampleMeasureSummary(r)+'</td>'+
   '<td style="white-space:nowrap"><button class="link" data-id="'+esc(r.id)+'" onclick="editSample(this.dataset.id)">查看 / 编辑</button> <button class="link '+(r.archived_at?'':'red')+'" data-id="'+esc(r.id)+'" onclick="toggleSampleArchive(this)">'+(r.archived_at?'恢复':'归档')+'</button></td></tr>';
  }).join('')+'</tbody></table></div>';
 }
@@ -1654,7 +1686,7 @@ function samplePageHTML(){
  return '<div class="title"><div><h1>样品管理</h1><p>工厂寄样登记、测试反馈与改样跟进 · 所有店铺共用 · 不计入成品库存</p></div><button class="btn primary" onclick="editSample()">＋ 登记样品</button></div>'+
  '<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px">'+
  '<div class="card"><span>样品记录</span><b>'+all.length+'</b></div><div class="card"><span>待评估 / 测试 / 改样</span><b>'+waiting+'</b></div><div class="card"><span>已通过</span><b>'+passed+'</b></div><div class="card"><span>累计样品费（已填写）</span><b>'+money(all.reduce((a,r)=>a+Number(r.sample_fee||0),0))+'</b></div></div>'+
- '<div class="toolbar" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><input class="field" style="flex:1;min-width:180px" placeholder="搜索样品名称、型号、供应商、快递单号…" value="'+esc(sampleFilter)+'" oninput="sampleFilter=this.value;renderSampleRows()">'+
+ '<div class="toolbar" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><input class="field" style="flex:1;min-width:180px" placeholder="搜索样品名称、型号、供应商、颜色或尺码…" value="'+esc(sampleFilter)+'" oninput="sampleFilter=this.value;renderSampleRows()">'+
  '<select class="field" style="width:auto" onchange="sampleStatusFilter=this.value;renderSampleRows()"><option value="all">全部状态</option>'+sampleStatuses.map(x=>'<option '+(sampleStatusFilter===x?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select>'+
  '<label class="small muted"><input type="checkbox" '+(sampleShowArchived?'checked':'')+' onchange="sampleShowArchived=this.checked;renderSampleRows()"> 显示归档</label></div><div id="sampleRows">'+sampleRowsHTML()+'</div>';
 }
@@ -1672,19 +1704,38 @@ function editSample(id){
  field('尺码 / 规格','size',r.size)+field('收样数量','quantity',r.quantity??1,'number','min="1" step="1" required')+
  '<label>数量单位<select class="field" name="unit">'+['双','只','件','套','个','份','盒'].map(x=>'<option '+(x===(r.unit||'双')?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
  field('样品费用（人民币，选填）','sample_fee',r.sample_fee,'number','min="0" step="0.01"')+
- field('快递公司 / 单号','tracking_no',r.tracking_no)+field('存放位置','location',r.location)+
  '<label>评估状态<select class="field" name="status">'+sampleStatuses.map(x=>'<option '+(x===(r.status||'待评估')?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
  field('下次跟进日期','follow_up_date',r.follow_up_date,'date')+
+ '<section class="full" style="border:1px solid #dbe3ed;border-radius:10px;background:#f8fafc;padding:14px;margin:2px 0">'+
+ '<div style="font-size:14px;font-weight:700;margin-bottom:10px;color:#1e293b">样品测量数据</div>'+
+ '<label>测量类型<select class="field" name="measurement_type">'+[['tube','两端开口（小腿套 / 护臂）'],['sock','有脚袜（长筒袜 / 压力袜）'],['other','其他样品']].map(x=>'<option value="'+x[0]+'" '+(sampleMeasurementType(r)===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
+ '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;align-items:center;margin-top:12px">'+
+ '<div style="display:grid;gap:10px">'+
+ field('A · 上罗口平铺宽（cm）','top_opening_cm',r.top_opening_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+
+ '<label><span id="sampleLowerLabel">B · 下罗口平铺宽（cm）</span><input class="field" name="bottom_opening_cm" type="number" min="0.1" max="500" step="0.1" placeholder="选填" value="'+esc(r.bottom_opening_cm??'')+'"></label>'+
+ '<label><span id="sampleLengthLabel">C · 总长（cm）</span><input class="field" name="total_length_cm" type="number" min="0.1" max="500" step="0.1" placeholder="选填" value="'+esc(r.total_length_cm??'')+'"></label>'+
+ '<div id="sampleFootField">'+field('D · 袜底长（cm）','foot_length_cm',r.foot_length_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+'</div></div>'+
+ '<div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:8px"><div id="sampleMeasureDiagram"></div><div style="text-align:center;color:#64748b;font-size:11px">位置示意 · 非实际比例</div></div></div>'+
+ '<p id="sampleMeasureHint" style="font-size:12px;color:#475569;line-height:1.6;margin:10px 0 0"></p>'+
+ '<p style="font-size:12px;color:#64748b;margin:5px 0 0">统一自然平铺、不拉伸测量；罗口记录平铺宽度（不是周长）。未测量可留空。</p></section>'+
  '<label class="full">测试结果 / 改样要求<textarea class="field" name="feedback" rows="3">'+esc(r.feedback||'')+'</textarea></label>'+
  '<label class="full">备注 / 样品处理记录<textarea class="field" name="notes" rows="2">'+esc(r.notes||'')+'</textarea></label>'+
  '<div class="full small muted">样品独立记录，不需要已有 ASIN，不会增加或扣减正式商品库存。</div>'+
  '<div class="actions full"><button class="btn" type="button" onclick="closeModal()">取消</button><button class="btn primary" type="submit">保存样品</button></div></form>');
  const form=document.getElementById('sampleForm');
+ updateSampleMeasurementGuide(form);
+ form.elements.measurement_type.addEventListener('change',()=>updateSampleMeasurementGuide(form));
  const draftId=id||crypto.randomUUID();
  form.onsubmit=async e=>{
    e.preventDefault();const btn=form.querySelector('button.primary');if(btn.disabled)return;
    const d=Object.fromEntries(new FormData(form));
    d.name=d.name.trim();if(!d.name)return toastMsg('请填写样品名称');
+   for(const key of ['top_opening_cm','bottom_opening_cm','total_length_cm','foot_length_cm']){
+     const raw=d[key];
+     if(raw==null||raw===''){d[key]=null;continue;}
+     const n=Number(raw);if(!Number.isFinite(n)||n<0.1||n>500)return toastMsg('测量尺寸需为0.1至500 cm');
+     d[key]=Math.round(n*10)/10;
+   }
    d.sample_no=d.sample_no.trim()||('SP-'+sampleToday().replace(/-/g,'')+'-'+draftId.slice(0,6).toUpperCase());
    d.id=draftId;
    btn.disabled=true;btn.textContent='保存中…';
