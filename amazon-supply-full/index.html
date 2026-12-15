@@ -3207,11 +3207,12 @@ async function exportSupplyFinanceSnapshot(){
  try{
   const user=window.__supplyAuthUserId,store=window.__supplyCurrentStore?.();
   if(!user||!store||store==='__legacy__')throw Error('请先登录并选择已迁移的店铺');
-  if(!confirm('导出当前店铺的成品采购单与国内库存核对资料？仅导出必要字段，不含供应商银行账号或联系人。'))return;
+  const nonce=new URLSearchParams(location.search).get('financeSync');let send=false;try{send=!!nonce&&/^[a-f0-9-]{36}$/i.test(nonce)&&!!window.opener&&!window.opener.closed&&window.opener.location.origin===location.origin&&window.opener.location.pathname.startsWith('/picture/amazon-finance-cloud/')}catch{}if(!confirm(send?'将当前登录店铺最新采购库存资料发送到已打开的财务系统？仅发送必要字段，不含银行账号或联系人；财务端还需要确认保存。':'导出当前店铺的成品采购单与国内库存核对资料？仅导出必要字段，不含供应商银行账号或联系人。'))return;
   await load(true);
   if(!supplyCloudFresh||window.__supplyAuthUserId!==user||window.__supplyCurrentStore?.()!==store)throw Error('云端数据未确认或已切换店铺');
   const amount=n=>n===null||n===undefined||n===''?null:Number.isFinite(Number(n))?Number(n):null;
   const snapshot={format:'bsera-supply-finance-v1',store:String(store),capturedAt:new Date().toISOString(),orders:cache.purchase_orders.map(o=>({id:String(o.id||''),orderNo:String(o.order_no||''),date:String(o.order_date||''),supplier:String(o.supplier_name||''),quantity:amount(o.total_qty),status:String(o.status||''),contractAmount:amount(o.total_amount),expectedDate:String(o.expected_date||'')})),inventory:cache.products.map(p=>({id:String(p.id||''),sku:String(p.sku||p.msku||p.internal_code||''),model:model(p),color:String(p.color||''),size:String(p.size||''),quantity:inventoryQty(p.id),unitPrice:amount(p.untaxed_price)}))};
+  if(send){window.opener.postMessage({type:'bsera-supply-finance-v1',nonce,snapshot},location.origin);toastMsg('已发送核对资料，请回财务系统确认');return;}
   const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='BSERA-采购库存财务核对-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toastMsg('已导出财务核对资料');
  }catch(e){alert('导出失败：'+e.message)}
 }
