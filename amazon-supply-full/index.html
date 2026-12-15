@@ -1641,17 +1641,22 @@ function sampleMeasureSummary(r){
  const lines=fields.filter(x=>x[1]!==null&&x[1]!==undefined&&x[1]!=='').map(x=>esc(x[0])+' '+esc(x[1])+' cm');
  return lines.length?lines.join('<br>'):'<span class="muted">未测量</span>';
 }
-function sampleMeasurementDiagram(type){
+function sampleMeasurementDiagram(type,values={}){
  const sock=type==='sock';
  const line=(x1,y1,x2,y2)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#2563eb" stroke-width="1.7" marker-start="url(#sampleArrow)" marker-end="url(#sampleArrow)"/>';
- const label=(x,y,t,anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="12" font-weight="600" fill="#1e40af">'+t+'</text>';
+ const measureText=key=>{
+  const raw=values[key],n=Number(raw);
+  return raw!==null&&raw!==undefined&&String(raw).trim()!==''&&Number.isFinite(n)&&n>=0.1&&n<=500
+   ?String(Math.round(n*10)/10)+' cm':'— cm';
+ };
+ const label=(x,y,t,key,anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="11" font-weight="600" fill="#1e40af" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke fill"><tspan x="'+x+'">'+t+'</tspan><tspan x="'+x+'" dy="14" font-size="13" font-weight="700">'+measureText(key)+'</tspan></text>';
  const outline=sock?'<path d="M92 34 L156 34 Q157 91 144 145 L143 185 Q144 199 164 201 L193 205 Q209 210 207 223 Q205 238 185 239 L115 239 Q87 239 87 214 L95 158 Q95 106 92 34Z" fill="#e7d9ca" stroke="#927f70" stroke-width="1.5"/><path d="M93 47H156 M95 55H154" stroke="#ad9988" stroke-width="1.2"/><path d="M90 212 Q108 213 115 239 M188 204 Q178 222 188 239" fill="none" stroke="#b8a394" stroke-dasharray="3 3"/>':'<path d="M83 34 Q82 82 99 140 L106 214 Q126 222 150 214 L157 140 Q174 82 175 34Z" fill="#e7d9ca" stroke="#927f70" stroke-width="1.5"/><path d="M83 45H174 M84 54H173 M105 201Q128 208 151 201" fill="none" stroke="#ad9988" stroke-width="1.2"/>';
  const guides=sock?
-  '<path d="M92 19V34 M156 19V34 M95 167H143 M78 34H92 M78 239H115" stroke="#94a3b8" fill="none" stroke-dasharray="3 3"/>'+line(93,21,155,21)+label(124,15,'A 上罗口')+line(95,167,143,167)+label(119,159,'B')+line(69,35,69,238)+label(60,124,'C','end')+line(91,252,207,252)+label(149,268,'D 袜底长'):
-  '<path d="M83 19V34 M175 19V34 M106 214V238 M150 214V238 M66 34H83 M66 216H106" stroke="#94a3b8" fill="none" stroke-dasharray="3 3"/>'+line(84,21,174,21)+label(129,15,'A 上罗口')+line(107,236,149,236)+label(128,252,'B 下罗口')+line(60,35,60,216)+label(51,124,'C','end');
- const cuffGuides=sock?'<path d="M156 34H176 M154 55H176" stroke="#94a3b8" stroke-dasharray="3 3"/>'+line(174,35,174,54)+label(181,49,'E','start'):'<path d="M175 34H195 M173 54H195 M151 201H174 M150 214H174" stroke="#94a3b8" stroke-dasharray="3 3"/>'+line(193,35,193,53)+label(200,48,'E','start')+line(172,201,172,214)+label(180,212,'F','start');
+  '<path d="M92 19V34 M156 19V34 M95 167H143 M78 34H92 M78 239H115" stroke="#94a3b8" fill="none" stroke-dasharray="3 3"/>'+line(93,21,155,21)+label(124,-8,'A 上罗口','top_opening_cm')+line(95,167,143,167)+label(119,139,'B 脚踝宽','bottom_opening_cm')+line(69,35,69,238)+label(58,124,'C 筒长','total_length_cm','end')+line(91,252,207,252)+label(149,270,'D 袜底长','foot_length_cm'):
+  '<path d="M83 19V34 M175 19V34 M106 214V238 M150 214V238 M66 34H83 M66 216H106" stroke="#94a3b8" fill="none" stroke-dasharray="3 3"/>'+line(84,21,174,21)+label(129,-8,'A 上罗口','top_opening_cm')+line(107,236,149,236)+label(128,254,'B 下罗口','bottom_opening_cm')+line(60,35,60,216)+label(49,124,'C 总长','total_length_cm','end');
+ const cuffGuides=sock?'<path d="M156 34H176 M154 55H176" stroke="#94a3b8" stroke-dasharray="3 3"/>'+line(174,35,174,54)+label(182,39,'E 上罗口边高','cuff_width_cm','start'):'<path d="M175 34H195 M173 54H195 M151 201H174 M150 214H174" stroke="#94a3b8" stroke-dasharray="3 3"/>'+line(193,35,193,53)+label(201,39,'E 上罗口边高','cuff_width_cm','start')+line(172,201,172,214)+label(181,199,'F 下罗口边高','lower_cuff_width_cm','start');
  if(type==='other')return '<div class="small muted" style="padding:30px;text-align:center">其他样品可按实际结构填写尺寸，并在备注说明测量位置。</div>';
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 278" role="img" aria-label="'+(sock?'袜子上罗口、脚踝宽、筒长、袜底长和罗口边高度位置示意':'小腿套或护臂上下罗口、总长和上下罗口边高度位置示意')+'" style="width:100%;max-width:240px;height:auto;display:block;margin:auto"><defs><marker id="sampleArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2563eb"/></marker></defs>'+outline+guides+cuffGuides+'</svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -23 335 320" role="img" aria-label="'+(sock?'袜子上罗口、脚踝宽、筒长、袜底长和罗口边高度位置示意':'小腿套或护臂上下罗口、总长和上下罗口边高度位置示意')+'" style="width:100%;max-width:360px;height:auto;display:block;margin:auto"><defs><marker id="sampleArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2563eb"/></marker></defs>'+outline+guides+cuffGuides+'</svg>';
 }
 function updateSampleMeasurementGuide(form){
  const type=form.elements.measurement_type.value,sock=type==='sock';
@@ -1662,8 +1667,14 @@ function updateSampleMeasurementGuide(form){
  const lowerCuff=form.querySelector('#sampleLowerCuffField');
  lowerCuff.style.display=type==='tube'?'':'none';
  form.elements.lower_cuff_width_cm.disabled=type!=='tube';
- form.querySelector('#sampleMeasureDiagram').innerHTML=sampleMeasurementDiagram(type);
+ refreshSampleMeasurementNumbers(form);
  form.querySelector('#sampleMeasureHint').textContent=sock?'有脚袜：B 测脚踝位置平铺宽（不是下罗口）；C 从上罗口沿袜筒至袜跟底线；D 从袜跟后缘至袜尖；E 量上罗口边的纵向高度。':'两端开口：A、B 分别量上下罗口边缘的平铺宽，C 沿产品纵向量上口至下口；E、F 分别量上下罗口织边的纵向高度。其他样品可在备注中注明。';
+}
+// Update only the SVG, not the inputs or the modal, to retain focus and avoid network requests.
+const sampleMeasureKeys=['top_opening_cm','bottom_opening_cm','total_length_cm','foot_length_cm','cuff_width_cm','lower_cuff_width_cm'];
+function refreshSampleMeasurementNumbers(form){
+ const values=Object.fromEntries(sampleMeasureKeys.map(key=>[key,form.elements[key]?.value??'']));
+ form.querySelector('#sampleMeasureDiagram').innerHTML=sampleMeasurementDiagram(form.elements.measurement_type.value,values);
 }
 function sampleRowsHTML(){
  const q=sampleFilter.trim().toLowerCase();
@@ -1722,7 +1733,7 @@ function editSample(id){
  '<div id="sampleFootField">'+field('D · 袜底长（cm）','foot_length_cm',r.foot_length_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+'</div>'+
  field('E · 上罗口宽度 / 边高（cm）','cuff_width_cm',r.cuff_width_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+
  '<div id="sampleLowerCuffField">'+field('F · 下罗口宽度 / 边高（cm）','lower_cuff_width_cm',r.lower_cuff_width_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+'</div></div>'+
- '<div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:8px"><div id="sampleMeasureDiagram"></div><div style="text-align:center;color:#64748b;font-size:11px">位置示意 · 非实际比例</div></div></div>'+
+ '<div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:8px"><div id="sampleMeasureDiagram"></div><div style="text-align:center;color:#64748b;font-size:11px">实时尺寸标注 · 非实际比例</div></div></div>'+
  '<p id="sampleMeasureHint" style="font-size:12px;color:#475569;line-height:1.6;margin:10px 0 0"></p>'+
  '<p style="font-size:12px;color:#64748b;margin:5px 0 0">统一自然平铺、不拉伸测量；A/B 为横向平铺宽（不是周长），E/F 为罗口织边纵向高度。未测量可留空。</p></section>'+
  '<label class="full">测试结果 / 改样要求<textarea class="field" name="feedback" rows="3">'+esc(r.feedback||'')+'</textarea></label>'+
@@ -1732,6 +1743,7 @@ function editSample(id){
  const form=document.getElementById('sampleForm');
  updateSampleMeasurementGuide(form);
  form.elements.measurement_type.addEventListener('change',()=>updateSampleMeasurementGuide(form));
+ form.addEventListener('input',e=>{if(sampleMeasureKeys.includes(e.target.name))refreshSampleMeasurementNumbers(form)});
  const draftId=id||crypto.randomUUID();
  form.onsubmit=async e=>{
    e.preventDefault();const btn=form.querySelector('button.primary');if(btn.disabled)return;
