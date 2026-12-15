@@ -175,7 +175,7 @@ body{font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
 @media print{.finance-brand-icon,.workspace-kicker{display:none!important}}
 
 
-/* V5.0 RC3 information-first workbench */
+/* V5.0 RC4 information-first workbench */
 @media screen {
 :root{--bg:#f5f6f8;--text:#18273a;--muted:#64748b;--line:#e3e8ef;--primary:#2856a5;--primary2:#214581;--shadow:0 1px 3px rgba(23,39,58,.045)}
 body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1fr)}
@@ -206,7 +206,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
 @media print{.workspace-footer,.flow-filters,.overview-head{display:none!important}}
 
 
-/* Dashboard account balances — V5.0 RC3 */
+/* Dashboard account balances — V5.0 RC4 */
 @media screen {
 .dashboard-balances{margin-bottom:23px}
 .balance-heading{margin-bottom:12px}.balance-heading h2{font-size:19px;line-height:1.4;margin:0 0 3px}
@@ -246,7 +246,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
           <div class="auth-feature">✓ 公户 / 万里汇 / 个人垫付分账户管理</div>
         </div>
       </div>
-      <div style="font-size:11px;color:#7185b8">Cloud V5.0 RC3 · Supabase PostgreSQL + RLS 权限</div>
+      <div style="font-size:11px;color:#7185b8">Cloud V5.0 RC4 · Supabase PostgreSQL + RLS 权限</div>
     </div>
     <div class="auth-card">
       <div><strong style="font-size:22px">Amazon 云财务中心</strong><div class="subtitle">登录后进入公司共享账套</div></div>
@@ -293,7 +293,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
       <div class="nav-group">系统管理</div><button data-page="audit" class="finance-manager-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>操作审计</span></button>
       <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg><span>科目与设置</span></button>
       <button data-page="team" class="owner-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-16a3 3 0 0 1 0 6m1 4a4 4 0 0 1 3 4v2"/></svg><span>团队与权限</span></button>
-    </div><div class="workspace-footer">版本 V5.0 RC3</div>
+    </div><div class="workspace-footer">版本 V5.0 RC4</div>
   </aside>
 
   <main class="main">
@@ -426,7 +426,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
 <section id="receivables" class="page hidden"><div class="card section"><h3>个人垫付与工资报销核对</h3><p class="small muted">按实际凭证的往来单位汇总个人垫付科目变动；期初及未注明人员的余额需单独核对，不能视为个人应付款明细已确认。</p><div id="v5StaffTable"></div><div class="toolbar write-only" style="margin-top:12px"><button class="btn" onclick="v5StaffEntry('工资')">登记工资支付</button><button class="btn" onclick="v5StaffEntry('社保/公积金')">登记社保支付</button><button class="btn" onclick="v5StaffEntry('公户报销个人垫付')">核销个人垫付</button></div></div><div class="card section"><div class="panel-heading"><h3>往来账款 · 账面 CNY</h3><button class="btn" onclick="v41ExportReport('receivables')">导出 Excel</button></div><div class="field" style="max-width:220px"><label>截止日期</label><input type="date" id="v41ArDate" onchange="v41RenderBusiness()"></div><div id="v41ArTable"></div><p class="small muted">由凭证的往来科目与交易对手汇总；未分配期初单列，不把银行付款自动推定为应付核销。账龄需后续补充合同到期日。</p></div></section>
 <section id="settlement" class="page hidden"><div class="card section"><div class="panel-heading"><h3>平台结算报告导入</h3><button class="btn" onclick="goPage('imports')">资金流水导入</button></div><p class="small muted">支持 Amazon Flat File V2 的 TXT / TSV / CSV。按结算编号汇总为经营分析资料，不自动生成会计凭证。</p><div class="flow-filters write-only"><div class="field"><label>店铺</label><input id="v41Store" value="BSERA-US"></div><label class="btn">选择结算文件<input type="file" accept=".txt,.tsv,.csv" hidden onchange="v41ReadSettlement(this)"></label></div><div id="v41SettlementPreview"></div></div><div class="card section"><div class="panel-heading"><h3>已保存结算批次</h3><button class="btn" onclick="v41ExportReport('settlement')">导出 Excel</button></div><div id="v41SettlementTable"></div><h3 style="margin-top:20px">结算与回款核查</h3><p class="small muted">仅按交易号及币种匹配，不自动入账；金额一致仍须核对店铺及日期。</p><div id="v5SettlementReview"></div><div class="card section finance-manager-nav"><h3>结算会计凭证 · 分类审核入账</h3><p class="small muted">按结算明细所属月份生成凭证，平台应收为对方科目；不重复确认银行回款。仅支持 USD，跨月按月分组。未识别项目必须人工选择科目，核对既有收入及费用，汇率需自行确认。</p><div class="form-grid"><div class="field span2"><label>结算批次 / 月份</label><select id="v5PostBatch" onchange="v5PostPreview()"></select></div><div class="field"><label>入账日期（对应月份）</label><input type="date" id="v5PostDate"></div><div class="field"><label>经确认汇率</label><input type="number" id="v5PostFx" min="0.0001" step="0.0001" placeholder="USD/CNY"></div></div><div id="v5PostPreview" style="margin-top:12px"></div><label class="small"><input type="checkbox" id="v5PostConfirm"> 已核对原始报告、交易所属期、现有凭证、科目及汇率，确认本批月未重复入账</label><div class="toolbar" style="margin-top:12px"><button class="btn primary" onclick="v5PostSettlement()">审核并生成凭证</button></div><div class="small muted" id="v5PostStatus"></div></div></div></section>
 <section id="skuprofit" class="page hidden"><div class="card section"><div class="panel-heading"><h3>SKU 已入账经营贡献</h3><button class="btn" onclick="v41ExportReport('skuprofit')">导出 Excel</button></div><div class="field" style="max-width:220px"><label>月份</label><input type="month" id="v41SkuMonth" onchange="v41RenderBusiness()"></div><div id="v41SkuTable"></div><p class="small muted">仅根据带 SKU 的会计分录归集销售、成本与费用；未分配金额单列，不估算不存在的产品成本。</p></div><div class="card section"><h3>平台结算 SKU 明细（独立于会计账）</h3><div id="v41SettlementSku"></div><p class="small muted">原始平台净额不等于产品利润，未扣采购成本与未分配经营费用。</p></div></section>
-<section id="inventorycost" class="page hidden"><div class="card section finance-manager-nav"><h3>SKU 实际销售成本结转</h3><p class="small muted">按经核实的销售出库单号、SKU、净销售数量及实际单位成本生成成本凭证。数量单位必须与成本单位一致；单位成本应为实际存货账面成本（含应资本化费用），不使用采购报价自动估算。</p><div class="form-grid"><div class="field"><label>销售出库单 / 成本核算批号</label><input id="v5CostRef"></div><div class="field"><label>SKU</label><input id="v5CostSku"></div><div class="field"><label>日期</label><input id="v5CostDate" type="date"></div><div class="field"><label>实际净销售数量</label><input id="v5CostQty" type="number" min="1" step="1" oninput="v5CostPreview()"></div><div class="field"><label>单位实际成本 CNY</label><input id="v5CostUnit" type="number" min="0.0001" step="0.0001" oninput="v5CostPreview()"></div><div class="field span2"><label>库存账面科目</label><select id="v5CostSubject"></select></div></div><div id="v5CostPreview" class="notice" style="margin:12px 0"></div><label class="small"><input type="checkbox" id="v5CostConfirm"> 已核对实际出库、成本及原凭证，未重复结转</label><div class="toolbar" style="margin-top:12px"><button class="btn primary" onclick="v5PostCost()">确认生成成本凭证</button></div><div id="v5CostStatus" class="small muted"></div><div id="v5CostHistory" style="margin-top:12px"></div></div><div class="card section"><div class="panel-heading"><h3>存货及成本账</h3><button class="btn" onclick="v41ExportReport('inventorycost')">导出 Excel</button></div><div class="field" style="max-width:220px"><label>截止日期</label><input type="date" id="v41InventoryDate" onchange="v41RenderBusiness()"></div><div id="v41InventoryTable"></div><p class="small muted">账面存货以会计分录为准。采购库存工作台的货值为估算，不自动代替正式会计成本。</p></div><div class="card section"><div class="panel-heading"><h3>采购库存联动 · 文件核对</h3><a class="btn" href="https://beajom.github.io/picture/amazon-supply-full/#inventory" target="_blank" rel="noopener noreferrer">打开采购库存系统</a></div><p class="small muted">在采购或库存中心点击“导出财务核对数据”，此处导入同一店铺的 JSON 核对资料。不自动入账。</p><label class="btn write-only">导入采购库存核对资料<input type="file" accept=".json,application/json" hidden onchange="v41ReadSupply(this)"></label><div id="v41SupplyPreview" style="margin-top:12px"></div><div id="v41SupplyTable" style="margin-top:15px"></div></div></section>
+<section id="inventorycost" class="page hidden"><div class="card section finance-manager-nav"><h3>SKU 实际销售成本结转</h3><p class="small muted">按经核实的销售出库单号、SKU、净销售数量及实际单位成本生成成本凭证。数量单位必须与成本单位一致；单位成本应为实际存货账面成本（含应资本化费用），不使用采购报价自动估算。</p><div class="form-grid"><div class="field"><label>销售出库单 / 成本核算批号</label><input id="v5CostRef"></div><div class="field"><label>SKU</label><input id="v5CostSku"></div><div class="field"><label>日期</label><input id="v5CostDate" type="date"></div><div class="field"><label>实际净销售数量</label><input id="v5CostQty" type="number" min="1" step="1" oninput="v5CostPreview()"></div><div class="field"><label>单位实际成本 CNY</label><input id="v5CostUnit" type="number" min="0.0001" step="0.0001" oninput="v5CostPreview()"></div><div class="field span2"><label>库存账面科目</label><select id="v5CostSubject"></select></div></div><div id="v5CostPreview" class="notice" style="margin:12px 0"></div><label class="small"><input type="checkbox" id="v5CostConfirm"> 已核对实际出库、成本及原凭证，未重复结转</label><div class="toolbar" style="margin-top:12px"><button class="btn primary" onclick="v5PostCost()">确认生成成本凭证</button></div><div id="v5CostStatus" class="small muted"></div><div id="v5CostHistory" style="margin-top:12px"></div></div><div class="card section"><div class="panel-heading"><h3>存货及成本账</h3><button class="btn" onclick="v41ExportReport('inventorycost')">导出 Excel</button></div><div class="field" style="max-width:220px"><label>截止日期</label><input type="date" id="v41InventoryDate" onchange="v41RenderBusiness()"></div><div id="v41InventoryTable"></div><p class="small muted">账面存货以会计分录为准。采购库存工作台的货值为估算，不自动代替正式会计成本。</p></div><div class="card section"><div class="panel-heading"><h3>采购库存联动 · 文件核对</h3><a class="btn" href="https://beajom.github.io/picture/amazon-supply-full/#inventory" target="_blank" rel="noopener noreferrer">打开采购库存系统</a></div><p class="small muted">在采购或库存中心点击“导出财务核对数据”，此处导入同一店铺的 JSON 核对资料。不自动入账。</p><label class="btn write-only">导入采购库存核对资料<input type="file" accept=".json,application/json" hidden onchange="v41ReadSupply(this)"></label><button class="btn primary finance-manager-nav" onclick="v5ConnectSupply()" style="margin-left:8px">连接 Supply 获取最新资料</button><div id="v5SupplyStatus" class="small muted" style="margin-top:10px"></div><div id="v41SupplyPreview" style="margin-top:12px"></div><div id="v41SupplyTable" style="margin-top:15px"></div></div></section>
 <section id="invoices" class="page hidden"><div class="card section"><div class="panel-heading"><h3>发票登记</h3><button class="btn" onclick="v41ExportReport('invoices')">导出 Excel</button></div><div class="form-grid write-only"><div class="field span2"><label>关联付款流水</label><select id="v41InvoiceTx" onchange="v41InvoiceDefaults()"></select></div><div class="field"><label>发票号码</label><input id="v41InvoiceNo" placeholder="发票唯一号码"></div><div class="field"><label>开票日期</label><input type="date" id="v41InvoiceDate"></div><div class="field"><label>已取得发票金额（CNY）</label><input type="number" min="0.01" step="0.01" id="v41InvoiceAmount"></div><div class="field"><label>发票备注</label><input id="v41InvoiceNote" placeholder="发票类型或核对说明"></div></div><button class="btn primary write-only" onclick="v41SaveInvoice()" style="margin-top:12px">保存登记</button><div id="v41InvoiceTable"></div></div><div class="card section"><h3>采购及费用待票核对</h3><div id="v41MissingInvoice"></div><div class="panel-heading" style="margin-top:20px"><h3>供应商待票汇总</h3><button class="btn finance-manager-nav" onclick="v5ExportInvoiceGaps()">导出催票核对清单</button></div><div id="v5InvoiceReview"></div><p class="small muted">按已记账付款和已登记发票比较，待核对差额不直接等同于税法上的缺票金额。工资、税款及部分不适用业务不在候选范围内。</p></div></section>
 <section id="audit" class="page hidden"><div class="card section"><div class="panel-heading"><h3>操作日志 · 数据库审计</h3><button class="btn" onclick="v41Audit(0)">刷新</button></div><div id="v41AuditList"></div><div class="toolbar" style="margin-top:12px"><button class="btn" onclick="v41Audit(Math.max(0,v41AuditPage-1))">上一页</button><span id="v41AuditPageLabel" class="small muted"></span><button class="btn" onclick="v41Audit(v41AuditPage+1)">下一页</button></div></div></section>
 <section id="cashflow" class="page hidden"><div class="toolbar v41-report-actions"><button class="btn" onclick="v41ExportReport('cashflow')">导出 Excel</button><button class="btn" onclick="v41PrintReport('cashflow')">打印 / PDF</button></div>
@@ -1485,7 +1485,7 @@ function v41ArRows(date){
 }
 function v41SkuRows(ym){
  const [from,to]=monthBounds(ym),tx=new Map(state.transactions.map(t=>[t.id,t])),map=new Map();
- for(const v of state.vouchers){if(v.date<from||v.date>to||v.systemType==='profit_close')continue;const sku=String(v.sku||tx.get(v.txId)?.sku||'').trim()||'未分配 SKU';let rec=map.get(sku)||[sku,0,0,0,0];for(const l of v.lines||[]){const code=codeOf(l.subject),n=cnyLineAmount(l,'debit')-cnyLineAmount(l,'credit');if(['6001','6051','6111','6301'].includes(code))rec[1]-=n;else if(['6401','6402'].includes(code))rec[2]+=n;else if(['6403','6601','6602','6603','6711','6801'].includes(code))rec[3]+=n;}rec[4]=rec[1]-rec[2]-rec[3];map.set(sku,rec)}
+ for(const v of state.vouchers){if(v.date<from||v.date>to||v.systemType==='profit_close')continue;for(const l of v.lines||[]){const sku=String(l.sku||v.sku||tx.get(v.txId)?.sku||'').trim()||'未分配 SKU',rec=map.get(sku)||[sku,0,0,0,0],code=codeOf(l.subject),n=cnyLineAmount(l,'debit')-cnyLineAmount(l,'credit');if(['6001','6051','6111','6301'].includes(code))rec[1]-=n;else if(['6401','6402'].includes(code))rec[2]+=n;else if(['6403','6601','6602','6603','6711','6801'].includes(code))rec[3]+=n;rec[4]=rec[1]-rec[2]-rec[3];map.set(sku,rec);}}
  return [...map.values()].filter(r=>r.slice(1).some(v=>Math.abs(v)>.005)).sort((a,b)=>b[1]-a[1]);
 }
 const v41InvoiceCategories=new Set(['采购货款','预付供应商货款','支付供应商应付款','头程物流','包装耗材','插件会员/软件','办公用品','财税服务/咨询费','国内物流/快递','样品/拍摄','房租水电','差旅交通','固定资产购置','其他经营支出']);
@@ -1579,6 +1579,19 @@ function v41RenderSupply(){const el=$('v41SupplyTable');if(!el)return;const snap
 
 
 
+
+let v5SupplyWindow=null,v5SupplyNonce='',v5SupplyOrg='';
+function v5ConnectSupply(){
+ if(!canManageAll()||!currentProfile?.org_id)return;
+ v5SupplyNonce=crypto.randomUUID();v5SupplyOrg=currentProfile.org_id;
+ v5SupplyWindow=window.open('https://beajom.github.io/picture/amazon-supply-full/?financeSync='+encodeURIComponent(v5SupplyNonce)+'#inventory','_blank');
+ const el=$('v5SupplyStatus');el.textContent=v5SupplyWindow?'请在打开的采购库存系统登录、选择店铺，再点击“导出财务核对数据”并确认发送。':'浏览器阻止弹出窗口，请允许弹出或继续使用文件导入。';
+}
+window.addEventListener('message',e=>{
+ if(e.origin!==location.origin||!v5SupplyWindow||e.source!==v5SupplyWindow||!v5SupplyNonce||e.data?.type!=='bsera-supply-finance-v1'||e.data?.nonce!==v5SupplyNonce||!canManageAll()||currentProfile?.org_id!==v5SupplyOrg)return;
+ const el=$('v5SupplyStatus');try{const x=v41ValidateSupply(e.data.snapshot);if(JSON.stringify(x).length>1500000)throw Error('资料过大，请使用分批文件核对');v41SupplyDraft=x;v5SupplyNonce='';v5SupplyWindow=null;$('v41SupplyPreview').innerHTML=v41Table(['店铺标识','云端快照时间','采购单数','库存 SKU 数'],[[x.store,x.capturedAt,x.orders.length,x.inventory.length]])+'<button class="btn primary write-only" onclick="v41SaveSupply()">确认保存核对快照</button>';el.textContent='已接收最新云端资料 · 待财务确认保存，不自动入账。';}catch(err){el.textContent='接收失败：'+err.message;}
+});
+
 const V5_AMZ_SUBJECTS=['6001 主营业务收入-压力袜','6001 主营业务收入-退款及折让','6601 销售费用-平台佣金','6601 销售费用-FBA配送费','6601 销售费用-FBA仓储费','6601 销售费用-Amazon广告费','6601 销售费用-平台促销费','6601 销售费用-其他平台费用','6301 营业外收入-平台赔偿','1221 其他应收款-平台预留','2241 其他应付款-平台代收款'];
 function v5SuggestSubject(type,desc,amount){
  const t=String(type).toLowerCase(),d=String(desc).toLowerCase();
@@ -1589,15 +1602,15 @@ function v5SuggestSubject(type,desc,amount){
 }
 function v5BatchMonths(b){return [...new Set(Object.keys(b.sku||{}).map(k=>JSON.parse(k)[0]))].filter(m=>/^\d{4}-\d{2}$/.test(m)).sort();}
 function v5GroupMonth(b,month){
- const groups=new Map();for(const [key,raw] of Object.entries(b.sku||{})){const [ym,sku,type,desc]=JSON.parse(key);if(ym!==month)continue;const amt=Number(raw);if(!Number.isFinite(amt))throw Error('结算明细金额无效');const k=JSON.stringify([type,desc]);const g=groups.get(k)||{type,desc,amount:0};g.amount+=amt;groups.set(k,g);}
- return [...groups.values()].map(g=>({...g,amount:Math.round(g.amount*100)/100})).filter(g=>Math.abs(g.amount)>.001);
+ const groups=new Map();for(const [key,raw] of Object.entries(b.sku||{})){const [ym,sku,type,desc]=JSON.parse(key);if(ym!==month)continue;const amt=Number(raw);if(!Number.isFinite(amt))throw Error('结算明细金额无效');const cents=Math.round(amt*100);if(!cents)continue;const k=JSON.stringify([type,desc,Math.sign(cents)]);const g=groups.get(k)||{type,desc,cents:0,items:[]};g.cents+=cents;g.items.push({sku:String(sku||'未分配 SKU'),amount:cents/100});groups.set(k,g);}
+ return [...groups.values()].map(g=>({type:g.type,desc:g.desc,amount:g.cents/100,items:g.items}));
 }
 function v5SourceId(prefix,parts){const id=prefix+'|'+JSON.stringify(parts);if(id.length>245)throw Error('来源编号过长，请缩短后重试');return id;}
 function v5SettlementLines(groups,subjects,ar,fx){
  const lines=[];if(!Number.isFinite(fx)||fx<=0||!ar)throw Error('汇率或平台应收科目无效');
- for(let i=0;i<groups.length;i++){const g=groups[i],subject=subjects[i],a=Math.abs(g.amount);if(!V5_AMZ_SUBJECTS.includes(subject)||subject===ar)throw Error('每个非零项目都必须选择有效会计科目');
- if(!Number.isFinite(a)||a<=0)throw Error('金额无效');const pos=g.amount>0;lines.push({subject:ar,debit:pos?a:0,credit:pos?0:a,currency:'USD',fx},{subject,debit:pos?0:a,credit:pos?a:0,currency:'USD',fx});}
- if(!lines.length)throw Error('无可入账明细');return lines;
+ for(let i=0;i<groups.length;i++){const g=groups[i],subject=subjects[i];if(!V5_AMZ_SUBJECTS.includes(subject)||subject===ar)throw Error('每个非零项目都必须选择有效会计科目');
+ for(const item of g.items||[{sku:'未分配 SKU',amount:g.amount}]){const a=Math.abs(item.amount),pos=item.amount>0;if(!Number.isFinite(a)||a<=0)throw Error('金额无效');lines.push({subject:ar,debit:pos?a:0,credit:pos?0:a,currency:'USD',fx,sku:item.sku},{subject,debit:pos?0:a,credit:pos?a:0,currency:'USD',fx,sku:item.sku});}}
+ if(!lines.length||lines.length>8000||JSON.stringify(lines).length>1500000)throw Error('无有效明细或凭证过大，请按原报告分批处理');return lines;
 }
 function v5CurrentBatch(){const value=$('v5PostBatch')?.value;if(!value)return null;try{const [key,month]=JSON.parse(value),b=(state.settlementBatches||[]).find(x=>x.key===key);return b?{b,month}:null}catch{return null}}
 function v5PostPreview(){
@@ -1614,10 +1627,10 @@ function v5PostSettlement(){
  if(b.currency!=='USD'||ar?.currency!=='USD')throw Error('仅支持 USD 结算');if(!v5ValidDate(date)||date.slice(0,7)!==month)throw Error('请填写未结账、与明细月份一致的入账日期');
  if(b.total==null||!Number.isFinite(Number(b.total))||!Number.isFinite(Number(b.detailTotal))||Math.abs(Number(b.total)-Number(b.detailTotal))>.01)throw Error('报告总额与明细不一致，禁止入账');
  const id=v5SourceId('V5AMZ',[b.store,b.id,b.currency,month]);if(state.vouchers.some(v=>v.id===id||v.sourceKey===id))throw Error('已入账，禁止重复生成');
- const groups=v5GroupMonth(b,month),sum=groups.reduce((n,g)=>n+g.amount,0),mapped=groups.map((g,i)=>$('v5Mapping'+i)?.value||''),lines=v5SettlementLines(groups,mapped,ar.subject,fx);
+ const reportSum=v5BatchMonths(b).flatMap(m=>v5GroupMonth(b,m)).reduce((n,g)=>n+g.amount,0);if(Math.abs(reportSum-Number(b.detailTotal))>.011)throw Error('按月及 SKU 汇总与报告不符，请核对原报告');const groups=v5GroupMonth(b,month),sum=groups.reduce((n,g)=>n+g.amount,0),mapped=groups.map((g,i)=>$('v5Mapping'+i)?.value||''),lines=v5SettlementLines(groups,mapped,ar.subject,fx);
  if(!$('v5PostConfirm').checked)throw Error('必须确认没有重复记账');if(!confirm('确认生成 '+month+' 的结算凭证？原币平台应收净变动 '+sum.toFixed(2)+' USD；不新增银行回款。'))return;
  const amount=lines.reduce((n,l)=>n+l.debit,0),v={id,no:voucherNo(date),date,summary:'Amazon 结算 '+b.store+' '+b.id+' '+month,category:'Amazon结算明细核算',party:'Amazon '+b.store,ref:b.id,currency:'USD',amount,cny:amount*fx,lines,sourceKey:id,systemType:'v5_amazon_settlement',createdAt:new Date().toISOString()};
- state.vouchers.push(v);$('v5PostConfirm').checked=false;save();$('v5PostStatus').textContent='凭证 '+v.no+' 已加入账套，待云端保存确认';
+ state.vouchers.push(v);$('v5PostConfirm').checked=false;save();v5PostPreview();$('v5PostStatus').textContent='凭证 '+v.no+' 已加入账套，待云端保存确认';
  }catch(e){alert(e.message)}
 }
 function v5CostPreview(){const el=$('v5CostPreview');if(!el)return;const qty=Number($('v5CostQty').value),unit=Number($('v5CostUnit').value);el.textContent='预计结转金额：'+(Number.isFinite(qty*unit)&&qty>0&&unit>0?money(Math.round(qty*unit*100)/100):'待填写');}
