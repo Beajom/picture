@@ -65,6 +65,19 @@ function integrate(snapshot,supply,finance,mapping,cfg){
  const valid=new Set(report.rows.map(r=>r.sku_id.slice(5)));for(const a of maps.keys())if(!valid.has(a))add(a,'映射未使用','当前经营快照无此ASIN');
  return {format:'business-os-review-v2',asOf,scope:{company:cfg.companyId,store:cfg.storeId,supplyStore:supply?.store??null,financeOrg:finance?.orgId??null},rows,tasks,orders:invFresh?inv.orders:[],financeMonth:finance?.month??null,financeCurrency:'CNY',sources:{business:snapshot.as_of,supply:supply?.capturedAt??null,finance:finance?.capturedAt??null}};
 }
+
+function appendAdsReview(packet,ads,snapshot){
+ if(!ads||ads.marketplace!=='US'||ads.currency!=='USD'||ads.attribution!=='7-day'||ads.store!==packet.scope.store||!['target','term'].includes(ads.mode)||!Array.isArray(ads.actions)||ads.actions.length>20000)fail('广告报告范围无效或店铺不匹配');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(ads.end)||!Number.isFinite(Date.parse(ads.end))||ads.end!==snapshot.source?.sales_end)fail('广告报告与经营快照截止日不一致');
+ if(!time(ads.exportedAt)||!fresh(ads.exportedAt,packet.asOf,snapshot.thresholds.max_age_hours))fail('广告审核资料过期，请重新核对原始报表');
+ const allowed=['data_review','reduce_pause_review','bid_down_review','bid_up_review','negative_exact_review','exact_keyword_review'],ids=new Set(packet.tasks.map(t=>t.id)),extra=[];
+ for(const a of ads.actions){if(!a||!text(a.campaign)||!text(a.group)||!text(a.target)||!text(a.match)||typeof a.term!=='string'||a.term.length>300||!allowed.includes(a.code)||!text(a.reason)||![a.currentBid,a.suggestedBid].every(x=>x===null||int(x)))fail('广告审核记录无效');
+ const key=JSON.stringify([a.campaign,a.group,a.target,a.match,a.term]),id=JSON.stringify([packet.scope.company,packet.scope.store,'SP',ads.mode,key,a.code]);if(ids.has(id))fail('广告审核记录重复');ids.add(id);
+ const detail=a.reason+(a.currentBid!==null&&a.suggestedBid!==null?'；竞价USD '+(a.currentBid/100).toFixed(2)+' → '+(a.suggestedBid/100).toFixed(2):'');extra.push({id,key,type:'SP '+a.code,detail,status:'pending',note:''});
+ }
+ return {...packet,tasks:[...packet.tasks,...extra],sources:{...packet.sources,ads:ads.exportedAt}};
+}
+
 function reviewTask(packet,id,status,note){
  if(!['pending','approved_draft','rejected','deferred'].includes(status)||typeof note!=='string'||note.length>1000)fail('审核状态无效');
  if(status!=='pending'&&!note.trim())fail('请填写审核依据');
@@ -75,4 +88,4 @@ function taskCsv(packet){
  const safe=x=>{let s=String(x??'');if(/^[\s]*[=+\-@\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
  return '\ufeff'+[['company','store','source','task','detail','review','note'],...packet.tasks.map(t=>[packet.scope.company,packet.scope.store,t.key,t.type,t.detail,t.status,t.note])].map(r=>r.map(safe).join(',')).join('\r\n')
 }
-export {readMapping,validateSupply,validateFinance,integrate,reviewTask,taskCsv};
+export {readMapping,validateSupply,validateFinance,integrate,reviewTask,taskCsv,appendAdsReview};
