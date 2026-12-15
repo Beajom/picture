@@ -1,0 +1,15 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {analyzeAds,reviewCsv} from '../scripts/ads-core.mjs';
+const h="Campaign Name,Ad Group Name,Targeting,Match Type,Impressions,Clicks,Spend,7 Day Total Sales,7 Day Total Orders (#),Current Bid",cfg={"store":"DEMO","mode":"target","end":"2026-01-14","asOf":"2026-01-15","targetAcos":0.3,"minSpend":2000,"minClicks":20,"minOrders":3,"maxChange":0.1,"bidVerified":true};
+const make=(a,b,c)=>Object.fromEntries([7,14,30].map((n,i)=>[n,h+'\nDemo,A,sample keyword,BROAD,'+[a,b,c][i]]));
+const waste=()=>make('100,5,5,0,0,1.00','200,10,10,0,0,1.00','400,30,30,0,0,1.00');
+test('waste and bounded decrease',()=>{const r=analyzeAds(waste(),cfg);assert.equal(r.actions[0].code,'reduce_pause_review');assert.equal(r.actions[0].suggestedBid,90);assert.equal(r.totals[30].spend,3000);assert.equal(r.totals[30].acos,null)});
+test('unverified bid has no numeric recommendation',()=>assert.equal(analyzeAds(waste(),{...cfg,bidVerified:false}).actions[0].suggestedBid,null));
+test('high ACOS',()=>assert.equal(analyzeAds(make('100,5,5,5,1,1','200,10,10,10,2,1','400,30,30,30,3,1'),cfg).actions[0].code,'bid_down_review'));
+test('low ACOS bounded increase',()=>{const a=analyzeAds(make('100,5,2,20,1,1','200,10,4,40,2,1','400,30,10,100,5,1'),cfg).actions[0];assert.equal(a.code,'bid_up_review');assert.equal(a.suggestedBid,105)});
+const terms=p=>Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v.replace('Current Bid','Customer Search Term').replace(/1\.00$/,'sample search')]));
+test('negative exact review only',()=>assert.equal(analyzeAds(terms(waste()),{...cfg,mode:'term'}).actions[0].code,'negative_exact_review'));
+test('exact candidate',()=>assert.equal(analyzeAds(terms(make('100,5,2,20,1,1.00','200,10,4,40,2,1.00','400,30,10,100,5,1.00')),{...cfg,mode:'term'}).actions[0].code,'exact_keyword_review'));
+test('missing identity and non-nested metrics stop proposals',()=>{const p=waste();p[7]=p[7].replace('Demo,','Other,');assert.ok(analyzeAds(p,cfg).actions.every(a=>a.code==='data_review'));const q=waste();q[7]=q[7].replace('100,5,5','100,5,25');assert.equal(analyzeAds(q,cfg).actions[0].code,'data_review')});
+test('duplicate and wrong attribution rejected',()=>{const p=waste();p[7]+='\n'+p[7].split('\n')[1];assert.throws(()=>analyzeAds(p,cfg),/重复/);const q=waste();q[7]=q[7].replaceAll('7 Day','14 Day');assert.throws(()=>analyzeAds(q,cfg),/归因/)});
+test('review CSV is pending and formula-safe',()=>{const p=Object.fromEntries(Object.entries(waste()).map(([k,v])=>[k,v.replace('Demo,','=1+1,')]));const csv=reviewCsv(analyzeAds(p,cfg));assert.ok(csv.includes("'=1+1"));assert.ok(csv.includes('PENDING'))});
+test('tiny current bid cannot exceed bound',()=>{const p=Object.fromEntries(Object.entries(waste()).map(([k,v])=>[k,v.replace(/1\.00$/,'0.01')]));assert.equal(analyzeAds(p,cfg).actions[0].suggestedBid,null)});
