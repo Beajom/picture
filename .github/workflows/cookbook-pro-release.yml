@@ -53,14 +53,14 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3 4 5 6; do
-            if curl -fsS "$COOKBOOK_RELEASE_ORIGIN/?check=$i" | grep -Fq 'CookBook Pro' && curl -fsS "$COOKBOOK_RELEASE_ORIGIN/version.json?check=$i" | grep -Fq '1.0.0-preview.4'; then
+            if curl -fsS "$COOKBOOK_RELEASE_ORIGIN/?check=$i" | grep -Fq 'CookBook Pro' && curl -fsS "$COOKBOOK_RELEASE_ORIGIN/version.json?check=$i" | grep -Fq '"version": "1.0.0"'; then
               break
             fi
             test "$i" != 6
             sleep 5
           done
           test "$(curl -sS -o /tmp/cookbook-ai.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$COOKBOOK_RELEASE_ORIGIN/api/chef")" = 503
-          echo "Web preview verified: $COOKBOOK_RELEASE_ORIGIN" >> "$GITHUB_STEP_SUMMARY"
+          echo "CookBook Pro 1.0.0 web deployment verified: $COOKBOOK_RELEASE_ORIGIN" >> "$GITHUB_STEP_SUMMARY"
   android:
     needs: verify
     runs-on: ubuntu-24.04
@@ -74,7 +74,7 @@ jobs:
         env:
           COOKBOOK_SIGNING_CONFIG: ${{ secrets.COOKBOOK_SIGNING_CONFIG }}
           COOKBOOK_RELEASE_ORIGIN: https://cookbook-pro-cloud.chongyu0502.workers.dev
-          COOKBOOK_VERSION_CODE: '10004'
+          COOKBOOK_VERSION_CODE: '10005'
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -94,6 +94,7 @@ jobs:
             keytool -genkeypair -keystore "$COOKBOOK_KEYSTORE" -storetype PKCS12 -storepass:env COOKBOOK_STORE_PASSWORD -keypass:env COOKBOOK_KEY_PASSWORD -alias "$COOKBOOK_KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=CookBook Pro temporary preview' -noprompt
             sed -i "s/applicationId 'com.cookbookpro.kitchen'/applicationId 'com.cookbookpro.kitchen.preview'/" android/app/build.gradle
             sed -i 's/android:label="我的厨房"/android:label="我的厨房 测试版"/' android/app/src/main/AndroidManifest.xml
+            sed -i "s/versionName '1.0.0'/versionName '1.0.0-preview.5'/" android/app/build.gradle
           fi
           unset COOKBOOK_SIGNING_CONFIG
           chmod 600 "$COOKBOOK_KEYSTORE"
