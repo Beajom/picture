@@ -45,7 +45,7 @@ jobs:
             exit 0
           fi
           gh run download "$RUN_ID" -n cookbook-android-candidate -D "$RUNNER_TEMP/cookbook-candidate"
-          ARTIFACT_DIR="$(find "$RUNNER_TEMP/cookbook-candidate" -type f \\( -name 'CookBook-Pro-preview.apk' -o -name 'CookBook-Pro-candidate.apk' \\) -printf '%h\\n' | head -n 1)"
+          ARTIFACT_DIR="$(find "$RUNNER_TEMP/cookbook-candidate" -type f \( -name 'CookBook-Pro-preview.apk' -o -name 'CookBook-Pro-candidate.apk' \) -printf '%h\n' | head -n 1)"
           test -n "$ARTIFACT_DIR"
           cd "$ARTIFACT_DIR"
           if [ -f CookBook-Pro-preview.apk ]; then
