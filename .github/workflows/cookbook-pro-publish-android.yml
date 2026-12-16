@@ -79,18 +79,20 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/check-deploy-account.mjs
-      - name: Generate monotonic update metadata
+      - name: Generate monotonic update metadata (idempotent)
         if: env.COOKBOOK_SIGNED_READY == 'true'
         working-directory: cookbook-pro
         run: |
           set -euo pipefail
           test "$COOKBOOK_EXISTING_WORKER" = true
           node scripts/preserve-release.mjs "$COOKBOOK_RELEASE_ORIGIN"
-          node --input-type=module -e 'import {existsSync,readFileSync} from "node:fs"; import {VERSION} from "./public/core.mjs"; if(VERSION!==process.env.COOKBOOK_VERSION_NAME)throw Error("version mismatch"); if(existsSync("public/android-release.json") && Number(JSON.parse(readFileSync("public/android-release.json")).versionCode)>=Number(process.env.COOKBOOK_VERSION_CODE))throw Error("versionCode must increase; do not replace existing release");'
           cp "$COOKBOOK_CANDIDATE_APK" "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk"
-          node scripts/release-manifest.mjs "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" "$COOKBOOK_VERSION_CODE"
+          node --input-type=module -e 'import {existsSync,readFileSync,createHash} from "node:fs"; import {VERSION} from "./public/core.mjs"; import {appendFileSync} from "node:fs"; const code=Number(process.env.COOKBOOK_VERSION_CODE); if(VERSION!==process.env.COOKBOOK_VERSION_NAME)throw Error("version mismatch"); const file="public/android-release.json"; if(existsSync(file)){const old=JSON.parse(readFileSync(file,"utf8")); const sha=createHash("sha256").update(readFileSync(process.env.RUNNER_TEMP+"/CookBook-Pro-"+code+".apk")).digest("hex"); if(Number(old.versionCode)===code && old.versionName===VERSION && old.sha256===sha){appendFileSync(process.env.GITHUB_ENV,"COOKBOOK_ALREADY_PUBLISHED=true\n"); console.log("This exact signed APK is already deployed; verifying it idempotently.");} else if(Number(old.versionCode)>=code) throw Error("versionCode must increase; refusing to replace a different release");}'
+          if [ "${COOKBOOK_ALREADY_PUBLISHED:-false}" != "true" ]; then
+            node scripts/release-manifest.mjs "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" "$COOKBOOK_VERSION_CODE"
+          fi
       - name: Publish only the independent Worker with the verified beta APK
-        if: env.COOKBOOK_SIGNED_READY == 'true'
+        if: env.COOKBOOK_SIGNED_READY == 'true' && env.COOKBOOK_ALREADY_PUBLISHED != 'true'
         working-directory: cookbook-pro
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
