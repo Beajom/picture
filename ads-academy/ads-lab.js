@@ -12,7 +12,7 @@ var TABS=[
 var COLUMNS=[
  ['key','搜索词/投放'],['impressions','曝光'],['clicks','点击'],['spend','花费'],['orders','订单'],['sales','销售额'],['ctr','CTR'],['cvr','CVR'],['cpc','CPC'],['cpa','CPA'],['acos','ACOS'],['type','决策分类'],['confidence','可信度']
 ];
-var state={ready:false,loading:false,datasets:[],error:'',notice:'',tab:'overview',kind:'',asin:'all',campaign:'',q:'',from:'',to:'',minClicks:0,importAsin:'',importBusy:false,uploadMode:'replace',currency:'',selectedFiles:[],importResult:null,productDraft:null,productSearch:'',editProduct:'',detail:'',reviewWeek:'current',practiceIndex:0,practiceReveal:false};
+var state={ready:false,loading:false,datasets:[],error:'',notice:'',tab:'overview',kind:'',sourceId:'',asOf:'',asin:'all',campaign:'',q:'',from:'',to:'',minClicks:0,importAsin:'',importBusy:false,uploadMode:'replace',currency:'',selectedFiles:[],importResult:null,productDraft:null,productSearch:'',editProduct:'',detail:'',reviewWeek:'current',practiceIndex:0,practiceReveal:false};
 var context=null;
 function esc(x){return String(x===undefined||x===null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','&quot;':'&quot;',"'":'&#39;'}[c]})}
 function num(x){return E.number(x)}
@@ -34,13 +34,15 @@ var KN={sp_search:'SP · 搜索词',sp_placement:'SP · 广告位',sb_search:'SB
 function chip(x,type){return '<span class="al-chip '+(type||'')+'">'+esc(x)+'</span>'}
 function btn(text,action,cls,extras){return '<button type="button" class="al-btn '+(cls||'')+'" data-al="'+action+'" '+(extras||'')+'>'+esc(text)+'</button>'}
 function datasetSummary(d){return E.metric(d.rows||[])}
-function activeDatasets(){var a=state.datasets.filter(function(d){return d.kind===state.kind}),real=a.filter(function(d){return !/^DEMO_/.test(d.file||'')});return real.length?real:a}
+function availableSources(){var a=state.datasets.filter(function(d){return d.kind===state.kind}),real=a.filter(function(d){return !/^DEMO_/.test(d.file||'')});return real.length?real:a}
+function activeDatasets(){var a=availableSources();if(!a.some(function(d){return d.id===state.sourceId})){a.sort(function(x,y){return String(y.importedAt||'').localeCompare(String(x.importedAt||''))});state.sourceId=a[0]?.id||'';state.asOf='';}return a.filter(function(d){return d.id===state.sourceId})}
 function uniqueRows(){
  var selected=activeDatasets();
  var currencies=Array.from(new Set(selected.flatMap(function(d){return (d.rows||[]).map(function(r){return r.currency||'未注明'})})));if(currencies.length&&!currencies.includes(state.currency))state.currency=currencies[0];
- var all=[],excludedUndated=0;
+ var all=[],excludedUndated=0,excludedNonUS=0;
  selected.slice().sort(function(a,b){return String(a.importedAt).localeCompare(String(b.importedAt))}).forEach(function(d){
   (d.rows||[]).forEach(function(r){if(state.currency&&((r.currency||'未注明')!==state.currency))return;
+   if(r.country&&!/^(us|usa|united states|united states of america|美国|美国站)$/i.test(String(r.country).trim())){excludedNonUS++;return;}
    if(!productSelectionMatches(r,d))return;
    if((state.from||state.to)&&!r.date){excludedUndated++;return}if(state.from&&r.date<state.from)return;if(state.to&&r.date>state.to)return;
    if(state.campaign&&!String(r.campaign||'').toLowerCase().includes(state.campaign.toLowerCase()))return;
@@ -48,7 +50,7 @@ function uniqueRows(){
   });
  });
  var u=E.unique(all);
- return {rows:u.rows,duplicates:u.duplicates,original:all.length,datasets:selected.length,excludedUndated:excludedUndated};
+ return {rows:u.rows,duplicates:u.duplicates,original:all.length,datasets:selected.length,excludedUndated:excludedUndated,excludedNonUS:excludedNonUS};
 }
 function productByAsin(asin){return dataUser().products.find(function(p){return p.asin===asin})}
 function portfolioGroup(r){return window.AdsAsin.groupCode(r.portfolio||'')}
@@ -64,8 +66,27 @@ function targets(){
  }
  return {cpa:cpa>0?cpa:null,acos:acos>0?acos:null,from:'手动输入的广告目标'};
 }
-function groupData(by){var x=uniqueRows().rows,t=targets();return E.report(x,by,{targetCPA:t.cpa,targetACOS:t.acos})}
-function hi(){return '<section class="al-hero"><div><span class="al-eye">ADVERTISING INTELLIGENCE · v4</span><h1>把广告报表变成可验证的运营决策</h1><p>沿用 Soju 的 SP / SB 搜索词、广告位结构，补上自动识别、利润边界、经营诊断、行动闭环和实战训练。默认只在本机解析原始报表。</p></div><div class="al-hero-side"><small>已导入的报表明细</small><strong>'+state.datasets.reduce(function(s,d){return s+(d.rows||[]).length},0).toLocaleString('en-US')+'</strong><span>'+state.datasets.length+' 份来源 · '+dataUser().products.length+' 个 ASIN</span></div></section>'}
+function maturity(rows){
+ var ds=activeDatasets()[0],windowDays=state.kind.startsWith('sp')?7:14;
+ if(ds?.unified)windowDays=14; // conservative when the export's attribution window is unconfirmed
+ var latest=(ds?.rows||[]).reduce(function(a,r){return r.date&&r.date>a?r.date:a},'');
+ var asOf=state.asOf||latest;
+ var cutoff=asOf?new Date(Date.parse(asOf+'T00:00:00Z')-windowDays*86400000).toISOString().slice(0,10):'';
+ var pending=rows.filter(function(r){return !cutoff||!r.date||r.date>cutoff}).length;
+ return {asOf:asOf,cutoff:cutoff,windowDays:windowDays,pending:pending,confirmed:!!state.asOf};
+}
+function groupData(by){
+ var x=uniqueRows().rows,t=targets(),m=maturity(x),groups=E.report(x,by,{targetCPA:t.cpa,targetACOS:t.acos});
+ if(!m.pending)return groups;
+ var bad=new Set(x.filter(function(r){return !m.cutoff||!r.date||r.date>m.cutoff}).map(function(r){return by==='search'?(r.term||r.target||'（无搜索词）'):by==='placement'?(r.placement||'（未注明广告位）'):(r.campaign||'（未注明活动）')}));
+ return groups.map(function(g){return bad.has(g.key)?Object.assign(g,{type:'归因待成熟',rank:4,confidence:'暂缓',evidence:'当前分组含归因未成熟或日期缺失的记录；显示原始指标，但不据此否词、暂停或加价。先确认报表生成日或筛选成熟日期。'}):g});
+}
+function maturityNote(){
+ var q=uniqueRows(),m=maturity(q.rows),d=activeDatasets()[0];
+ if(!d)return '';
+ return '<div class="al-note"><b>美国站 · 独立报表分析：</b>当前仅使用所选数据来源，不与其它日期快照或旧/新版来源叠加。'+(q.excludedNonUS?' 已排除 '+q.excludedNonUS+' 行非美国数据。':'')+'<br>归因观察：'+(m.confirmed?'手动确认生成日 ':'默认以报告末日作为保守基准 ')+esc(m.asOf||'未知')+'；观察窗口 '+m.windowDays+' 天，成熟截止 '+esc(m.cutoff||'未知')+'。'+(d.unified?'新版统一报告暂按14天保守观察，实际归因以导出设置为准。':'SP卖家7天、SB通常14天；若报告采用其它口径请按实际设置核验。')+' '+(m.pending?'当前范围 '+m.pending+' 行暂不作为确定性优化依据。':'当前所选日期已通过此保守时间检查。')+'</div>';
+}
+function hi(){return '<section class="al-hero"><div><span class="al-eye">ADVERTISING INTELLIGENCE · V6</span><h1>把广告报表变成可验证的运营决策</h1><p>兼容旧版及新版 Unified Reporting 的 SP/SB 搜索词和广告位；按独立数据源、美国站、归因成熟期与利润边界进行诊断。原始报告默认本机解析。</p></div><div class="al-hero-side"><small>已导入的报表明细</small><strong>'+state.datasets.reduce(function(s,d){return s+(d.rows||[]).length},0).toLocaleString('en-US')+'</strong><span>'+state.datasets.length+' 份来源 · '+dataUser().products.length+' 个 ASIN</span></div></section>'}
 function head(){return '<div class="al-title"><div><span class="al-eye">AD OPERATIONS WORKBENCH</span><h1>广告分析与运营实战中心</h1><p class="al-muted">导入真实报告 → 评估利润边界 → 找到问题 → 执行、复查与训练。不自动修改亚马逊广告账户。</p></div>'+btn('导入广告报告','tab','primary','data-tab="import"')+'</div>'+
  hi()+'<div class="al-tabs">'+TABS.map(function(t){return '<button type="button" data-al="tab" data-tab="'+t[0]+'" class="'+(state.tab===t[0]?'sel':'')+'">'+esc(t[1])+'</button>'}).join('')+'</div>'+
  (state.notice?'<div class="al-notice '+(state.error?'danger':'')+'">'+esc(state.notice)+btn('关闭','closeNotice','text')+'</div>':'')+
@@ -74,8 +95,11 @@ function head(){return '<div class="al-title"><div><span class="al-eye">AD OPERA
 function empty(msg){return '<div class="al-empty"><span>◎</span><h3>暂无可用于分析的数据</h3><p>'+esc(msg||'先导入一份亚马逊 SP 或 SB 搜索词/广告位原始报告。')+'</p>'+btn('导入报表','tab','primary','data-tab="import"')+'</div>'}
 function kpi(label,value,sub,tone){return '<div class="al-kpi"><span>'+esc(label)+'</span><b class="'+(tone||'')+'">'+value+'</b><small>'+esc(sub||'')+'</small></div>'}
 function filters(opts){
- opts=opts||{};var all=state.datasets,keys=kinds();
+ opts=opts||{};var all=state.datasets,keys=kinds();activeDatasets();
  return '<div class="al-filters"><div class="al-field"><label>报告类型（分别核算）</label><select data-al-input="kind">'+keys.map(function(k){return '<option value="'+k+'" '+(state.kind===k?'selected':'')+'>'+KN[k]+' · '+all.filter(function(x){return x.kind===k}).length+'份</option>'}).join('')+'</select></div>'+
+ '<div class="al-field al-grow"><label>独立报告来源（禁止跨来源重复累加）</label><select data-al-input="sourceId">'+availableSources().map(function(d){return '<option value="'+esc(d.id)+'" '+(state.sourceId===d.id?'selected':'')+'>'+esc(d.file+' · '+(d.scope||d.sheet||'旧版')+' · '+d.rows.length+'行')+'</option>'}).join('')+'</select></div>'+
+ '<div class="al-field"><label>报告实际生成日期（可选）</label><input type="date" max="'+stamp()+'" data-al-input="asOf" value="'+esc(state.asOf)+'"></div>'+
+
  '<div class="al-field"><label>产品系列 / ASIN</label><select data-al-input="asin"><option value="all">全部产品系列</option>'+window.AdsAsin.families(dataUser().products).map(function(g){return '<option value="code:'+g.code+'" '+(state.asin==='code:'+g.code?'selected':'')+'>'+g.code+' 系列 · '+g.count+'个子ASIN</option>'}).join('')+dataUser().products.map(function(p){return '<option value="'+esc(p.asin)+'" '+(state.asin===p.asin?'selected':'')+'>'+esc(p.asin)+' · '+esc(p.color||'')+' '+esc(p.size||'')+'</option>'}).join('')+'</select></div>'+
  '<div class="al-field"><label>币种</label><select data-al-input="currency">'+Array.from(new Set(activeDatasets().flatMap(function(d){return (d.rows||[]).map(function(r){return r.currency||'未注明'})}))).map(function(c){return '<option value="'+esc(c)+'" '+(state.currency===c?'selected':'')+'>'+esc(c)+'</option>'}).join('')+'</select></div>'+ 
  '<div class="al-field"><label>起始日期</label><input type="date" data-al-input="from" value="'+esc(state.from)+'"></div>'+
@@ -175,7 +199,7 @@ function overview(){
  var summary='<div class="al-grid four">'+kinds().map(function(k){var ds=state.datasets.filter(function(d){return d.kind===k});return kpi(KN[k],ds.length+'份',ds.reduce(function(a,d){return a+d.rows.length},0)+'行数据')}).join('')+'</div>';
  var anyDemo=state.datasets.some(function(d){return /^DEMO_/.test(d.file||'')});
  var a=uniqueRows(),m=E.metric(a.rows),t=targets();
- return summary+familySelectionWarning()+dateQualityNote()+(anyDemo?'<div class="al-notice-danger">当前包含虚拟演示数据；只有在当前报告类型没有真实数据时才用于分析，演示结果不可用来调整真实广告。</div>':'')+filters()+'<div class="al-grid four">'+
+ return summary+familySelectionWarning()+dateQualityNote()+maturityNote()+(anyDemo?'<div class="al-notice-danger">当前包含虚拟演示数据；只有在当前报告类型没有真实数据时才用于分析，演示结果不可用来调整真实广告。</div>':'')+filters()+'<div class="al-grid four">'+
  kpi('广告花费',money(m.spend),'所选报告类型及筛选范围')+kpi('归因销售额',money(m.sales),'按该报表自身口径')+
  kpi('ACOS',pct(m.acos),'花费 / 广告归因销售额')+kpi('平均 CPA',money(m.cpa),'花费 / 归因订单')+'</div>'+
  revenueSection(m)+
@@ -262,7 +286,7 @@ function analysis(type){
  var full=groups.length;
  groups=groups.slice(0,200);
  var meta=need==='search'?'搜索词分层与否定决策':need==='placement'?'广告位的成本与转化表现':'活动级预算与收益治理';
- return filters({search:need==='search'})+familySelectionWarning()+dateQualityNote()+
+ return filters({search:need==='search'})+familySelectionWarning()+dateQualityNote()+maturityNote()+
  '<section class="al-panel al-pad"><div class="al-between"><div><span class="al-eye">DATA DIAGNOSIS</span><h2>'+esc(meta)+'</h2></div><div class="al-actions">'+chip(KN[selected]||'')+btn('导出分析CSV','exportAnalysis','soft','data-group="'+need+'"')+'</div></div>'+
  '<p class="al-muted">共 '+full+' 行分组结果（最多展示前200行），目标 CPA：'+money(t.cpa)+'，目标 ACOS：'+pct(t.acos)+'。建议是辅助判断，不会自动修改广告。</p>'+
  '<div class="al-tablewrap"><table class="al-table"><thead><tr><th>'+esc(need==='search'?'客户搜索词':need==='placement'?'广告位':'广告活动')+'</th><th>曝光</th><th>点击</th><th>花费</th><th>订单</th><th>销售额</th><th>CTR</th><th>CVR</th><th>CPC</th><th>CPA</th><th>ACOS</th><th>行动判断</th><th>操作</th></tr></thead><tbody>'+
@@ -493,7 +517,7 @@ function render(ctx){init(ctx);return '<div class="ads-lab">'+head()+(state.load
 function refresh(){if(context)context.refresh()}
 function selectedGroup(by,idx){var groups=groupData(by),q=state.q.toLowerCase();if(q)groups=groups.filter(function(g){return g.key.toLowerCase().includes(q)});return groups.slice(0,200)[idx]}
 function addAction(a){dataUser().actions.push(a);dirty();notify('已加入优化行动；记得安排复查日期。')}
-function actionFromGroup(by,idx){var g=selectedGroup(by,idx);if(!g)return;
+function actionFromGroup(by,idx){var g=selectedGroup(by,idx);if(!g)return;if(g.type==='归因待成熟'){notify('该分组归因尚未成熟，暂不创建确定性优化行动；请先筛选成熟日期。',true);return;}
  var x={id:'act_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),label:g.key,kind:KN[state.kind]||state.kind,created:stamp(),evidence:g.type+'：'+g.evidence,status:'待验证',recheck:'',notes:'',metrics:{spend:g.spend,clicks:g.clicks,orders:g.orders,acos:g.acos,cpa:g.cpa},source:by};
  addAction(x);
 }
@@ -635,10 +659,10 @@ async function importFiles(){
     if(result.products&&result.products.length){var merged=window.AdsAsin.merge(dataUser().products,result.products);dataUser().products=merged.products;importedProducts+=result.products.length;context.save();}
     for(var n=0;n<result.datasets.length;n++){
       var d=result.datasets[n];
-      d.asin=state.importAsin;d.rows.forEach(function(r){r._asin=d.asin||''});
+      d.asin=state.importAsin;d.rows.forEach(function(r){r._asin=r._asin||d.asin||''});
       // Save first; only replace the earlier version of the same source and sheet.
       var old=state.uploadMode==='replace'?state.datasets.filter(function(a){
-        return a.file===d.file&&a.sheet===d.sheet&&a.kind===d.kind
+        return a.file===d.file&&a.sheet===d.sheet&&a.kind===d.kind&&(a.scope||'')===(d.scope||'')
       }):[];
       try{
         await E.put(d);
@@ -650,7 +674,7 @@ async function importFiles(){
         continue;
       }
       state.datasets=state.datasets.filter(function(x){return !old.some(function(a){return a.id===x.id})});
-      state.datasets.push(d);state.kind=d.kind;state.currency=d.currencies&&d.currencies[0]||state.currency;
+      state.datasets.push(d);state.kind=d.kind;state.sourceId=d.id;state.asOf='';state.currency=d.currencies&&d.currencies[0]||state.currency;
       imported++;importedRows+=d.rows.length;
     }
    }catch(e){errors.push(files[i].name+': '+(e.message||e))}
@@ -683,7 +707,8 @@ document.addEventListener('change',function(e){
  if(z&&z.id==='alImportMode'){state.uploadMode=z.value;return}
  if(z.hasAttribute('data-al-input')){
   var field=z.getAttribute('data-al-input');state[field]=z.value;
-  if(field==='kind'){state.detail='';state.practiceIndex=0;state.practiceReveal=false}
+  if(field==='kind'||field==='sourceId'){state.asOf='';state.detail='';state.practiceIndex=0;state.practiceReveal=false}
+  if(field==='asOf'&&state.asOf>stamp())state.asOf='';
   refresh();return;
  }
  if(z.hasAttribute('data-al-target')){dataUser().targets[z.getAttribute('data-al-target')]=z.value;dirty();return}
