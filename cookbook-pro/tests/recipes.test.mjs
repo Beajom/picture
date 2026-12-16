@@ -7,7 +7,7 @@ test('recipe form and library actions exist',()=>{const s=readFileSync(new URL('
 
 test('Enshi Tujia family recipes are included with practical ingredients and steps',()=>{
  const local=RECIPES.filter(x=>x.data.cuisine==='恩施土家菜');
- assert.ok(local.length>=12);
+ assert.ok(local.length>=12);assert.ok(RECIPES.length>=112);
  assert.ok(local.some(x=>x.id==='enshi-hezha'));
  assert.ok(local.some(x=>x.id==='enshi-zha-bacon'));
  assert.ok(local.some(x=>x.id==='enshi-kang-potato'));
