@@ -11,7 +11,7 @@
 - 已增加 Supabase Realtime 订阅与 20 秒轮询恢复机制；已增加中文菜谱文本解析和浏览器语音录入。
 
 ## 正式 Android 发布阻塞
-GitHub Actions Secret `COOKBOOK_SIGNING_CONFIG` 需由仓库所有者在 GitHub Settings → Secrets and variables → Actions 添加。已连接的 GitHub 工具没有写入 Actions Secrets 的权限；不把私钥提交到公开仓库。Secret 配置完成后，触发 CookBook Pro 工作流，固定签名候选 APK 经校验后自动部署。
+GitHub Actions Secret `COOKBOOK_SIGNING_CONFIG` 需由仓库所有者在 GitHub Settings → Secrets and variables → Actions 添加。已连接的 GitHub 工具没有写入 Actions Secrets 的权限；不把私钥提交到公开仓库。Secret 配置完成后，触发 CookBook Pro 工作流，固定签名候选 APK 经校验后自动部署。若未配置 Secret，Android 正式构建会跳过，不会生成或误发布临时签名包；发布工作流已修正 GitHub artifact 子目录定位及 Android SDK 验证。
 
 ## 当前未完成（不能虚报）
 - Supabase Auth leaked-password protection 仍为关闭状态（Security Advisor WARN）。
