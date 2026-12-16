@@ -37,5 +37,4 @@ dialog.recipe-sheet{width:min(880px,calc(100% - 28px));padding:0 24px 16px;max-h
 
 /* Preserve full photographic composition and aspect ratio. */
 .recipe-detail .pic,dialog>.pic{width:auto;max-width:100%;height:auto;max-height:520px;aspect-ratio:auto;object-fit:contain;display:block;margin:0 auto 6px}
-.cover-credit{display:block;font-size:10px;line-height:1.35;color:var(--muted);margin:0 0 12px;overflow-wrap:anywhere}.cover-credit a{color:inherit;text-decoration:underline}
-@media(max-width:760px){.recipe-detail .pic,dialog>.pic{max-height:320px}.cover-credit{font-size:9px}}
+@media(max-width:760px){.recipe-detail .pic,dialog>.pic{max-height:320px}}

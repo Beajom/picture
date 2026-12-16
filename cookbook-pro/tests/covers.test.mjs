@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {COVER_CATALOG,COVER_IDS,builtinCover,recipeCover} from '../public/cover-catalog.mjs';
+import {readFileSync,existsSync} from 'node:fs';
+import {recipeCover} from '../public/cover-catalog.mjs';
 import {RECIPES} from '../public/recipes.mjs';
-test('ten reference photo covers match exact recipe ids and titles',()=>{assert.equal(COVER_IDS.length,10);for(const id of COVER_IDS){const r=RECIPES.find(x=>x.id===id);assert.equal(r.title,COVER_CATALOG[id]);assert.equal(builtinCover(r),'/recipe-covers-hd/'+id+'.webp')}});
-test('private uploads take priority and clearing a cover disables the fallback',()=>{const r={kind:'recipe',id:'own',data:{templateId:'tofu',images:['user/uid/own.jpg']}};assert.deepEqual(recipeCover(r),{kind:'private',path:'user/uid/own.jpg'});r.data.images=[];assert.equal(recipeCover(r).kind,'builtin');r.data.hideBuiltinCover=true;assert.equal(recipeCover(r),null);assert.equal(recipeCover({kind:'ingredient',id:'tofu',data:{}}),null)});
-test('uncovered recipes have no guessed image',()=>{assert.equal(recipeCover({kind:'recipe',id:'own',data:{templateId:'unknown'}}),null)});
-test('all ten bundled WebP covers are available',()=>{for(const id of COVER_IDS){const b=readFileSync(new URL('../public/recipe-covers-hd/'+id+'.webp',import.meta.url));assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WEBP')}});
+test('all built-in recipes have no automatic cover',()=>{assert.ok(RECIPES.length>=100);for(const r of RECIPES)assert.equal(recipeCover(r),null)});
+test('private photos are preserved including previously saved template recipes',()=>{const r={kind:'recipe',id:'own',data:{templateId:'tofu',hideBuiltinCover:true,images:['user/uid/own.jpg']}};assert.deepEqual(recipeCover(r),{kind:'private',path:'user/uid/own.jpg'});r.data.images=[];assert.equal(recipeCover(r),null)});
+test('no photos for a recipe without uploaded images',()=>{assert.equal(recipeCover(null),null);assert.equal(recipeCover({data:{templateId:'chicken'}}),null)});
+test('no bundled recipe photos or cached automatic photo URLs',()=>{for(const p of ['recipe-covers','recipe-covers-hd'])assert.equal(existsSync(new URL('../public/'+p,import.meta.url)),false);const sw=readFileSync(new URL('../public/sw.js',import.meta.url),'utf8');assert.ok(!sw.includes('/recipe-covers'));const app=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');assert.ok(!app.includes('builtinCover('));assert.ok(app.includes("uploadFiles("));});
