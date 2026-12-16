@@ -27,3 +27,10 @@ dialog.recipe-sheet{width:min(880px,calc(100% - 28px));padding:0 24px 16px;max-h
 .cook-step-no{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pale);font-weight:700;color:var(--green)}
 .cook-actions{margin-top:18px}.cook-more{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}.cook-more summary{cursor:pointer;color:var(--muted);margin-bottom:8px}
 @media(max-width:760px){.library-filters{display:grid;grid-template-columns:1fr 1fr}.library-filters select{min-width:0}.cook-steps li{grid-template-columns:28px 1fr}}
+
+/* Recipe covers are local assets, separate from user-owned private uploads. */
+.library-item .pic,.cards article .pic{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;margin:0 0 10px;border-radius:10px;background:var(--pale)}
+.recipe-detail .pic,dialog>.pic{display:block;width:100%;height:auto;aspect-ratio:4/3;max-height:340px;object-fit:cover;margin:0 0 14px;border-radius:12px}
+#coverpreview .pic{width:min(260px,100%);height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
+#coverpreview:empty{display:none}
+@media(max-width:760px){.recipe-detail .pic,dialog>.pic{max-height:240px}.library-item .pic{margin-bottom:8px}}

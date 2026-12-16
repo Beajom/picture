@@ -17,10 +17,22 @@ jobs:
     timeout-minutes: 5
     outputs:
       signing_ready: ${{ steps.signing.outputs.ready }}
+      covers_ready: ${{ steps.covers.outputs.ready }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Check and prepare generated cover archive
+        id: covers
+        working-directory: cookbook-pro
+        run: |
+          if [ -f CookBook-Pro-10-covers-web.zip ]; then
+            python3 scripts/prepare-covers.py
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo 'Cover archive not uploaded; keeping existing deployment.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Validate only the independent app
         working-directory: cookbook-pro
         run: npm run check && npm test
@@ -34,11 +46,14 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.verify.outputs.covers_ready == 'true'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Prepare recipe covers for web
+        working-directory: cookbook-pro
+        run: python3 scripts/prepare-covers.py
       - name: Verify authorized account and independent Worker
         working-directory: cookbook-pro
         env:
@@ -61,29 +76,36 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3 4 5 6; do
-            if curl -fsS "$COOKBOOK_RELEASE_ORIGIN/?check=$i" | grep -Fq 'CookBook Pro' && curl -fsS "$COOKBOOK_RELEASE_ORIGIN/version.json?check=$i" -o /tmp/cookbook-version.json && node -e "if(JSON.parse(require('fs').readFileSync('/tmp/cookbook-version.json','utf8' )).version!=='1.3.0')process.exit(1)"; then
+            if curl -fsS "$COOKBOOK_RELEASE_ORIGIN/?check=$i" | grep -Fq 'CookBook Pro' && curl -fsS "$COOKBOOK_RELEASE_ORIGIN/version.json?check=$i" -o /tmp/cookbook-version.json && node -e "if(JSON.parse(require('fs').readFileSync('/tmp/cookbook-version.json','utf8' )).version!=='1.3.1')process.exit(1)"; then
               break
             fi
             test "$i" != 6
             sleep 5
           done
           test "$(curl -sS -o /tmp/cookbook-ai.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$COOKBOOK_RELEASE_ORIGIN/api/chef")" = 503
-          echo "CookBook Pro 1.3.0 web deployment verified: $COOKBOOK_RELEASE_ORIGIN" >> "$GITHUB_STEP_SUMMARY"
+          for cover in tofu tomato potato greens mapo pork-pepper chicken wings pork soup; do
+            curl -fsS "$COOKBOOK_RELEASE_ORIGIN/recipe-covers/$cover.webp" -o "/tmp/$cover.webp"
+            cmp "public/recipe-covers/$cover.webp" "/tmp/$cover.webp"
+          done
+          echo "CookBook Pro 1.3.1 web deployment verified: $COOKBOOK_RELEASE_ORIGIN" >> "$GITHUB_STEP_SUMMARY"
   android:
     needs: verify
-    if: needs.verify.outputs.signing_ready == 'true'
+    if: needs.verify.outputs.signing_ready == 'true' && needs.verify.outputs.covers_ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Prepare recipe covers for Android
+        working-directory: cookbook-pro
+        run: python3 scripts/prepare-covers.py
       - name: Build CookBook Pro with dedicated permanent signing certificate
         working-directory: cookbook-pro
         env:
           COOKBOOK_SIGNING_CONFIG: ${{ secrets.COOKBOOK_SIGNING_CONFIG }}
           COOKBOOK_RELEASE_ORIGIN: https://cookbook-pro-cloud.chongyu0502.workers.dev
-          COOKBOOK_VERSION_CODE: '10011'
+          COOKBOOK_VERSION_CODE: '10012'
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
