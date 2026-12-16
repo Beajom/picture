@@ -54,7 +54,7 @@ function uniqueRows(){
 }
 function productByAsin(asin){return dataUser().products.find(function(p){return p.asin===asin})}
 function portfolioGroup(r){return window.AdsAsin.groupCode(r.portfolio||'')}
-function productSelectionMatches(r,d){var selected=state.asin;if(selected==='all')return true;var exact=r._asin||d.asin||'';if(exact===selected)return true;if(exact)return false;var code=portfolioGroup(r);if(!code)return false;if(selected.startsWith('code:'))return code===selected.slice(5);var p=productByAsin(selected);if(p)return p.code===code;if(selected.startsWith('parent:'))return dataUser().products.some(function(x){return x.parentAsin===selected.slice(7)&&x.code===code});return false}
+function productSelectionMatches(r,d){var selected=state.asin;if(selected==='all')return true;var exact=r._asin||d.asin||'';if(exact===selected)return true;if(exact){var p=productByAsin(exact);if(selected.startsWith('code:'))return !!p&&p.code===selected.slice(5);if(selected.startsWith('parent:'))return !!p&&p.parentAsin===selected.slice(7);return false;}var code=portfolioGroup(r);if(!code)return false;if(selected.startsWith('code:'))return code===selected.slice(5);var p=productByAsin(selected);if(p)return p.code===code;if(selected.startsWith('parent:'))return dataUser().products.some(function(x){return x.parentAsin===selected.slice(7)&&x.code===code});return false}
 function selectionIsFamilyProxy(){if(state.asin==='all')return false;var ds=activeDatasets();return ds.some(function(d){return (d.rows||[]).some(function(r){return !r._asin&&!d.asin&&productSelectionMatches(r,d)})})}
 function targets(){
  var t=dataUser().targets,cpa=num(t.cpa),acos=num(t.acos)/100;
@@ -71,7 +71,7 @@ function maturity(rows){
  if(ds?.unified)windowDays=14; // conservative when the export's attribution window is unconfirmed
  var latest=(ds?.rows||[]).reduce(function(a,r){return r.date&&r.date>a?r.date:a},'');
  var asOf=state.asOf||latest;
- var cutoff=asOf?new Date(Date.parse(asOf+'T00:00:00Z')-windowDays*86400000).toISOString().slice(0,10):'';
+ var ms=Date.parse(asOf+'T00:00:00Z'),cutoff=Number.isFinite(ms)?new Date(ms-windowDays*86400000).toISOString().slice(0,10):'';
  var pending=rows.filter(function(r){return !cutoff||!r.date||r.date>cutoff}).length;
  return {asOf:asOf,cutoff:cutoff,windowDays:windowDays,pending:pending,confirmed:!!state.asOf};
 }
