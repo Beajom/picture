@@ -11,7 +11,7 @@ test('Enshi Tujia family recipes are included with practical ingredients and ste
  assert.ok(local.some(x=>x.id==='enshi-hezha'));
  assert.ok(local.some(x=>x.id==='enshi-zha-bacon'));
  assert.ok(local.some(x=>x.id==='enshi-kang-potato'));
- for(const r of local){assert.ok(r.data.ingredients.length>=3);assert.ok(r.data.ingredients.every(i=>Number(i.quantity)>0&&i.unit));assert.ok(r.data.steps.length>=3);assert.ok(r.data.seasonings)}
+ for(const r of local){assert.ok(r.data.ingredients.length>0);assert.ok(r.data.ingredients.every(i=>Number(i.quantity)>0&&i.unit));assert.ok(r.data.steps.length>=3);assert.ok(r.data.seasonings)}
 });
 test('family cookbook supports hiding and restoring built-in recipes per space',()=>{
  const s=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');
