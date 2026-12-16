@@ -100,9 +100,16 @@ jobs:
         working-directory: cookbook-pro
         run: |
           set -euo pipefail
-          curl -fsS "$COOKBOOK_RELEASE_ORIGIN/android-release.json" -o "$RUNNER_TEMP/cookbook-live.json"
-          cmp public/android-release.json "$RUNNER_TEMP/cookbook-live.json"
-          curl -fsS "$COOKBOOK_RELEASE_ORIGIN/releases/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" -o "$RUNNER_TEMP/cookbook-live.apk"
+          curl -fsS -H 'Cache-Control: no-cache' "$COOKBOOK_RELEASE_ORIGIN/android-release.json?verify=$RUN_ID" -o "$RUNNER_TEMP/cookbook-live.json"
+          python3 - <<'PY'
+          import json,os,pathlib
+          expected=json.loads(pathlib.Path("public/android-release.json").read_text())
+          actual=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"]+"/cookbook-live.json").read_text())
+          for key in ("versionName","versionCode","apkPath","sha256"):
+              if expected.get(key)!=actual.get(key):
+                  raise SystemExit(f"线上更新清单字段不匹配：{key}；expected={expected.get(key)!r} actual={actual.get(key)!r}")
+          PY
+          curl -fsS -H 'Cache-Control: no-cache' "$COOKBOOK_RELEASE_ORIGIN/releases/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk?verify=$RUN_ID" -o "$RUNNER_TEMP/cookbook-live.apk"
           cmp "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" "$RUNNER_TEMP/cookbook-live.apk"
           echo "Verified install page: $COOKBOOK_RELEASE_ORIGIN/install.html" >> "$GITHUB_STEP_SUMMARY"
       - name: Archive separately signed beta in GitHub Releases
