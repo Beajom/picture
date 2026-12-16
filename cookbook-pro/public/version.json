@@ -1,1 +1,1 @@
-{"version":"1.0.0","channel":"stable","notes":"CookBook Pro V1.0.0 核心正式版：私人菜谱、食材库存、每日菜单、购物清单、做菜日记、家庭共享、离线队列及 Supabase Realtime 同步。AI 模型默认关闭，不产生模型调用费用。"}
+{"version":"1.0.1","channel":"stable","notes":"CookBook Pro V1.0.1：修复 AI 厨师页面模板渲染、快捷问题输入框空引用及语音输入不支持时的提示。AI 模型仍默认关闭，不产生未经授权的 API 费用。"}
