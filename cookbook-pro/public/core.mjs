@@ -1,4 +1,4 @@
-export const VERSION='1.2.0';
+export const VERSION='1.2.1';
 export const CATEGORIES='家常菜 下饭菜 早餐 荤菜 素菜 凉菜 汤类 海鲜 主食 面食 炖菜 烧烤 空气炸锅 电饭煲 烤箱料理 减脂餐 快手菜 甜品 饮品 宴客菜 年夜饭 其他'.split(' ');
 export const today=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const uid=()=>crypto.randomUUID();
@@ -56,4 +56,20 @@ export function scaleRecipeText(text,from,to){
 export function scaleRecipe(data,to){
  const from=portionCount(data.servings),n=portionCount(to,from);
  return {...data,servings:n,ingredients:(data.ingredients||[]).map(i=>({...i,quantity:scaleAmount(i.quantity,from,n)})),seasonings:scaleRecipeText(data.seasonings,from,n),steps:(data.steps||[]).map(s=>scaleRecipeText(s,from,n))};
+}
+
+export function clipboardImages(data){
+ const out=[],seen=new Set();
+ const add=file=>{
+  if(!file||!String(file.type||'').toLowerCase().startsWith('image/'))return;
+  const key=[file.name||'',file.size||0,file.type||'',file.lastModified||0].join('|');
+  if(!seen.has(key)){seen.add(key);out.push(file)}
+ };
+ for(const file of Array.from(data?.files||[]))add(file);
+ for(const item of Array.from(data?.items||[])){
+  if(item?.kind==='file'&&String(item.type||'').toLowerCase().startsWith('image/')){
+   try{add(item.getAsFile?.())}catch{}
+  }
+ }
+ return out;
 }
