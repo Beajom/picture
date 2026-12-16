@@ -13,7 +13,7 @@ permissions:
   contents: write
   actions: read
 concurrency:
-  group: cookbook-pro-release
+  group: cookbook-pro-android-publish
   cancel-in-progress: false
 jobs:
   publish:
