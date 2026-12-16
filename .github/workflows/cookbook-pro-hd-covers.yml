@@ -1,0 +1,42 @@
+name: CookBook Pro fetch licensed HD recipe covers
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cookbook-pro-hd-covers.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: cookbook-pro-hd-covers
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Download reviewed public photos and validate actual dimensions
+        working-directory: cookbook-pro
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/cookbook-image-venv"
+          "$RUNNER_TEMP/cookbook-image-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          "$RUNNER_TEMP/cookbook-image-venv/bin/python" scripts/fetch-hd-covers.py
+          python3 scripts/prepare-covers.py
+          npm run check && npm test
+      - name: Commit only verified high-resolution recipe photos
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- cookbook-pro/public/recipe-covers-hd/
+          if ! git diff --cached --quiet; then
+            git commit -m "CookBook Pro: store ten verified HD licensed recipe photographs"
+            git push origin HEAD:main
+          fi
+      - name: Trigger independent verified release after assets are present
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run cookbook-pro-release.yml --ref main
