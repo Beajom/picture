@@ -28,6 +28,8 @@ public final class MainActivity extends Activity {
     private static final String LOCAL = "appassets.androidplatform.net";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean checking = new AtomicBoolean();
+    private final AtomicBoolean manualCheckRequested = new AtomicBoolean();
+    private volatile boolean checkingManifest;
     private WebView web;
     private ValueCallback<Uri[]> files;
     private File pendingInstall;
@@ -68,36 +70,55 @@ public final class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface public String releaseOrigin(){return BuildConfig.RELEASE_ORIGIN;}
         @JavascriptInterface public void checkUpdate(boolean manual){runOnUiThread(()->beginUpdate(manual));}
+        @JavascriptInterface public void openInstallPage(){runOnUiThread(()->openInstallCenter());}
     }
     private void toast(String message){runOnUiThread(()->{if(!isFinishing())Toast.makeText(this,message,Toast.LENGTH_LONG).show();});}
+    private void openInstallCenter(){
+        if(BuildConfig.RELEASE_ORIGIN.isEmpty()){toast("安装中心尚未配置");return;}
+        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(BuildConfig.RELEASE_ORIGIN+"/install.html")));}
+        catch(Exception e){toast("无法打开浏览器，请手动访问 "+BuildConfig.RELEASE_ORIGIN+"/install.html");}
+    }
+    private void showCheckFailure(String reason){
+        runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
+            new AlertDialog.Builder(this).setTitle("检查更新失败")
+                .setMessage(reason+"\n可尝试使用浏览器安装中心下载同签名新版本，不需要卸载当前 APP。")
+                .setNegativeButton("关闭",null).setPositiveButton("打开安装中心",(d,w)->openInstallCenter()).show();
+        });
+    }
     private void beginUpdate(boolean manual){
         if(BuildConfig.RELEASE_ORIGIN.isEmpty()){if(manual)toast("更新服务器尚未配置，当前为联调版");return;}
-        if(!checking.compareAndSet(false,true))return;
+        if(!checking.compareAndSet(false,true)){
+            if(manual){if(checkingManifest)manualCheckRequested.set(true);toast(checkingManifest?"正在检查更新，请留意结果":"正在下载更新，请留意安装提示");}
+            return;
+        }
+        checkingManifest=true;
+        manualCheckRequested.set(manual);
+        if(manual)toast("正在检查更新…");
         worker.execute(()->{
             try {
-                JSONObject manifest=new JSONObject(readText(new URL(BuildConfig.RELEASE_ORIGIN+"/android-release.json")));
+                JSONObject manifest=new JSONObject(readText(new URL(BuildConfig.RELEASE_ORIGIN+"/android-release.json?check="+System.currentTimeMillis())));
                 long code=manifest.getLong("versionCode");
-                if(code<=BuildConfig.VERSION_CODE){if(manual)toast("当前已是最新安装版本");return;}
+                if(code<=BuildConfig.VERSION_CODE){if(manualCheckRequested.get())toast("当前已是最新安装版本 "+BuildConfig.VERSION_NAME);return;}
                 String name=manifest.getString("versionName"),sha=manifest.getString("sha256").toLowerCase(java.util.Locale.ROOT);
                 if(!sha.matches("[0-9a-f]{64}"))throw new IOException("更新摘要无效");
                 String path=manifest.getString("apkPath");
                 if(!path.matches("/releases/[A-Za-z0-9._-]+\\.apk"))throw new IOException("安装包地址无效");
                 URL apk=new URL(BuildConfig.RELEASE_ORIGIN+path);
                 runOnUiThread(()->{if(isFinishing())return;new AlertDialog.Builder(this).setTitle("发现新版本 "+name).setMessage("保存当前编辑后再升级。安装包将验证摘要、应用包名和签名，安装需你确认。").setNegativeButton("稍后",null).setPositiveButton("下载更新",(d,w)->downloadUpdate(apk,sha,code)).show();});
-            }catch(Exception e){if(manual)toast("检查更新失败："+e.getMessage());}finally{checking.set(false);}
+            }catch(Exception e){if(manualCheckRequested.get())showCheckFailure(e.getMessage()==null?"更新服务器暂时不可用":e.getMessage());}finally{checkingManifest=false;manualCheckRequested.set(false);checking.set(false);}
         });
     }
     private HttpURLConnection connection(URL url)throws Exception{
         URL origin=new URL(BuildConfig.RELEASE_ORIGIN);
         if(!"https".equals(url.getProtocol())||!origin.getHost().equalsIgnoreCase(url.getHost())||url.getPort()!=origin.getPort())throw new IOException("禁止非可信更新地址");
-        HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+        HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache");
         if(c.getResponseCode()!=200){int code=c.getResponseCode();c.disconnect();throw new IOException("HTTP "+code);}return c;
     }
     private String readText(URL url)throws Exception{
         HttpURLConnection c=connection(url);try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>65536)throw new IOException("更新信息过大");out.write(b,0,n);}return out.toString("UTF-8");}finally{c.disconnect();}
     }
     private void downloadUpdate(URL url,String expected,long code){
-        if(!checking.compareAndSet(false,true))return;toast("正在下载并校验更新");
+        if(!checking.compareAndSet(false,true)){toast("已有更新任务正在进行");return;}toast("正在下载并校验更新");
         worker.execute(()->{File target=null;try{
             File dir=new File(getCacheDir(),"updates");if(!dir.exists()&&!dir.mkdirs())throw new IOException("无法创建下载目录");
             target=new File(dir,"cookbook-update.apk");MessageDigest digest=MessageDigest.getInstance("SHA-256");HttpURLConnection c=connection(url);
