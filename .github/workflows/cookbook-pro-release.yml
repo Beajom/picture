@@ -63,7 +63,7 @@ jobs:
           echo "Web preview verified: $COOKBOOK_RELEASE_ORIGIN" >> "$GITHUB_STEP_SUMMARY"
   android:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -98,7 +98,15 @@ jobs:
           unset COOKBOOK_SIGNING_CONFIG
           chmod 600 "$COOKBOOK_KEYSTORE"
           node scripts/prepare-native.mjs
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          if [ ! -f "$SDK/platforms/android-35/android.jar" ] || [ ! -x "$SDK/build-tools/35.0.0/apksigner" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+            if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)"; fi
+            test -n "$SDKMANAGER" && test -x "$SDKMANAGER"
+            "$SDKMANAGER" --sdk_root="$SDK" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$SDK/platforms/android-35/android.jar" && test -x "$SDK/build-tools/35.0.0/apksigner"
           curl --fail --location --proto '=https' --output "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.9-bin.zip
           curl --fail --location --proto '=https' --output "$RUNNER_TEMP/gradle.sha256" https://services.gradle.org/distributions/gradle-8.9-bin.zip.sha256
           (cd "$RUNNER_TEMP"; printf '%s  gradle.zip\n' "$(cat gradle.sha256)" | sha256sum -c -; unzip -q gradle.zip)
