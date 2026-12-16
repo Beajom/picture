@@ -537,9 +537,9 @@ export const RECIPES=[
 ];
 
 export const norm=s=>String(s??'').replace(/[\s，。！？、,.!?：:]/g,'').toLowerCase();
-export function findRecipe(question,personal=[]){
+export function findRecipe(question,personal=[],catalog=RECIPES){
  const q=norm(question);if(!q)return null;
- const choices=[...personal.map(r=>({...r,personal:true,aliases:[]})),...RECIPES];
+ const choices=[...personal.map(r=>({...r,personal:true,aliases:[]})),...catalog];
  const matches=choices.flatMap(r=>[r.title,...(r.aliases||[])].map(n=>({r,n:norm(n)}))).filter(x=>x.n&&(q===x.n||q.includes(x.n)));
  matches.sort((a,b)=>Number(q===b.n)-Number(q===a.n)||b.n.length-a.n.length||Number(!!b.r.personal)-Number(!!a.r.personal));
  return matches[0]?.r||null;
@@ -547,7 +547,26 @@ export function findRecipe(question,personal=[]){
 export function searchRecipes(query='',category=''){
  const q=norm(query);return RECIPES.filter(r=>(!category||r.data.category===category)&&(!q||norm([r.title,...r.aliases,...r.data.ingredients.map(i=>i.name)].join(' ')).includes(q)));
 }
-export function stockSuggestions(stock=[],personal=[],hidden=new Set()){
+export function stockSuggestions(stock=[],personal=[],hidden=new Set(),catalog=RECIPES){
  const names=new Set(stock.filter(x=>Number(x.data?.quantity)>0).map(x=>norm(x.title)));
- return [...personal.map(r=>({...r,personal:true})),...RECIPES.filter(r=>!hidden.has(r.id))].map(r=>({r,matched:(r.data.ingredients||[]).filter(i=>names.has(norm(i.name))).length,total:(r.data.ingredients||[]).length})).filter(x=>x.matched>0&&x.total>0).sort((a,b)=>b.matched/b.total-a.matched/a.total||b.matched-a.matched).slice(0,4);
+ return [...personal.map(r=>({...r,personal:true})),...catalog.filter(r=>!hidden.has(r.id))].map(r=>({r,matched:(r.data.ingredients||[]).filter(i=>names.has(norm(i.name))).length,total:(r.data.ingredients||[]).length})).filter(x=>x.matched>0&&x.total>0).sort((a,b)=>b.matched/b.total-a.matched/a.total||b.matched-a.matched).slice(0,4);
+}
+
+export function cuisineName(value){
+ const name=String(value??'').trim();
+ if(!name||name.length>40||/[\u0000-\u001f\u007f]/.test(name))throw Error('请输入1至40个字符的菜系名称');
+ return name;
+}
+export function catalogWithCuisines(base=RECIPES,overrides={}){
+ return base.map(r=>{
+  const name=Object.hasOwn(overrides||{},r.id)?overrides[r.id]:null;
+  return typeof name==='string'&&name.trim()&&name.length<=40?{...r,data:{...r.data,cuisine:name}}:r;
+ });
+}
+export function moveTemplateCuisine(data,id,target,base=RECIPES){
+ const original=base.find(r=>r.id===id);if(!original)throw Error('找不到菜谱');
+ const name=cuisineName(target);
+ const overrides={...(data?.cuisineOverrides||{})};
+ if(name===original.data.cuisine)delete overrides[id];else overrides[id]=name;
+ return {...(data||{}),cuisineOverrides:overrides};
 }
