@@ -42,3 +42,33 @@ dialog.recipe-sheet{width:min(880px,calc(100% - 28px));padding:0 24px 16px;max-h
 .meal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}.meal-card{border:1px solid var(--border);border-radius:14px;padding:16px;min-width:0}.meal-card h3{font-size:19px;margin:0}.meal-count{display:flex;align-items:center;gap:7px;white-space:nowrap}.meal-count input{width:70px;text-align:center;padding:8px}.meal-options{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}.meal-options label{display:flex;align-items:center;gap:7px}.meal-options input{width:auto}.meal-dishes{margin:10px 0 15px}.meal-dish{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding:10px 0;flex-wrap:wrap}.meal-dish>span{display:flex;align-items:center;gap:8px}.meal-role{font-size:12px;border-radius:5px;background:var(--pale);padding:3px 6px}.meal-dish .actions{gap:5px}.meal-dish .actions button{font-size:12px;padding:6px 9px}.meal-card>.actions{margin-top:12px}.meal-card>.muted{display:block;margin-top:8px;overflow-wrap:anywhere}@media(max-width:760px){.meal-grid{grid-template-columns:1fr}.meal-card{padding:12px}.meal-planner>.bar{flex-wrap:wrap}}
 
 .meal-plan-summary{display:grid;gap:5px;margin:12px 0;padding:12px;border-radius:9px;background:var(--pale);line-height:1.5}.meal-plan-summary small{color:var(--muted);overflow-wrap:anywhere}
+
+/* Compact, responsive cookbook cards; scope to recipe lists only. */
+.cards.compact-recipe-grid,.library-grid.compact-recipe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;align-items:start}
+.compact-recipe-grid .compact-recipe{display:flex;flex-direction:column;gap:7px;padding:11px;margin:0;min-width:0;border-radius:12px}
+.compact-recipe-grid .compact-recipe .pic{width:100%;height:auto;aspect-ratio:4/3;max-height:170px;object-fit:cover;border-radius:8px;margin:0}
+.compact-recipe-head{display:flex;align-items:flex-start;gap:3px;min-width:0}
+.compact-recipe .recipe-name{display:block;text-align:left;flex:1;min-width:0;min-height:32px;padding:3px 0;border:0;background:transparent;line-height:1.35;font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.compact-recipe .recipe-meta{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.recipe-card-more{position:relative;flex:none}
+.recipe-card-more summary{display:grid;place-items:center;cursor:pointer;list-style:none;min-width:32px;height:32px;border-radius:7px;font-size:22px;font-weight:700;line-height:1;border:1px solid var(--border)}
+.recipe-card-more summary::-webkit-details-marker{display:none}
+.recipe-card-more[open]{z-index:5}
+.recipe-card-menu{position:absolute;right:0;top:calc(100% + 4px);width:max-content;min-width:100px;max-width:calc(100vw - 24px);display:grid;gap:3px;padding:5px;border:1px solid var(--border);border-radius:9px;background:var(--card);box-shadow:0 5px 18px #0002}
+.recipe-card-menu button{min-height:36px;padding:6px 10px;justify-content:flex-start;font-size:13px;border:0;border-radius:5px}
+.compact-recipe-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:2px}
+.compact-recipe-actions button{width:100%;min-height:36px;padding:6px 3px;font-size:13px;white-space:nowrap;border-radius:7px}
+.recipe-import{padding:12px 15px}.recipe-import summary{font-weight:650;cursor:pointer}.recipe-import details[open] summary{margin-bottom:10px}
+@media(max-width:760px){
+ main{padding-left:10px;padding-right:10px}
+ .cards.compact-recipe-grid,.library-grid.compact-recipe-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .compact-recipe-grid .compact-recipe{padding:8px;gap:6px;border-radius:10px}
+ .compact-recipe-grid .compact-recipe .pic{max-height:150px;aspect-ratio:4/3}
+ .compact-recipe .recipe-name{font-size:14px;min-height:36px}
+ .recipe-card-more summary{min-width:34px;height:36px}
+ .compact-recipe-actions button{min-height:40px;font-size:13px;padding:6px 2px}
+ .recipe-library{padding:10px}.library-group{margin:12px 0 16px}.library-grid{margin:10px 0}
+ .recipe-library>.muted{font-size:12px}.library-filters{margin:8px 0 12px;gap:6px}.library-filters select{padding:8px 5px;font-size:13px}
+ .my-recipe-heading{font-size:18px;margin:14px 0 8px}
+}
+@media(min-width:600px) and (max-width:760px){.cards.compact-recipe-grid,.library-grid.compact-recipe-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
