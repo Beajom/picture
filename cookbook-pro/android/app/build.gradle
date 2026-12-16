@@ -10,7 +10,7 @@ android {
         applicationId 'com.cookbookpro.kitchen'
         minSdk 26
         targetSdk 35
-        versionCode (env['COOKBOOK_VERSION_CODE'] ?: '10004').toInteger()
+        versionCode = (env['COOKBOOK_VERSION_CODE'] ?: '10004').toInteger()
         versionName '1.0.0-preview.4'
         buildConfigField 'String', 'RELEASE_ORIGIN', '"' + releaseHost + '"'
     }
