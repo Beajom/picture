@@ -1,4 +1,4 @@
-export const VERSION='1.2.1';
+export const VERSION='1.3.0';
 export const CATEGORIES='家常菜 下饭菜 早餐 荤菜 素菜 凉菜 汤类 海鲜 主食 面食 炖菜 烧烤 空气炸锅 电饭煲 烤箱料理 减脂餐 快手菜 甜品 饮品 宴客菜 年夜饭 其他'.split(' ');
 export const today=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const uid=()=>crypto.randomUUID();
@@ -47,15 +47,41 @@ export function parseRecipeText(text){
 export function portionCount(value,fallback=2){
  const n=Number(value);return Number.isInteger(n)&&n>=1&&n<=30?n:fallback;
 }
-export function scaleAmount(amount,from,to){return Math.round(Number(amount)*portionCount(to)/portionCount(from)*1000)/1000}
+function roundTo(value,step){return Math.round(value/step)*step}
+function smartQuantity(amount,from,to,unit='',name='',seasoning=false){
+ const old=portionCount(from),n=portionCount(to,old),q=Number(amount);
+ if(!Number.isFinite(q)||q<=0||old===n)return q;
+ const ratio=n/old;
+ const power=seasoning?0.62:(/肉|牛|猪|鸡|鸭|鱼|虾|排骨|豆腐|蛋|海蛎/.test(name)?0.9:0.78);
+ const raw=q*Math.pow(ratio,power);
+ const u=String(unit).toLowerCase();
+ if(/^(个|只|根|片|瓣|颗|朵|把|条|块|头|段|张|盒|碗|枚|杯)$/.test(u)){
+  const step=q<1||raw<1?0.5:1;
+  return Math.max(step,roundTo(raw,step));
+ }
+ if(/^(克|g|千克|公斤|kg)$/.test(u)){
+  const step=seasoning?(raw>=15?5:raw>=4?1:0.5):(raw>=500?50:raw>=200?25:raw>=70?10:5);
+  return Math.max(step,roundTo(raw,step));
+ }
+ if(/^(毫升|ml|升|l)$/.test(u)){
+  const step=seasoning?(raw>=15?5:raw>=5?2:1):(raw>=100?10:5);
+  return Math.max(step,roundTo(raw,step));
+ }
+ return Math.max(0.5,Math.round(raw*2)/2);
+}
+export function scaleAmount(amount,from,to,unit='',name=''){return smartQuantity(amount,from,to,unit,name,false)}
 export function scaleRecipeText(text,from,to){
  if(portionCount(from)===portionCount(to))return String(text??'');
- // Scale explicit ingredient/seasoning measures, never cooking time, temperature, or thickness.
- return String(text??'').replace(/(?<![\d./])(\d+(?:\.\d+)?)(?:([–—~-])(\d+(?:\.\d+)?))?(\s*)(千克|公斤|毫升|汤匙|茶匙|大勺|小勺|克|升|个|只|根|片|瓣|勺|杯|把|条|块|kg\b|ml\b|g\b|l\b)/gi,(_,a,sep,b,space,unit)=>String(scaleAmount(a,from,to))+(sep?sep+scaleAmount(b,from,to):'')+space+unit);
+ // 调味料用较缓的增量并取厨房常用刻度；步骤里的火候、时间和温度不改。
+ return String(text??'').replace(/(?<![\d./])(\d+(?:\.\d+)?)(?:([–—~-])(\d+(?:\.\d+)?))?(\s*)(千克|公斤|毫升|汤匙|茶匙|大勺|小勺|克|升|个|只|根|片|瓣|勺|杯|把|条|块|kg\b|ml\b|g\b|l\b)/gi,(_,a,sep,b,space,unit)=>{
+  const x=smartQuantity(a,from,to,unit,'',true);
+  const y=sep?smartQuantity(b,from,to,unit,'',true):null;
+  return String(x)+(sep?sep+y:'')+space+unit;
+ });
 }
 export function scaleRecipe(data,to){
  const from=portionCount(data.servings),n=portionCount(to,from);
- return {...data,servings:n,ingredients:(data.ingredients||[]).map(i=>({...i,quantity:scaleAmount(i.quantity,from,n)})),seasonings:scaleRecipeText(data.seasonings,from,n),steps:(data.steps||[]).map(s=>scaleRecipeText(s,from,n))};
+ return {...data,servings:n,ingredients:(data.ingredients||[]).map(i=>({...i,quantity:smartQuantity(i.quantity,from,n,i.unit,i.name,false)})),seasonings:scaleRecipeText(data.seasonings,from,n),steps:[...(data.steps||[])]};
 }
 
 export function clipboardImages(data){

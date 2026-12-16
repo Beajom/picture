@@ -10,8 +10,8 @@ android {
         applicationId 'com.cookbookpro.kitchen'
         minSdk 26
         targetSdk 35
-        versionCode = (env['COOKBOOK_VERSION_CODE'] ?: '10010').toInteger()
-        versionName '1.2.1'
+        versionCode = (env['COOKBOOK_VERSION_CODE'] ?: '10011').toInteger()
+        versionName '1.3.0'
         buildConfigField 'String', 'RELEASE_ORIGIN', '"' + releaseHost + '"'
     }
     buildFeatures { buildConfig true }

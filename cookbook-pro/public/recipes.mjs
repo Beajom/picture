@@ -187,7 +187,7 @@ export const RECIPES=[
     ],
     "data": {
       "category": "下饭菜",
-      "cuisine": "中式家常",
+      "cuisine": "川菜",
       "servings": 2,
       "prep": 8,
       "minutes": 12,
@@ -278,7 +278,7 @@ export const RECIPES=[
     ],
     "data": {
       "category": "荤菜",
-      "cuisine": "中式家常",
+      "cuisine": "川菜",
       "servings": 2,
       "prep": 12,
       "minutes": 10,

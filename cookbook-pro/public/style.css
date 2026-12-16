@@ -19,3 +19,11 @@ dialog.recipe-sheet{width:min(880px,calc(100% - 28px));padding:0 24px 16px;max-h
 .upload-dropzone{border:2px dashed var(--border);border-radius:13px;padding:18px;background:var(--bg);display:grid;gap:9px;transition:border-color .15s,background .15s}
 .upload-dropzone:focus-visible,.upload-dropzone.dragover{outline:0;border-color:var(--green);background:var(--pale);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 14%,transparent)}
 .upload-dropzone p{margin:0;color:var(--muted);font-size:13px}.upload-picker{display:inline-flex;align-items:center;gap:8px;width:max-content;border:1px solid var(--border);border-radius:9px;background:var(--card);padding:9px 13px;cursor:pointer}.upload-picker input{max-width:230px;padding:0;border:0;background:transparent;cursor:pointer}.upload-dropzone small{line-height:1.5}
+
+.library-filters{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 18px}.library-filters select{min-width:150px;max-width:100%;flex:1}
+.library-group{margin:18px 0 24px}.library-group>.bar{border-bottom:1px solid var(--border);padding-bottom:7px}.library-group h3{margin:0}
+.cook-section{margin:18px 0;padding-top:14px;border-top:1px solid var(--border)}.cook-section h3{margin:0 0 8px}
+.cook-steps{list-style:none;padding:0;margin:0;display:grid;gap:10px}.cook-steps li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;padding:11px 0;border-bottom:1px solid var(--border);line-height:1.7}
+.cook-step-no{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pale);font-weight:700;color:var(--green)}
+.cook-actions{margin-top:18px}.cook-more{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}.cook-more summary{cursor:pointer;color:var(--muted);margin-bottom:8px}
+@media(max-width:760px){.library-filters{display:grid;grid-template-columns:1fr 1fr}.library-filters select{min-width:0}.cook-steps li{grid-template-columns:28px 1fr}}
