@@ -547,7 +547,7 @@ export function findRecipe(question,personal=[]){
 export function searchRecipes(query='',category=''){
  const q=norm(query);return RECIPES.filter(r=>(!category||r.data.category===category)&&(!q||norm([r.title,...r.aliases,...r.data.ingredients.map(i=>i.name)].join(' ')).includes(q)));
 }
-export function stockSuggestions(stock=[],personal=[]){
+export function stockSuggestions(stock=[],personal=[],hidden=new Set()){
  const names=new Set(stock.filter(x=>Number(x.data?.quantity)>0).map(x=>norm(x.title)));
- return [...personal.map(r=>({...r,personal:true})),...RECIPES].map(r=>({r,matched:(r.data.ingredients||[]).filter(i=>names.has(norm(i.name))).length,total:(r.data.ingredients||[]).length})).filter(x=>x.matched>0&&x.total>0).sort((a,b)=>b.matched/b.total-a.matched/a.total||b.matched-a.matched).slice(0,4);
+ return [...personal.map(r=>({...r,personal:true})),...RECIPES.filter(r=>!hidden.has(r.id))].map(r=>({r,matched:(r.data.ingredients||[]).filter(i=>names.has(norm(i.name))).length,total:(r.data.ingredients||[]).length})).filter(x=>x.matched>0&&x.total>0).sort((a,b)=>b.matched/b.total-a.matched/a.total||b.matched-a.matched).slice(0,4);
 }

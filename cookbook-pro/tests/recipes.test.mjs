@@ -7,7 +7,7 @@ test('recipe form and library actions exist',()=>{const s=readFileSync(new URL('
 
 test('Enshi Tujia family recipes are included with practical ingredients and steps',()=>{
  const local=RECIPES.filter(x=>x.data.cuisine==='恩施土家菜');
- assert.ok(local.length>=12);assert.ok(RECIPES.length>=112);
+ assert.equal(local.length,50);assert.equal(RECIPES.length,150);
  assert.ok(local.some(x=>x.id==='enshi-hezha'));
  assert.ok(local.some(x=>x.id==='enshi-zha-bacon'));
  assert.ok(local.some(x=>x.id==='enshi-kang-potato'));
@@ -22,3 +22,5 @@ test('family cookbook supports hiding and restoring built-in recipes per space',
  assert.ok(s.includes("kind==='enshimenu'"));
  assert.ok(s.includes("Math.min(30,Math.max(1,Number(people[1])))"));
 });
+
+test('Enshi quick filter and hidden stock suggestions',()=>{const s=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');assert.ok(s.includes("case'library-local'"));assert.ok(s.includes("case'template-restore'"));assert.ok(!stockSuggestions([{title:'老豆腐',data:{quantity:1}}],[],new Set(['tofu'])).some(x=>x.r.id==='tofu'));});
