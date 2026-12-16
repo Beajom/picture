@@ -156,7 +156,7 @@ function dayHtml(d,p,data,today){
  '<div class="study-topline"><span class="study-tiny">第 '+(d.week+1)+' 周 · 模块 '+esc(d.chapter)+'</span><span class="study-pill '+(isDone?'ok':'')+'">'+(submission.status==='passed'?'✓ AI审核通过':submission.status==='manual_reviewed'?'人工登记完成':submission.status==='submitted'?'待审核':submission.status==='failed'||submission.status==='revision'?'待修改':p.done[d.n]?'旧版已勾选（未审核）':active?'下一步学习':'待学习')+'</span></div>'+
  '<h3>'+esc(d.title)+'</h3><p class="study-day-brief"><b>今天实操：</b>'+esc(d.task)+'</p>'+ '<button type="button" class="study-expand" data-sp="focusDay" data-day="'+d.n+'">'+(expanded?'收起任务':'展开学习与作业')+' ▾</button>'+ (expanded?
  '<div class="study-day-target"><b>验收标准：</b>'+esc(d.pass)+'</div>'+
- '<div class="study-muted"><b>需要的报表：</b>'+esc(d.report)+'</div>'+
+ '<div class="study-muted"><b>需要的报表：</b>'+esc(d.report)+'</div>'+ (window.AdsPolicy2026?window.AdsPolicy2026.dayNote(d.n):'')+
  '<div class="study-related">'+ll.map(function(l){return '<button class="study-link" type="button" data-lesson="'+esc(l.id)+'">↗ '+esc(l.title)+'</button>'}).join('')+'</div>'+
  '<div class="study-row"><button type="button" class="study-action '+(isDone?'completed':'primary')+'" data-sp="openReview" data-day="'+d.n+'">'+(p.reviewOpenDay===d.n?'收起作业提交':'提交作业 / 查看审核')+'</button>'+
  '<button type="button" class="study-action" data-sp="copy" data-day="'+d.n+'">复制复盘模板</button></div>'+ (p.reviewOpenDay===d.n?window.AdsStudyAssessment.renderPanel(d,p,ctx?.user):'')+
