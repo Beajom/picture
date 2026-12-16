@@ -99,14 +99,14 @@ modal.innerHTML=`<div class="bar ${k==='recipe'?'recipe-dialog-head':''}"><h2>${
 function cookView(){
  let r=rows.find(x=>x.id===cook?.id);if(!r){toast('菜谱不存在');return}
  modal.classList.remove('recipe-sheet');let d=scaleRecipe(r.data,cook.servings);
- modal.innerHTML=\`<div class="bar"><div><small class="muted">简单做菜模式</small><h2>\${e(r.title)}</h2></div>\${btn('退出','cook-exit')}</div>
- \${field('用餐人数',input('cookServings',cook.servings,'number','id="cookServings" min="1" max="30" step="1" '+(cook.stocked?'disabled':'')))}
- <section class="cook-section"><h3>食材准备</h3>\${(d.ingredients||[]).map(x=>\`<div class="line"><span>\${e(x.name)}</span><b>\${e(x.quantity)} \${e(x.unit)}</b></div>\`).join('')||'<p class="muted">还没有填写食材。</p>'}</section>
- <section class="cook-section"><h3>调料用量</h3><p class="recipe-note">\${e(d.seasonings||'按个人口味准备')}</p></section>
- <section class="cook-section"><h3>制作步骤</h3><ol class="cook-steps">\${(d.steps||[]).map((s,i)=>\`<li><span class="cook-step-no">\${i+1}</span><div>\${e(s)}</div></li>\`).join('')||'<li>请先补充制作步骤。</li>'}</ol></section>
+ modal.innerHTML=`<div class="bar"><div><small class="muted">简单做菜模式</small><h2>${e(r.title)}</h2></div>${btn('退出','cook-exit')}</div>
+ ${field('用餐人数',input('cookServings',cook.servings,'number','id="cookServings" min="1" max="30" step="1" '+(cook.stocked?'disabled':'')))}
+ <section class="cook-section"><h3>食材准备</h3>${(d.ingredients||[]).map(x=>`<div class="line"><span>${e(x.name)}</span><b>${e(x.quantity)} ${e(x.unit)}</b></div>`).join('')||'<p class="muted">还没有填写食材。</p>'}</section>
+ <section class="cook-section"><h3>调料用量</h3><p class="recipe-note">${e(d.seasonings||'按个人口味准备')}</p></section>
+ <section class="cook-section"><h3>制作步骤</h3><ol class="cook-steps">${(d.steps||[]).map((s,i)=>`<li><span class="cook-step-no">${i+1}</span><div>${e(s)}</div></li>`).join('')||'<li>请先补充制作步骤。</li>'}</ol></section>
  <p class="muted">按食材状态判断是否熟透；调味先少放，最后尝味调整。</p>
- <div class="actions cook-actions">\${btn('完成并记录日记','finish','','primary')}</div>
- <details class="cook-more"><summary>更多操作</summary>\${btn(cook.stocked?'本次已扣减库存':'扣减本次食材库存','cook-stock')}</details>\`;
+ <div class="actions cook-actions">${btn('完成并记录日记','finish','','primary')}</div>
+ <details class="cook-more"><summary>更多操作</summary>${btn(cook.stocked?'本次已扣减库存':'扣减本次食材库存','cook-stock')}</details>`;
  if(!modal.open)modal.showModal();
 }
 async function saveCook(){if(user)await cloud.setCache(cacheKey()+':cook',{cook})}
