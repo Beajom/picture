@@ -2,27 +2,33 @@
 window.AdsEngine=(function(){
 'use strict';
 var S = {
-date:['日期','报告日期','date','report date','start date'],
+date:['日期','报告日期','date','report date','day','traffic date','start date'],
+endDate:['结束日期','end date'],
+adProduct:['广告产品','广告类型','ad product','ad product name'],
+account:['广告主账户ID','广告主账户名称','advertiser account id','advertiser account name','advertiser account'],
+campaignId:['广告活动ID','campaign id'],adgroupId:['广告组ID','ad group id'],
+advertisedAsin:['推广商品ID','被推广商品ID','广告商品ID','advertised product id','advertised asin','被推广的ASIN','广告ASIN'],
+
 portfolio:['广告组合名称','广告组合','portfolio name','portfolio'],
 campaign:['广告活动名称','活动名称','campaign name','campaign'],
 adgroup:['广告组名称','广告组','ad group name','ad group'],
 term:['客户搜索词','搜索词','customer search term','search term','search query'],
 target:['投放','定位','targeting','target','keyword'],
-match:['匹配类型','match type'],
-placement:['放置','广告位','placement','placement name'],
+match:['匹配类型','targeting match type','match type'],
+placement:['放置','广告位','placement classification','placement','placement name','广告位分类'],
 strategy:['竞价策略','bidding strategy'],
-country:['国家/地区','country'],
-currency:['货币','currency'],
+country:['国家/地区','country code','country','国家'],
+currency:['货币','currency','budget currency','货币代码','预算货币'],
 impressions:['展示量','展现量','曝光','impressions'],
 clicks:['点击量','点击','clicks'],
-spend:['花费','spend','cost'],
-sales:['7天总销售额','14天总销售额','总销售额','7 day total sales','14 day total sales','sales'],
-orders:['7天总订单数(#)','14天总订单数(#)','7天总订单数','14天总订单数','7 day total orders','14 day total orders','total orders','purchases','orders'],
+spend:['花费','spend','cost','广告花费','total cost'],
+sales:['7天总销售额','14天总销售额','总销售额','7 day total sales','14 day total sales','sales','销售额'],
+orders:['7天总订单数(#)','14天总订单数(#)','7天总订单数','14天总订单数','7 day total orders','14 day total orders','total orders','purchases','orders','购买次数','购买量','购买数'],
 units:['7天总销售量(#)','14天总销售量(#)','7天总销售量','14天总销售量','units'],
 skuSales:['7天内广告sku销售额','advertised sku sales'],
 otherSkuSales:['7天内其他sku销售额','other sku sales'],
-clickSales:['14 天内总销售额 -（点击）','14天内总销售额-（点击）','14 days total sales (click)','click-attributed sales'],
-clickOrders:['14 天内订单总量 (#) -（点击）','14天内订单总量(#)-（点击）','click-attributed orders'],
+clickSales:['14 天内总销售额 -（点击）','14天内总销售额-（点击）','14 days total sales (click)','click-attributed sales','sales (clicks)','sales from clicks','sales (click)','点击归因销售额'],
+clickOrders:['14 天内订单总量 (#) -（点击）','14天内订单总量(#)-（点击）','click-attributed orders','purchases (clicks)','purchases from clicks','purchases (click)','点击归因购买次数'],
 videoComplete:['完整视频观看次数','video complete'],
 videoFive:['5 秒观看次数','5 second views'],
 brandSearch:['14 天内品牌搜索量','brand searches'],
@@ -87,9 +93,16 @@ function extract(sheetName,matrix,filename){
  }
  if(first<0)return null;
  var kind=kindFrom(headers,sheetName,filename);
+ var unified=map.adProduct!==undefined;
+ var legacyWindow=headers.some(function(h){return /7\s*(天|day)/i.test(h)})?7:headers.some(function(h){return /14\s*(天|day)/i.test(h)})?14:null;
+ if(!unified&&!legacyWindow&&!/商品推广|品牌推广|sponsored products|sponsored brands|\bsp\b|\bsb\b/i.test(sheetName+' '+filename))return null;
+ if(unified&&(map.term!==undefined||map.target!==undefined)&&map.placement!==undefined)return {unsupported:'新版报告同时包含搜索词/投放和广告位，请分别导出，防止统计维度混用。'};
+ if(unified&&map.term===undefined&&map.target===undefined&&map.placement===undefined)return {unsupported:'请在新版报告选择搜索词/投放或广告位分类维度。'};
+ if(unified&&(map.sales===undefined||map.orders===undefined||map.date===undefined||map.currency===undefined||map.account===undefined||map.country===undefined))return {unsupported:'统一报告须包含日期、广告产品、广告主账户、国家、币种、广告活动、花费、购买次数和销售额。'};
+ if(unified&&headers.some(function(h){return /audience segment|受众细分|purchased product|已购商品|frequency group|频次组/i.test(h)}))return {unsupported:'当前工作台不合并受众、已购商品或频次组维度，请使用独立报表。'};
  if(kind.endsWith('search')&&map.term===undefined&&map.target===undefined)return null;
  if(kind.endsWith('placement')&&map.placement===undefined)return null;
- var out=[],currencies=new Set(),distinctDates=new Set();
+ var out=[],currencies=new Set(),distinctDates=new Set(),unsupportedRows=0;
  for(var j=first+1;j<matrix.length;j++){
   var line=matrix[j]||[];
   if(!line.length||!line.some(function(x){return x!==null&&x!==undefined&&x!==''}))continue;
@@ -99,9 +112,15 @@ function extract(sheetName,matrix,filename){
   if(!(spend||impressions||clicks||sales||orders))continue;
   var currency=text(line,map.currency)||'';
   var d=date(map.date===undefined?'':line[map.date]);
+  var end=date(map.endDate===undefined?'':line[map.endDate]);
+  if(end&&d&&end!==d)return {unsupported:'检测到汇总日期区间，请导出每日粒度报告，避免跨天重复计数。'};
+  var product=text(line,map.adProduct),account=text(line,map.account),country=text(line,map.country),as=text(line,map.advertisedAsin).toUpperCase();
+  var family=/^(sponsored products|商品推广|sp)$/i.test(product)?'sp':/^(sponsored brands|品牌推广|sb)$/i.test(product)?'sb':'';
+  if(unified&&(!family||!account||!country||!currency||!d)){unsupportedRows++;continue;}
+  var rowKind=unified?family+'_'+(map.placement!==undefined?'placement':'search'):kind;
   if(currency)currencies.add(currency);if(d)distinctDates.add(d);
   out.push({
-    date:d,rawDate:map.date===undefined?'':String(line[map.date]??''),portfolio:text(line,map.portfolio),campaign:campaign,adgroup:text(line,map.adgroup),
+    date:d,_rowKind:rowKind,_account:account,_campaignId:text(line,map.campaignId),_adgroupId:text(line,map.adgroupId),_asin:/^[A-Z0-9]{10}$/.test(as)?as:'',_unified:unified,rawDate:map.date===undefined?'':String(line[map.date]??''),portfolio:text(line,map.portfolio),campaign:campaign,adgroup:text(line,map.adgroup),
     term:term,target:text(line,map.target),match:text(line,map.match),placement:p,
     strategy:text(line,map.strategy),country:text(line,map.country),currency:currency,
     impressions:impressions,clicks:clicks,spend:spend,sales:sales,orders:orders,units:num(line,map.units),
@@ -111,7 +130,7 @@ function extract(sheetName,matrix,filename){
     brandSearch:num(line,map.brandSearch),newBrandOrders:num(line,map.newBrandOrders),newBrandSales:num(line,map.newBrandSales)
   });
  }
- return {sheet:sheetName,kind:kind,headers:headers,rows:out,attr:kind.startsWith('sb')?'14天总归因':'7天总归因',currencies:Array.from(currencies),dateCount:distinctDates.size};
+ return {sheet:sheetName,kind:kind,headers:headers,rows:out,unified:unified,unsupportedRows:unsupportedRows,attr:unified?'统一报告 · 标准归因（以导出设置为准）':kind.startsWith('sb')?'14天总归因':'7天总归因',currencies:Array.from(currencies),dateCount:distinctDates.size};
 }
 function fromWorkbook(book,filename){
  var result={datasets:[],warnings:[],recognized:[]};
@@ -121,6 +140,8 @@ function fromWorkbook(book,filename){
   if(/透视表|pivot\s*table/i.test(name)){result.recognized.push(name+'（透视结果页跳过，防止重复计数）');return}
   var found=extract(name,matrix,filename);
   if(!found)return;
+  if(found.unsupported){result.warnings.push(name+'：'+found.unsupported);return;}
+  if(found.unsupportedRows)result.warnings.push(name+'：隔离 '+found.unsupportedRows+' 行不支持的广告类型或缺失账户/国家/日期/币种记录。');
   var dates=found.rows.map(function(r){return r.date}).filter(Boolean).sort();
   var range=dates.length?dates[0]+' 至 '+dates[dates.length-1]:'未识别出日期';
   result.recognized.push(name+'（'+found.kind+'，'+found.rows.length+'行，日期：'+range+'）');
@@ -131,10 +152,15 @@ function fromWorkbook(book,filename){
     if(invalid.length)result.warnings.push(name+'：'+invalid.length+'行日期无法识别，其他行可参与日期分析。示例：'+String(invalid[0].rawDate||'空白'))}
   found.file=filename;found.importedAt=new Date().toISOString();
   found.id='ad_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
-  result.datasets.push(found);
+  splitUnified(found).forEach(function(d){result.datasets.push(d)});
  });
  if(!result.datasets.length&&!result.warnings.length)result.warnings.push('没有识别到 SP/SB 搜索词或广告位原始报告。请检查是否导入了透视结果页，而不是原始报告。');
  return result;
+}
+function splitUnified(d){
+ if(!d.unified)return [d];
+ var groups=new Map();d.rows.forEach(function(r){var k=[r._rowKind,r._account,r.country,r.currency].join('|');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});
+ return Array.from(groups.entries()).map(function(e,i){var rows=e[1],r=rows[0];return Object.assign({},d,{id:d.id+'_'+i,kind:r._rowKind,scope:e[0],rows:rows,currencies:[r.currency],dateCount:new Set(rows.map(function(x){return x.date})).size,attr:'统一报告 · '+r._account+' / '+r.country+' / '+r.currency+' · 标准归因'})});
 }
 function fromCSV(raw,filename){
  var lines=[],row=[],cur='',quotes=false;
@@ -147,8 +173,9 @@ function fromCSV(raw,filename){
  }
  if(cur||row.length){row.push(cur);lines.push(row)}
  var f=extract(filename,lines,filename);
- return {datasets:f&&f.rows.length?[Object.assign(f,{id:'ad_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),file:filename,importedAt:new Date().toISOString()})]:[],
-  warnings:f?(f.rows.length?[]:['报告只有表头，没有可分析的数据行']):['无法识别报告字段'],recognized:f?[filename+'（'+f.kind+'）']:[]};
+ if(f&&f.unsupported)return {datasets:[],warnings:[f.unsupported],recognized:[]};
+ var ds=f&&f.rows.length?splitUnified(Object.assign(f,{id:'ad_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),file:filename,importedAt:new Date().toISOString()})):[];
+ return {datasets:ds,warnings:f?(f.rows.length?(f.unsupportedRows?['已隔离 '+f.unsupportedRows+' 行缺失字段或不支持类型']:[]):['报告没有可分析的数据行']):['无法识别报告字段，请选择 SP/SB 单日搜索词或广告位报表'],recognized:f?[filename+'（'+ds.length+' 个独立报表范围）']:[]};
 }
 function sum(rows){return rows.reduce(function(o,r){['spend','sales','clicks','impressions','orders','units','skuSales','otherSkuSales','clickSales','clickOrders','videoComplete','videoFive','newBrandOrders','newBrandSales','brandSearch'].forEach(function(k){o[k]=(o[k]||0)+(Number(r[k])||0)});return o},{})}
 function div(a,b){return b>0?a/b:null}
@@ -165,7 +192,7 @@ function unique(rows){
  // Deduplicate overlapping daily report snapshots, never combine search and placement views.
  var keys=new Map(),duplicates=0,ambiguous=0;
  rows.forEach(function(r,i){
-  var k=[r.date,r.country,r.portfolio,r.campaign,r.adgroup,r.term,r.target,r.match,r.placement,r.currency,r._asin].join('\u0001');
+  var k=[r.date,r.country,r._account,r.portfolio,r._campaignId||r.campaign,r._adgroupId||r.adgroup,r.term,r.target,r.match,r.placement,r.currency,r._asin].join('\u0001');
   if(!r.date){k+='\u0001unknown_'+i;ambiguous++}
   if(keys.has(k))duplicates++;
   keys.set(k,r);
