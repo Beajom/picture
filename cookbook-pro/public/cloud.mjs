@@ -19,3 +19,49 @@ export async function signed(path){let d=await request('/storage/v1/object/sign/
 function open(){return new Promise((res,rej)=>{let r=indexedDB.open('cookbook-pro-cache-v2',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 export async function getCache(k){let d=await open();return new Promise((res,rej)=>{let tx=d.transaction('kv'),r=tx.objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);tx.oncomplete=()=>d.close()})}
 export async function setCache(k,v){let d=await open();return new Promise((res,rej)=>{let tx=d.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>{d.close();res()};tx.onerror=()=>rej(tx.error)})}
+
+
+// Supabase Realtime: push invalidation for records and household membership.
+// The existing periodic sync remains as a recovery path when WebSocket is unavailable.
+export function subscribeRealtime(onChange=()=>{},onState=()=>{}){
+ let stopped=false,socket=null,retryTimer=null,heartbeatTimer=null,authTimer=null,retryMs=1000,ref=0;
+ const topics=['cb_records','cb_households','cb_members'].map(table=>({table,topic:'realtime:public:'+table,joinRef:null}));
+ const send=(message)=>{if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message))};
+ const connect=async()=>{
+  if(stopped)return;
+  try{
+   const access=await token();
+   const host=new URL(URL_BASE).host;
+   socket=new WebSocket('wss://'+host+'/realtime/v1/websocket?apikey='+encodeURIComponent(KEY)+'&vsn=1.0.0');
+   socket.onopen=()=>{
+    if(stopped){socket.close();return}
+    retryMs=1000;onState('实时同步已连接');
+    for(const item of topics){
+     const id=String(++ref);item.joinRef=id;
+     send({topic:item.topic,event:'phx_join',payload:{config:{broadcast:{ack:false,self:false},presence:{key:''},postgres_changes:[{event:'*',schema:'public',table:item.table}]},access_token:access},ref:id,join_ref:id});
+    }
+   };
+   socket.onmessage=(event)=>{
+    let message;try{message=JSON.parse(event.data)}catch{return}
+    if(message.event==='postgres_changes'&&topics.some(x=>x.topic===message.topic)){onChange(message);return}
+    if(message.event==='phx_reply'&&message.payload?.status==='error'){onState('实时订阅异常，正在重连')}
+   };
+   socket.onerror=()=>onState('实时连接中断，定时同步继续工作');
+   socket.onclose=()=>{
+    clearInterval(heartbeatTimer);clearInterval(authTimer);
+    if(stopped)return;
+    onState('实时连接断开，正在重连');
+    retryTimer=setTimeout(connect,retryMs);retryMs=Math.min(retryMs*2,30000);
+   };
+   heartbeatTimer=setInterval(()=>send({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++ref)}),25000);
+   authTimer=setInterval(async()=>{try{const fresh=await token();for(const item of topics)send({topic:item.topic,event:'access_token',payload:{access_token:fresh},ref:String(++ref),join_ref:item.joinRef})}catch{onState('登录状态需要刷新，请重新连接')}},30000);
+  }catch(error){onState('实时连接不可用，定时同步继续工作');retryTimer=setTimeout(connect,retryMs);retryMs=Math.min(retryMs*2,30000)}
+ };
+ connect();
+ return ()=>{
+  stopped=true;clearTimeout(retryTimer);clearInterval(heartbeatTimer);clearInterval(authTimer);
+  for(const item of topics)send({topic:item.topic,event:'phx_leave',payload:{},ref:String(++ref),join_ref:item.joinRef});
+  try{socket?.close(1000,'client stopped')}catch{}
+  socket=null;
+ };
+}
