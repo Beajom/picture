@@ -36,7 +36,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/cookbook-run.json"
           python3 -c 'import json,os,pathlib,re; d=json.load(open(os.environ["RUNNER_TEMP"]+"/cookbook-run.json")); assert d["path"]==".github/workflows/cookbook-pro-release.yml" and d["head_repository"]["full_name"]==os.environ["GITHUB_REPOSITORY"] and d["head_branch"]=="main" and d["event"] in ("push","workflow_dispatch") and d["conclusion"]=="success"; s=d["head_sha"]; assert re.fullmatch("[a-f0-9]{40}",s); pathlib.Path(os.environ["RUNNER_TEMP"]+"/cookbook-run-sha").write_text(s)'
           RUN_SHA="$(cat "$RUNNER_TEMP/cookbook-run-sha")"
-          git diff --quiet "$RUN_SHA" HEAD -- cookbook-pro .github/workflows/cookbook-pro-release.yml
+          if ! git diff --quiet "$RUN_SHA" HEAD -- cookbook-pro .github/workflows/cookbook-pro-release.yml; then echo "Superseded build; no publication"; echo "COOKBOOK_SIGNED_READY=false" >> "$GITHUB_ENV"; exit 0; fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" > "$RUNNER_TEMP/cookbook-jobs.json"
           ANDROID_RESULT="$(python3 -c 'import json,os; j=json.load(open(os.environ["RUNNER_TEMP"]+"/cookbook-jobs.json")); x=next((x for x in j["jobs"] if x["name"]=="android"),None); print(x["conclusion"] if x else "missing")')"
           if [ "$ANDROID_RESULT" = "skipped" ]; then
@@ -44,10 +44,12 @@ jobs:
             echo "No dedicated signing secret was configured; production APK publication skipped."
             exit 0
           fi
+          test "$ANDROID_RESULT" = "success"
           gh run download "$RUN_ID" -n cookbook-android-candidate -D "$RUNNER_TEMP/cookbook-candidate"
           ARTIFACT_DIR="$(find "$RUNNER_TEMP/cookbook-candidate" -type f \( -name 'CookBook-Pro-preview.apk' -o -name 'CookBook-Pro-candidate.apk' \) -printf '%h\n' | head -n 1)"
           test -n "$ARTIFACT_DIR"
           cd "$ARTIFACT_DIR"
+          echo "COOKBOOK_CANDIDATE_APK=$ARTIFACT_DIR/CookBook-Pro-candidate.apk" >> "$GITHUB_ENV"
           if [ -f CookBook-Pro-preview.apk ]; then
             echo "COOKBOOK_SIGNED_READY=false" >> "$GITHUB_ENV"
             echo "Isolated preview: deliberately excluded from production update feed."
@@ -85,7 +87,7 @@ jobs:
           test "$COOKBOOK_EXISTING_WORKER" = true
           node scripts/preserve-release.mjs "$COOKBOOK_RELEASE_ORIGIN"
           node --input-type=module -e 'import {existsSync,readFileSync} from "node:fs"; import {VERSION} from "./public/core.mjs"; if(VERSION!==process.env.COOKBOOK_VERSION_NAME)throw Error("version mismatch"); if(existsSync("public/android-release.json") && Number(JSON.parse(readFileSync("public/android-release.json")).versionCode)>=Number(process.env.COOKBOOK_VERSION_CODE))throw Error("versionCode must increase; do not replace existing release");'
-          cp "$RUNNER_TEMP/cookbook-candidate/CookBook-Pro-candidate.apk" "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk"
+          cp "$COOKBOOK_CANDIDATE_APK" "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk"
           node scripts/release-manifest.mjs "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" "$COOKBOOK_VERSION_CODE"
       - name: Publish only the independent Worker with the verified beta APK
         if: env.COOKBOOK_SIGNED_READY == 'true'
