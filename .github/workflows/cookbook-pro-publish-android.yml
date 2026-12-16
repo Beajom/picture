@@ -1,0 +1,100 @@
+name: CookBook Pro publish independently signed Android beta
+on:
+  workflow_run:
+    workflows: ["CookBook Pro independent release"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Successful independent CookBook Pro build run ID"
+        required: true
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: cookbook-pro-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate independent build provenance and retrieve candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/cookbook-run.json"
+          python3 -c 'import json,os,pathlib,re; d=json.load(open(os.environ["RUNNER_TEMP"]+"/cookbook-run.json")); assert d["path"]==".github/workflows/cookbook-pro-release.yml" and d["head_repository"]["full_name"]==os.environ["GITHUB_REPOSITORY"] and d["head_branch"]=="main" and d["event"] in ("push","workflow_dispatch") and d["conclusion"]=="success"; s=d["head_sha"]; assert re.fullmatch("[a-f0-9]{40}",s); pathlib.Path(os.environ["RUNNER_TEMP"]+"/cookbook-run-sha").write_text(s)'
+          RUN_SHA="$(cat "$RUNNER_TEMP/cookbook-run-sha")"
+          git diff --quiet "$RUN_SHA" HEAD -- cookbook-pro .github/workflows/cookbook-pro-release.yml
+          gh run download "$RUN_ID" -n cookbook-android-candidate -D "$RUNNER_TEMP/cookbook-candidate"
+          cd "$RUNNER_TEMP/cookbook-candidate"
+          if [ -f CookBook-Pro-preview.apk ]; then
+            echo "COOKBOOK_SIGNED_READY=false" >> "$GITHUB_ENV"
+            echo "Isolated preview: deliberately excluded from production update feed."
+            exit 0
+          fi
+          test -f CookBook-Pro-candidate.apk
+          sha256sum -c SHA256.txt
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BT="$SDK/build-tools/35.0.0"
+          test -x "$BT/apksigner" && test -x "$BT/aapt2"
+          "$BT/apksigner" verify --verbose --print-certs CookBook-Pro-candidate.apk > "$RUNNER_TEMP/cookbook-certs.txt"
+          CERT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/cookbook-certs.txt")
+          test "$CERT" = "beb9a13d272f201e93c1fd92dc6c9045dd0b7cb2ed4761016b7f1af562a21bf0"
+          "$BT/aapt2" dump badging CookBook-Pro-candidate.apk > "$RUNNER_TEMP/cookbook-badging.txt"
+          python3 -c 'import re,os,pathlib; s=pathlib.Path(os.environ["RUNNER_TEMP"]+"/cookbook-badging.txt").read_text(); m=re.search(r"package: name=\x27com\.cookbookpro\.kitchen\x27 versionCode=\x27([0-9]+)\x27 versionName=\x27([^\x27]+)\x27",s); assert m; pathlib.Path(os.environ["GITHUB_ENV"]).open("a").write("COOKBOOK_VERSION_CODE="+m[1]+"\nCOOKBOOK_VERSION_NAME="+m[2]+"\nCOOKBOOK_SIGNED_READY=true\n")'
+      - name: Confirm independent Worker and preserve previous release
+        if: env.COOKBOOK_SIGNED_READY == 'true'
+        working-directory: cookbook-pro
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/check-deploy-account.mjs
+      - name: Generate monotonic update metadata
+        if: env.COOKBOOK_SIGNED_READY == 'true'
+        working-directory: cookbook-pro
+        run: |
+          set -euo pipefail
+          test "$COOKBOOK_EXISTING_WORKER" = true
+          node scripts/preserve-release.mjs "$COOKBOOK_RELEASE_ORIGIN"
+          node --input-type=module -e 'import {existsSync,readFileSync} from "node:fs"; import {VERSION} from "./public/core.mjs"; if(VERSION!==process.env.COOKBOOK_VERSION_NAME)throw Error("version mismatch"); if(existsSync("public/android-release.json") && Number(JSON.parse(readFileSync("public/android-release.json")).versionCode)>=Number(process.env.COOKBOOK_VERSION_CODE))throw Error("versionCode must increase; do not replace existing release");'
+          cp "$RUNNER_TEMP/cookbook-candidate/CookBook-Pro-candidate.apk" "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk"
+          node scripts/release-manifest.mjs "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" "$COOKBOOK_VERSION_CODE"
+      - name: Publish only the independent Worker with the verified beta APK
+        if: env.COOKBOOK_SIGNED_READY == 'true'
+        working-directory: cookbook-pro
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.50.0 deploy --config wrangler.jsonc --no-x-provision
+      - name: Verify actual online APK and update manifest
+        if: env.COOKBOOK_SIGNED_READY == 'true'
+        working-directory: cookbook-pro
+        run: |
+          set -euo pipefail
+          curl -fsS "$COOKBOOK_RELEASE_ORIGIN/android-release.json" -o "$RUNNER_TEMP/cookbook-live.json"
+          cmp public/android-release.json "$RUNNER_TEMP/cookbook-live.json"
+          curl -fsS "$COOKBOOK_RELEASE_ORIGIN/releases/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" -o "$RUNNER_TEMP/cookbook-live.apk"
+          cmp "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" "$RUNNER_TEMP/cookbook-live.apk"
+          echo "Verified install page: $COOKBOOK_RELEASE_ORIGIN/install.html" >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive separately signed beta in GitHub Releases
+        if: env.COOKBOOK_SIGNED_READY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="cookbook-pro-v$COOKBOOK_VERSION_CODE"
+          RUN_SHA="$(cat "$RUNNER_TEMP/cookbook-run-sha")"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$RUNNER_TEMP/CookBook-Pro-$COOKBOOK_VERSION_CODE.apk" cookbook-pro/public/android-release.json --target "$RUN_SHA" --title "CookBook Pro $COOKBOOK_VERSION_NAME (signed beta)" --notes "Independent Android beta. Same signing certificate for subsequent upgrades. Full real-device and multi-device acceptance is still required." --prerelease --latest=false
+          fi
