@@ -37,6 +37,13 @@ jobs:
           python3 -c 'import json,os,pathlib,re; d=json.load(open(os.environ["RUNNER_TEMP"]+"/cookbook-run.json")); assert d["path"]==".github/workflows/cookbook-pro-release.yml" and d["head_repository"]["full_name"]==os.environ["GITHUB_REPOSITORY"] and d["head_branch"]=="main" and d["event"] in ("push","workflow_dispatch") and d["conclusion"]=="success"; s=d["head_sha"]; assert re.fullmatch("[a-f0-9]{40}",s); pathlib.Path(os.environ["RUNNER_TEMP"]+"/cookbook-run-sha").write_text(s)'
           RUN_SHA="$(cat "$RUNNER_TEMP/cookbook-run-sha")"
           git diff --quiet "$RUN_SHA" HEAD -- cookbook-pro .github/workflows/cookbook-pro-release.yml
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" > "$RUNNER_TEMP/cookbook-jobs.json"
+          ANDROID_RESULT="$(python3 -c 'import json,os; j=json.load(open(os.environ["RUNNER_TEMP"]+"/cookbook-jobs.json")); x=next((x for x in j["jobs"] if x["name"]=="android"),None); print(x["conclusion"] if x else "missing")')"
+          if [ "$ANDROID_RESULT" = "skipped" ]; then
+            echo "COOKBOOK_SIGNED_READY=false" >> "$GITHUB_ENV"
+            echo "No dedicated signing secret was configured; production APK publication skipped."
+            exit 0
+          fi
           gh run download "$RUN_ID" -n cookbook-android-candidate -D "$RUNNER_TEMP/cookbook-candidate"
           cd "$RUNNER_TEMP/cookbook-candidate"
           if [ -f CookBook-Pro-preview.apk ]; then
