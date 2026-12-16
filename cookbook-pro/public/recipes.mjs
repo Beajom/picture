@@ -1,3 +1,4 @@
+import {EXTRA_RECIPES} from './extra-recipes.mjs';
 export const RECIPES=[
   {
     "id": "tofu",
@@ -532,6 +533,7 @@ export const RECIPES=[
       "templateId": "rice"
     }
   }
+  ...EXTRA_RECIPES
 ];
 
 export const norm=s=>String(s??'').replace(/[\s，。！？、,.!?：:]/g,'').toLowerCase();
