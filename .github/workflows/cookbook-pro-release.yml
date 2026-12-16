@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Build independently signed candidate or isolated test APK
+      - name: Build CookBook Pro with dedicated permanent signing certificate
         working-directory: cookbook-pro
         env:
           COOKBOOK_SIGNING_CONFIG: ${{ secrets.COOKBOOK_SIGNING_CONFIG }}
@@ -90,21 +90,10 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           export COOKBOOK_KEYSTORE="$RUNNER_TEMP/cookbook-release.jks"
           trap 'rm -f "$COOKBOOK_KEYSTORE" "$RUNNER_TEMP/cookbook-signing.env"' EXIT
-          MODE=preview
-          if [ -n "$COOKBOOK_SIGNING_CONFIG" ]; then
-            python3 scripts/prepare-ci-signing.py
-            source "$RUNNER_TEMP/cookbook-signing.env"
-            MODE=candidate
-          else
-            export COOKBOOK_STORE_PASSWORD="$(openssl rand -hex 24)"
-            export COOKBOOK_KEY_PASSWORD="$COOKBOOK_STORE_PASSWORD"
-            export COOKBOOK_KEY_ALIAS=cookbook-preview
-            echo "::add-mask::$COOKBOOK_STORE_PASSWORD"
-            keytool -genkeypair -keystore "$COOKBOOK_KEYSTORE" -storetype PKCS12 -storepass:env COOKBOOK_STORE_PASSWORD -keypass:env COOKBOOK_KEY_PASSWORD -alias "$COOKBOOK_KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=CookBook Pro temporary preview' -noprompt
-            sed -i "s/applicationId 'com.cookbookpro.kitchen'/applicationId 'com.cookbookpro.kitchen.preview'/" android/app/build.gradle
-            sed -i 's/android:label="我的厨房"/android:label="我的厨房 测试版"/' android/app/src/main/AndroidManifest.xml
-            sed -i "s/versionName '1.0.0'/versionName '1.0.0-preview.5'/" android/app/build.gradle
-          fi
+          test -n "$COOKBOOK_SIGNING_CONFIG" || { echo "Dedicated signing secret missing"; exit 1; }
+          python3 scripts/prepare-ci-signing.py
+          source "$RUNNER_TEMP/cookbook-signing.env"
+          MODE=candidate
           unset COOKBOOK_SIGNING_CONFIG
           chmod 600 "$COOKBOOK_KEYSTORE"
           node scripts/prepare-native.mjs
@@ -122,7 +111,9 @@ jobs:
           (cd "$RUNNER_TEMP"; printf '%s  gradle.zip\n' "$(cat gradle.sha256)" | sha256sum -c -; unzip -q gradle.zip)
           "$RUNNER_TEMP/gradle-8.9/bin/gradle" -p android assembleRelease
           APK=android/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/cookbook-cert.txt"
+          CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/cookbook-cert.txt")"
+          test "$CERT" = "beb9a13d272f201e93c1fd92dc6c9045dd0b7cb2ed4761016b7f1af562a21bf0"
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | head -n 8
           mkdir -p output
           cp "$APK" "output/CookBook-Pro-$MODE.apk"
