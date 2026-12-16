@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cookbook-pro-release-v1
+  group: cookbook-pro-release-hotfix-101
   cancel-in-progress: false
 jobs:
   verify:
