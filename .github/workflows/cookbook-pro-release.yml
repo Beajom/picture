@@ -15,6 +15,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      signing_ready: ${{ steps.signing.outputs.ready }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -22,6 +24,12 @@ jobs:
       - name: Validate only the independent app
         working-directory: cookbook-pro
         run: npm run check && npm test
+      - name: Detect dedicated signing secret without exposing it
+        id: signing
+        env:
+          COOKBOOK_SIGNING_CONFIG: ${{ secrets.COOKBOOK_SIGNING_CONFIG }}
+        run: |
+          if [ -n "$COOKBOOK_SIGNING_CONFIG" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "ready=false" >> "$GITHUB_OUTPUT"; fi
   web:
     needs: verify
     runs-on: ubuntu-latest
@@ -63,6 +71,7 @@ jobs:
           echo "CookBook Pro 1.0.0 web deployment verified: $COOKBOOK_RELEASE_ORIGIN" >> "$GITHUB_STEP_SUMMARY"
   android:
     needs: verify
+    if: needs.verify.outputs.signing_ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
