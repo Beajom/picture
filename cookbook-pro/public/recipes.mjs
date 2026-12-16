@@ -532,7 +532,7 @@ export const RECIPES=[
       "tags": "内置菜谱",
       "templateId": "rice"
     }
-  }
+  },
   ...EXTRA_RECIPES
 ];
 
