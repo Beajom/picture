@@ -22,17 +22,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Check and prepare generated cover archive
+      - name: Validate bundled recipe covers
         id: covers
         working-directory: cookbook-pro
         run: |
-          if [ -f CookBook-Pro-10-covers-web.zip ]; then
-            python3 scripts/prepare-covers.py
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo 'Cover archive not uploaded; keeping existing deployment.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          python3 scripts/prepare-covers.py
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Validate only the independent app
         working-directory: cookbook-pro
         run: npm run check && npm test
