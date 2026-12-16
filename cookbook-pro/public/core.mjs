@@ -1,4 +1,4 @@
-export const VERSION='1.1.1';
+export const VERSION='1.2.0';
 export const CATEGORIES='家常菜 下饭菜 早餐 荤菜 素菜 凉菜 汤类 海鲜 主食 面食 炖菜 烧烤 空气炸锅 电饭煲 烤箱料理 减脂餐 快手菜 甜品 饮品 宴客菜 年夜饭 其他'.split(' ');
 export const today=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const uid=()=>crypto.randomUUID();
@@ -42,4 +42,18 @@ export function parseRecipeText(text){
  result.seasonings=seasonings.join('\n');
  result.notes=notes.join('\n');
  return result;
+}
+
+export function portionCount(value,fallback=2){
+ const n=Number(value);return Number.isInteger(n)&&n>=1&&n<=30?n:fallback;
+}
+export function scaleAmount(amount,from,to){return Math.round(Number(amount)*portionCount(to)/portionCount(from)*1000)/1000}
+export function scaleRecipeText(text,from,to){
+ if(portionCount(from)===portionCount(to))return String(text??'');
+ // Scale explicit ingredient/seasoning measures, never cooking time, temperature, or thickness.
+ return String(text??'').replace(/(?<![\d./])(\d+(?:\.\d+)?)(?:([–—~-])(\d+(?:\.\d+)?))?(\s*)(千克|公斤|毫升|汤匙|茶匙|大勺|小勺|克|升|个|只|根|片|瓣|勺|杯|把|条|块|kg\b|ml\b|g\b|l\b)/gi,(_,a,sep,b,space,unit)=>String(scaleAmount(a,from,to))+(sep?sep+scaleAmount(b,from,to):'')+space+unit);
+}
+export function scaleRecipe(data,to){
+ const from=portionCount(data.servings),n=portionCount(to,from);
+ return {...data,servings:n,ingredients:(data.ingredients||[]).map(i=>({...i,quantity:scaleAmount(i.quantity,from,n)})),seasonings:scaleRecipeText(data.seasonings,from,n),steps:(data.steps||[]).map(s=>scaleRecipeText(s,from,n))};
 }
