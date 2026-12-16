@@ -28,7 +28,7 @@ test('AI 厨师模板插值正常渲染，快捷问题有真实输入框',()=>{
  const source=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');
  const match=source.match(/function ai\(\)\{return `([\s\S]*?)`\}\nfunction family/);
  assert.ok(match,'AI 厨师模板存在');
- assert.ok(match[1].includes("${field('你的问题',area('question','',5))}"));
+ assert.ok(match[1].includes("${field('菜名或厨房问题',area('question',chefQuestion,3))}"));
  assert.ok(match[1].includes("${btn('语音输入','voice','#ask [name=question]')}"));
  assert.ok(!match[1].includes("\\${field("),'不得把模板插值显示为普通文本');
  assert.match(source,/const target=document\.querySelector\('#ask \[name="question"\]'\);if\(!target\)/);
