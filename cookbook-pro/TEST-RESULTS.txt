@@ -1,9 +1,13 @@
-CookBook Pro V1.0-preview.4 — actual checks
-PASS npm run check: JavaScript syntax for app/cloud/core/update/worker/installer/local server/deployment scripts (core is loaded by unit tests).
-PASS npm test: 20/20 (8 core business cases, 5 version ordering, 7 Worker security/HTTP tests).
-PASS prepare-native smoke: native-only CSP contains configured fixture origin; web CSP remains unchanged; no release manifest included; generated fixture assets removed.
-PASS local HTTP: /, /install.html, /version.json, /sw.js return 200; /android-release.json returns 404 before actual release; /api/chef returns honest disabled-model error.
-NOT RUN Cloudflare remote deployment; Wrangler cannot be authenticated in current environment.
-NOT RUN GitHub remote CI; existing Beajom/picture repo is public, accessible; independent repository creation/transfer not performed.
-NOT RUN Android SDK compilation, fixed certificate signing, device installation and upgrade; no APK was generated.
-NOT RUN full browser/device E2E, actual Auth/Storage/cross-device sync, AI inference, iOS build. Prior database migration/permissions tests remain prior results; this turn did not modify the database.
+CookBook Pro V1.0.0 核心正式版 — 自动化与部署验收记录
+
+PASS GitHub Actions JavaScript syntax check: public/app.mjs、public/cloud.mjs、public/sw.js、public/update.mjs、worker/index.mjs、installer、server 和发布脚本。
+PASS npm test: 23/23（0 failed）。包括食材解析、库存计算、离线队列/版本更新、中文菜谱导入、Realtime 订阅消息、Worker 来源校验、AI 默认关闭、APK 更新清单等。
+PASS Supabase project status: ACTIVE_HEALTHY，独立项目 xzgdkynnbwwrtwfhhxgy，region ap-northeast-1。
+PASS Supabase schema/security inspection: cb_* 业务表均启用 RLS；图片桶 cookbook-media 为私有桶；Realtime publication 包含 cb_records、cb_households、cb_members；家庭/邀请码外键索引已补充。
+PASS Cloudflare Worker remote deploy: cookbook-pro-cloud，version 1.0.0，Worker deployment ID 905871af-da77-4fbc-aca2-7b82e15d0344；GitHub Actions 远程访问检查通过。
+PASS AI endpoint: 默认关闭时返回 503，自动化测试确认不会调用外部模型，不产生模型费用。
+PASS Android preview build: 之前的临时测试 APK 构建成功，apksigner v2 验证通过；临时签名/测试包名不能用于正式覆盖升级。
+PENDING Android stable signed release: 已生成独立 CookBook Pro 签名文件，证书指纹与发布工作流固定指纹匹配；仓库 Secret COOKBOOK_SIGNING_CONFIG 尚未由仓库所有者设置，因此未生成/发布正式固定签名 APK。
+NOT RUN Real-device E2E: 尚未在用户真实 Android/iPhone/电脑上验证首次注册、邮件验证、图片上传、双设备数据同步、家庭成员权限、离线冲突恢复和正式覆盖更新。
+NOT AVAILABLE in this core release: 原始需求中的截图/PDF OCR、社交平台链接自动读取、图片食材识别、付费 AI 多模态/菜单生成、原生生物识别、原生 iOS IPA、自动云端备份。AI 保持关闭，需先确认模型预算后才能启用。
+SECURITY WARN: Supabase Auth leaked-password protection 仍关闭；可在 Auth 安全设置启用，是否受套餐限制/产生费用需先确认。当前不擅自升级套餐。
