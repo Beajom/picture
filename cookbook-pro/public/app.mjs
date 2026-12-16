@@ -68,7 +68,7 @@ function askLocal(q){
  const hidden=hiddenTemplateIds();
  let r=findRecipe(q,list('recipe'));
  if(r&&!r.personal&&hidden.has(r.id))r=null;
- const people=String(q).match(/(\\d{1,2})\\s*个人/);
+ const people=String(q).match(/(\d{1,2})\s*个人/);
  if(r)chefResult={kind:'recipe',id:r.id,personal:!!r.personal};
  else if(people&&/(准备|安排|招待|一桌|聚餐|菜|饭|菜单)/.test(q))chefResult={kind:'enshimenu',servings:Math.min(30,Math.max(1,Number(people[1])))};
  else if(/恩施|土家/.test(q)&&/(菜|推荐|菜单|吃什么|家常)/.test(q))chefResult={kind:'enshimenu',servings:4};
