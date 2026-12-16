@@ -1,0 +1,122 @@
+name: CookBook Pro independent release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cookbook-pro/**'
+      - '.github/workflows/cookbook-pro-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cookbook-pro-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate only the independent app
+        working-directory: cookbook-pro
+        run: npm run check && npm test
+  web:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify authorized account and independent Worker
+        working-directory: cookbook-pro
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/check-deploy-account.mjs
+      - name: Preserve previously published APK if this is an existing release
+        working-directory: cookbook-pro
+        run: |
+          if [ "$COOKBOOK_EXISTING_WORKER" = "true" ]; then
+            node scripts/preserve-release.mjs "$COOKBOOK_RELEASE_ORIGIN"
+          fi
+      - name: Deploy only cookbook-pro-cloud
+        working-directory: cookbook-pro
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.50.0 deploy --config wrangler.jsonc --no-x-provision
+      - name: Verify live application and disabled AI
+        working-directory: cookbook-pro
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$COOKBOOK_RELEASE_ORIGIN/?check=$i" | grep -Fq 'CookBook Pro' && curl -fsS "$COOKBOOK_RELEASE_ORIGIN/version.json?check=$i" | grep -Fq '1.0.0-preview.4'; then
+              break
+            fi
+            test "$i" != 6
+            sleep 5
+          done
+          test "$(curl -sS -o /tmp/cookbook-ai.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$COOKBOOK_RELEASE_ORIGIN/api/chef")" = 503
+          echo "Web preview verified: $COOKBOOK_RELEASE_ORIGIN" >> "$GITHUB_STEP_SUMMARY"
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build independently signed candidate or isolated test APK
+        working-directory: cookbook-pro
+        env:
+          COOKBOOK_SIGNING_CONFIG: ${{ secrets.COOKBOOK_SIGNING_CONFIG }}
+          COOKBOOK_RELEASE_ORIGIN: https://cookbook-pro-cloud.chongyu0502.workers.dev
+          COOKBOOK_VERSION_CODE: '10004'
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export COOKBOOK_KEYSTORE="$RUNNER_TEMP/cookbook-release.jks"
+          trap 'rm -f "$COOKBOOK_KEYSTORE" "$RUNNER_TEMP/cookbook-signing.env"' EXIT
+          MODE=preview
+          if [ -n "$COOKBOOK_SIGNING_CONFIG" ]; then
+            python3 scripts/prepare-ci-signing.py
+            source "$RUNNER_TEMP/cookbook-signing.env"
+            MODE=candidate
+          else
+            export COOKBOOK_STORE_PASSWORD="$(openssl rand -hex 24)"
+            export COOKBOOK_KEY_PASSWORD="$COOKBOOK_STORE_PASSWORD"
+            export COOKBOOK_KEY_ALIAS=cookbook-preview
+            echo "::add-mask::$COOKBOOK_STORE_PASSWORD"
+            keytool -genkeypair -keystore "$COOKBOOK_KEYSTORE" -storetype PKCS12 -storepass:env COOKBOOK_STORE_PASSWORD -keypass:env COOKBOOK_KEY_PASSWORD -alias "$COOKBOOK_KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=CookBook Pro temporary preview' -noprompt
+            sed -i "s/applicationId 'com.cookbookpro.kitchen'/applicationId 'com.cookbookpro.kitchen.preview'/" android/app/build.gradle
+            sed -i 's/android:label="我的厨房"/android:label="我的厨房 测试版"/' android/app/src/main/AndroidManifest.xml
+          fi
+          unset COOKBOOK_SIGNING_CONFIG
+          chmod 600 "$COOKBOOK_KEYSTORE"
+          node scripts/prepare-native.mjs
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          curl --fail --location --proto '=https' --output "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          curl --fail --location --proto '=https' --output "$RUNNER_TEMP/gradle.sha256" https://services.gradle.org/distributions/gradle-8.9-bin.zip.sha256
+          (cd "$RUNNER_TEMP"; printf '%s  gradle.zip\n' "$(cat gradle.sha256)" | sha256sum -c -; unzip -q gradle.zip)
+          "$RUNNER_TEMP/gradle-8.9/bin/gradle" -p android assembleRelease
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | head -n 8
+          mkdir -p output
+          cp "$APK" "output/CookBook-Pro-$MODE.apk"
+          (cd output; sha256sum *.apk > SHA256.txt)
+          if [ "$MODE" = preview ]; then
+            echo 'Isolated test package; temporary signing certificate; not eligible for production updates.' > output/STATUS.txt
+          else
+            echo 'Release-signed candidate; real device and synchronization acceptance required before publishing.' > output/STATUS.txt
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cookbook-android-candidate
+          path: cookbook-pro/output/
+          if-no-files-found: error
+          retention-days: 30

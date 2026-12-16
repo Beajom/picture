@@ -1,0 +1,9 @@
+CookBook Pro V1.0-preview.4 — actual checks
+PASS npm run check: JavaScript syntax for app/cloud/core/update/worker/installer/local server/deployment scripts (core is loaded by unit tests).
+PASS npm test: 20/20 (8 core business cases, 5 version ordering, 7 Worker security/HTTP tests).
+PASS prepare-native smoke: native-only CSP contains configured fixture origin; web CSP remains unchanged; no release manifest included; generated fixture assets removed.
+PASS local HTTP: /, /install.html, /version.json, /sw.js return 200; /android-release.json returns 404 before actual release; /api/chef returns honest disabled-model error.
+NOT RUN Cloudflare remote deployment; Wrangler cannot be authenticated in current environment.
+NOT RUN GitHub remote CI; existing Beajom/picture repo is public, accessible; independent repository creation/transfer not performed.
+NOT RUN Android SDK compilation, fixed certificate signing, device installation and upgrade; no APK was generated.
+NOT RUN full browser/device E2E, actual Auth/Storage/cross-device sync, AI inference, iOS build. Prior database migration/permissions tests remain prior results; this turn did not modify the database.

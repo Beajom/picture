@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import worker,{chef,requestOriginAllowed} from '../worker/index.mjs';
+const root='https://cookbook.example.invalid';
+const req=(p,init)=>new Request(root+p,init);
+test('AI disabled makes no outbound request',async()=>{const response=await chef(req('/api/chef',{method:'POST',body:'{}'}),{},()=>{throw Error('must not call')});assert.equal(response.status,503)});
+test('cross origin rejected',async()=>{const r=await chef(req('/api/chef',{method:'POST',headers:{Origin:'https://untrusted.example'}}),{});assert.equal(r.status,403)});
+test('native preflight allowed',async()=>{const r=await chef(req('/api/chef',{method:'OPTIONS',headers:{Origin:'https://appassets.androidplatform.net'}}),{});assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),'https://appassets.androidplatform.net')});
+test('unknown API returns 404',async()=>assert.equal((await worker.fetch(req('/api/unknown'),{})).status,404));
+test('manifest not cached',async()=>{const r=await worker.fetch(req('/android-release.json'),{ASSETS:{fetch:async()=>new Response('missing',{status:404})}});assert.equal(r.status,404);assert.equal(r.headers.get('cache-control'),'no-store')});
+test('real APK content type',async()=>{const r=await worker.fetch(req('/releases/CookBook.apk'),{ASSETS:{fetch:async()=>new Response('fixture')}});assert.equal(r.headers.get('content-type'),'application/vnd.android.package-archive');assert.match(r.headers.get('content-disposition'),/CookBook.apk/)});
+test('AI rejects unauthorized user before provider request',async()=>{let calls=0;const response=await chef(req('/api/chef',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({question:'test'})}),{AI_ENABLED:'true',AI_API_KEY:'test',AI_MODEL:'test',AI_ALLOWED_USERS:'other'},async()=>{calls++;return Response.json({id:'test-user'})});assert.equal(response.status,403);assert.equal(calls,1)});

@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cookbook-pro-cloud",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-16",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/version.json", "/android-release.json", "/sw.js", "/install.html", "/releases/*"]
+  },
+  "vars": { "AI_ENABLED": "false" }
+}

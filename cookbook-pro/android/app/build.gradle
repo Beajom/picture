@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+def env = System.getenv()
+def releaseHost = env['COOKBOOK_RELEASE_ORIGIN'] ?: ''
+if (releaseHost && !(releaseHost ==~ /https:\/\/[A-Za-z0-9.-]+/)) throw new GradleException('COOKBOOK_RELEASE_ORIGIN must be a single HTTPS origin without a path')
+def signingReady = ['COOKBOOK_KEYSTORE','COOKBOOK_STORE_PASSWORD','COOKBOOK_KEY_ALIAS','COOKBOOK_KEY_PASSWORD'].every { env[it] }
+android {
+    namespace 'com.cookbookpro.kitchen'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.cookbookpro.kitchen'
+        minSdk 26
+        targetSdk 35
+        versionCode (env['COOKBOOK_VERSION_CODE'] ?: '10004').toInteger()
+        versionName '1.0.0-preview.4'
+        buildConfigField 'String', 'RELEASE_ORIGIN', '"' + releaseHost + '"'
+    }
+    buildFeatures { buildConfig true }
+    sourceSets { main { assets.srcDirs = ['src/main/assets'] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs { if (signingReady) { release { storeFile file(env['COOKBOOK_KEYSTORE']); storePassword env['COOKBOOK_STORE_PASSWORD']; keyAlias env['COOKBOOK_KEY_ALIAS']; keyPassword env['COOKBOOK_KEY_PASSWORD'] } } }
+    buildTypes { release { minifyEnabled false; if (signingReady) signingConfig signingConfigs.release } }
+}
+tasks.configureEach { if (name == 'assembleRelease' || name == 'bundleRelease') doFirst { if (!signingReady) throw new GradleException('Release signing credentials are required. Never ship an unsigned APK.') } }
+dependencies { implementation 'androidx.webkit:webkit:1.12.1'; implementation 'androidx.core:core:1.15.0' }
