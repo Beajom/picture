@@ -53,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3 4 5 6; do
-            if curl -fsS "$COOKBOOK_RELEASE_ORIGIN/?check=$i" | grep -Fq 'CookBook Pro' && curl -fsS "$COOKBOOK_RELEASE_ORIGIN/version.json?check=$i" | grep -Fq '"version": "1.0.0"'; then
+            if curl -fsS "$COOKBOOK_RELEASE_ORIGIN/?check=$i" | grep -Fq 'CookBook Pro' && curl -fsS "$COOKBOOK_RELEASE_ORIGIN/version.json?check=$i" -o /tmp/cookbook-version.json && node -e "if(JSON.parse(require('fs').readFileSync('/tmp/cookbook-version.json','utf8')).version!=='1.0.0')process.exit(1)"; then
               break
             fi
             test "$i" != 6
