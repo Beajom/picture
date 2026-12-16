@@ -45,7 +45,9 @@ jobs:
             exit 0
           fi
           gh run download "$RUN_ID" -n cookbook-android-candidate -D "$RUNNER_TEMP/cookbook-candidate"
-          cd "$RUNNER_TEMP/cookbook-candidate"
+          ARTIFACT_DIR="$(find "$RUNNER_TEMP/cookbook-candidate" -type f \\( -name 'CookBook-Pro-preview.apk' -o -name 'CookBook-Pro-candidate.apk' \\) -printf '%h\\n' | head -n 1)"
+          test -n "$ARTIFACT_DIR"
+          cd "$ARTIFACT_DIR"
           if [ -f CookBook-Pro-preview.apk ]; then
             echo "COOKBOOK_SIGNED_READY=false" >> "$GITHUB_ENV"
             echo "Isolated preview: deliberately excluded from production update feed."
@@ -54,6 +56,13 @@ jobs:
           test -f CookBook-Pro-candidate.apk
           sha256sum -c SHA256.txt
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          if [ ! -x "$SDK/build-tools/35.0.0/apksigner" ] || [ ! -x "$SDK/build-tools/35.0.0/aapt2" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+            if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)"; fi
+            test -n "$SDKMANAGER" && test -x "$SDKMANAGER"
+            "$SDKMANAGER" --sdk_root="$SDK" 'build-tools;35.0.0'
+          fi
           BT="$SDK/build-tools/35.0.0"
           test -x "$BT/apksigner" && test -x "$BT/aapt2"
           "$BT/apksigner" verify --verbose --print-certs CookBook-Pro-candidate.apk > "$RUNNER_TEMP/cookbook-certs.txt"
