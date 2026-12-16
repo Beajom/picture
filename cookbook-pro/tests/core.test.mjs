@@ -1,4 +1,4 @@
-import test from'node:test';import assert from'node:assert/strict';import{ingredients,needs,today,mergeRows,updatePayload,esc,parseRecipeText}from'../public/core.mjs';
+import test from'node:test';import{readFileSync}from'node:fs';import assert from'node:assert/strict';import{ingredients,needs,today,mergeRows,updatePayload,esc,parseRecipeText}from'../public/core.mjs';
 test('结构化食材解析',()=>assert.deepEqual(ingredients('鸡蛋 2 个\n番茄 250 g'),[{name:'鸡蛋',quantity:2,unit:'个'},{name:'番茄',quantity:250,unit:'g'}]));
 test('拒绝不明确及非正数用量',()=>{assert.throws(()=>ingredients('鸡蛋 随意'));assert.throws(()=>ingredients('鸡蛋 0 个'))});
 test('同单位合并、多人用量、扣除库存',()=>assert.deepEqual(needs([{ingredients:[{name:'米',quantity:100,unit:'g'}],factor:2},{ingredients:[{name:'米',quantity:30,unit:'g'}]}],[{title:'米',data:{quantity:50,unit:'g'}}]),[{name:'米',unit:'g',quantity:180}]));
@@ -21,4 +21,15 @@ test('recipe import preserves uncertain ingredient lines for manual review',()=>
  assert.equal(draft.ingredients.length,1);
  assert.match(draft.notes,/食材待确认：盐适量/);
  assert.deepEqual(draft.steps,['大火翻炒']);
+});
+
+
+test('AI 厨师模板插值正常渲染，快捷问题有真实输入框',()=>{
+ const source=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');
+ const match=source.match(/function ai\(\)\{return `([\s\S]*?)`\}\nfunction family/);
+ assert.ok(match,'AI 厨师模板存在');
+ assert.ok(match[1].includes("${field('你的问题',area('question','',5))}"));
+ assert.ok(match[1].includes("${btn('语音输入','voice','#ask [name=question]')}"));
+ assert.ok(!match[1].includes("\\${field("),'不得把模板插值显示为普通文本');
+ assert.match(source,/const target=document\.querySelector\('#ask \[name="question"\]'\);if\(!target\)/);
 });
