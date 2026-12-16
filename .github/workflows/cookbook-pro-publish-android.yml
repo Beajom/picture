@@ -9,6 +9,10 @@ on:
       build_run_id:
         description: "Successful independent CookBook Pro build run ID"
         required: true
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cookbook-pro-publish-android.yml'
 permissions:
   contents: write
   actions: read
@@ -17,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -32,6 +36,9 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id || inputs.build_run_id }}
         run: |
           set -euo pipefail
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cookbook-pro-release.yml/runs?branch=main&status=success&per_page=20" | python3 -c 'import json,sys; d=json.load(sys.stdin); xs=[x for x in d["workflow_runs"] if x["head_branch"]=="main" and x["conclusion"]=="success"]; print(xs[0]["id"] if xs else "")')"
+          fi
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/cookbook-run.json"
           python3 -c 'import json,os,pathlib,re; d=json.load(open(os.environ["RUNNER_TEMP"]+"/cookbook-run.json")); assert d["path"]==".github/workflows/cookbook-pro-release.yml" and d["head_repository"]["full_name"]==os.environ["GITHUB_REPOSITORY"] and d["head_branch"]=="main" and d["event"] in ("push","workflow_dispatch") and d["conclusion"]=="success"; s=d["head_sha"]; assert re.fullmatch("[a-f0-9]{40}",s); pathlib.Path(os.environ["RUNNER_TEMP"]+"/cookbook-run-sha").write_text(s)'
