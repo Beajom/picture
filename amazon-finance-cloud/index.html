@@ -337,7 +337,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
           </div>
           <div id="receiptPreviewWrap" class="hidden" style="margin-top:14px"><img id="receiptPreview" class="image-preview" alt="付款截图预览"></div>
           <div id="ocrProgressWrap" class="hidden" style="margin-top:14px"><div class="small muted" id="ocrStatus">正在加载识别引擎…</div><div class="progress"><span id="ocrProgress"></span></div></div>
-          <div class="notice" style="margin-top:14px">银行回单使用本地专项分栏识别，未可靠识别的字段留空。只有主动点击 AI 视觉复核并确认后，才发送截图至配置的 AI 服务；入账前必须核对。</div>
+          <div class="notice" style="margin-top:14px">银行回单使用本地分栏及中文户名单行精识别；优先按付款户名、收款户名及用途填写。未可靠识别的字段留空。只有主动点击 AI 视觉复核并确认后，才发送截图至配置的 AI 服务；入账前必须核对。</div>
         </div>
         <div class="card section">
           <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>记账建议</h3><span id="smartConfidence" class="confidence hidden">等待识别</span></div>
@@ -520,7 +520,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
 
 <script>window.CLOUD_CONFIG={supabaseUrl:'https://waiyncvhkzdaeitlmxdk.supabase.co',supabaseAnonKey:'sb_publishable_k4uukhu-jjAdOwm__C8BKA_vjHC0vuE'};</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 const DEFAULT_RULES = {
   "采购货款": {direction:"out", debit:"1405 库存商品-压力袜", credit:"ACCOUNT", kind:"purchase"},
@@ -896,7 +896,10 @@ function bankReceiptText(text){
   return String(text||'').normalize('NFKC').split(/\r?\n/).map(l=>l
     .replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'$1')
     .replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'$1')
-    .replace(/[：]/g,':').trim()).join('\n');
+    .replace(/[：]/g,':').trim()
+    .replace(/收[\u4e00-\u9fff]{1}[户戸尸][名各铝](?=\s*:)/g,'收款户名')
+    .replace(/付[\u4e00-\u9fff]{1}[户戸尸][名各铝](?=\s*:)/g,'付款户名')
+    ).join('\n');
 }
 const BANK_FIELDS={
   date:'交易时间|交易日期|记账日期|业务日期',
@@ -984,14 +987,21 @@ function bankDate(value){
   const day=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
   const d=new Date(day+'T00:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===day?day:'';
 }
+function bankPurposeValue(s){return /^[\u4e00-\u9fffA-Za-z0-9（）()· -]{2,50}$/.test(s)&&!/(空白|扫码|验证码|回单|温馨提示)/.test(s)?s:'';}
 function bankCompanyKey(v){return String(v||'').normalize('NFKC').replace(/[\s市（）()]/g,'')}
 function bankReceiptFields(text,company){
   if(!bankReceiptKind(text))return null;
   const source=bankReceiptText(text).split(/\[金额区域候选\]|\[收款方区域候选\]/)[0];
   const get=(key,parse)=>bankOne(bankFieldValues(source,key),parse)||'';
-  const payer=get('payer',bankName),payee=get('payee',bankName);
+  const singleName=(role)=>{
+    const marker=role==='payer'?'[银行付款户名单行专项]':'[银行收款户名单行专项]';
+    const values=source.split(marker).slice(1).map(t=>t.trim().split(/\n/)[0]).map(t=>bankNameFromRow(t,role)).filter(Boolean);
+    return bankOne(values,x=>x)||'';
+  };
+  const payer=singleName('payer')||get('payer',bankName),payee=singleName('payee')||get('payee',bankName);
   const date=get('date',bankDate),ref=get('ref',s=>/^[A-Z0-9-]{6,40}$/i.test(s.trim())?s.trim():'');
-  const purpose=get('purpose',s=>/^[\u4e00-\u9fffA-Za-z0-9（）()· -]{2,50}$/.test(s)&&!/(空白|扫码|验证码|回单|温馨提示)/.test(s)?s:'');
+  const purposeRows=source.split('[银行用途单行专项]').slice(1).map(t=>t.trim().split(/\n/)[0].replace(/^用途\s*:\s*/,''));
+  const purpose=bankOne(purposeRows,bankPurposeValue)||get('purpose',bankPurposeValue);
   const explicitCurrency=get('currency',bankCurrency);
   const amountValues=bankFieldValues(source,'amount');
   // A dedicated crop can contain the currency-prefixed decimal even if the Chinese label failed.
@@ -1007,28 +1017,160 @@ function bankReceiptFields(text,company){
   }
   const distinct=[...new Set(moneyValues)], [currency,amount]=distinct.length===1?distinct[0].split('|'):[explicitCurrency,''];
   const own=bankCompanyKey(company),pKey=bankCompanyKey(payer),rKey=bankCompanyKey(payee);
+  const payerCorporate=/公司|工厂|商行|合作社|事务所|工作室/.test(payer);
+  const payeePersonal=/^[\u4e00-\u9fff·]{2,8}$/.test(payee)&&!/(公司|银行|工厂|商行|工作室)/.test(payee);
+  const enterpriseBank=/企业网上银行|企业网银/.test(source);
   const ownPayer=!!own&&own===pKey,ownPayee=!!own&&own===rKey;
   // A corporate payroll slip has an unambiguous outgoing candidate even if the company
   // name has not been configured. It still requires explicit confirmation.
   const payroll=/工资|薪资|薪酬|奖金|绩效/.test(purpose);
-  const corporatePayroll=payroll&&/(?:公司|工厂|商行|合作社)$/.test(payer)&&/^[\u4e00-\u9fff·]{2,8}$/.test(payee)&&!ownPayee;
+  const corporatePayroll=payroll&&payerCorporate&&(payeePersonal||enterpriseBank)&&!ownPayee;
   const direction=ownPayer&&!ownPayee?'out':ownPayee&&!ownPayer?'in':corporatePayroll?'out':'';
   return {payer,payee,date,ref,purpose,currency:currency||'',amount:Number(amount)||0,amountConflict:distinct.length>1,
-    direction,party:direction==='out'?payee:direction==='in'?payer:'',payroll,ownMatched:ownPayer||ownPayee};
+    direction,party:direction==='out'?payee:direction==='in'?payer:'',payroll,ownMatched:ownPayer||ownPayee,enterpriseBank,payerCorporate,payeePersonal};
 }
 function bankSuggestion(text){
   const b=bankReceiptFields(text,state.companyName);if(!b)return null;
   let category='';
-  if(b.direction==='out'&&b.payroll&&state.rules['工资'])category='工资';
+  if(b.direction!=='in'&&b.payroll&&state.rules['工资'])category='工资';
   else if(b.direction==='out'&&b.purpose){
     const c=classifyBusiness(b.purpose);if(c.score>0&&state.rules[c.category]?.direction==='out')category=c.category;
   }
   const accountId=b.direction&&b.currency==='CNY'&&accountById('bank_cny')?'bank_cny':'';
   const missing=[!b.amount?'金额':null,!b.party?'对方户名':null,!b.date?'日期':null,!b.ref?'流水号':null,!accountId?'本方账户':null,!category?'业务类型':null].filter(Boolean);
   const reason=['银行回单 · 按字段识别，必须逐项核对。',b.payer?'付款户名：'+b.payer+'。':'付款户名待核对。',b.payee?'收款户名：'+b.payee+'。':'收款户名待核对。',b.purpose?'用途：'+b.purpose+'。':'用途待核对。',b.ownMatched?'已与账套公司名称匹配。':b.direction?'按公司付款及工资用途建议公户，请确认确为本公司。':'未确认本方收付方向，请手动选择。',b.amountConflict?'多次识别的金额不一致，已留空。':'',missing.length?'待确认：'+missing.join('、')+'。':''].filter(Boolean).join(' ');
-  return {date:b.date,category,direction:b.direction,currency:b.currency,amount:b.amount,fx:b.currency==='USD'?state.defaultFx:1,accountId,party:b.party,sku:'',ref:b.ref,memo:b.party||category,note:'',confidence:0,reason,source:'bank',sourceDirection:b.direction,sourceCurrency:b.currency||'unknown'};
+  return {date:b.date,category,direction:b.direction,currency:b.currency,amount:b.amount,fx:b.currency==='USD'?state.defaultFx:1,accountId,party:b.party,sku:'',ref:b.ref,memo:b.party||category,note:'',confidence:0,reason,source:'bank',sourceDirection:b.direction,sourceCurrency:b.currency||'unknown',bankEvidence:{payer:b.payer,payee:b.payee,purpose:b.purpose,direction:b.direction}};
 }
 // BANK_RECEIPT_V1_END
+// BANK_NAME_OCR_V2_START
+// Chinese bank labels and names are often split or damaged in mixed-language OCR.
+// Normalise only an explicitly recognisable role label, NOT the actual name text.
+function bankNameRowLabel(value,role){
+  const t=String(value||'').normalize('NFKC').replace(/\s/g,'');
+  if(role==='purpose')return /^(?:转账用途|汇款用途|付款用途|用[途涂]|摘要|附言|备注)[:：]/.test(t);
+  const p=role==='payer'?'付':'收';
+  return new RegExp(p+'[\\u4e00-\\u9fff]{0,2}[户戸尸][名各铝]|'+p+'[\\u4e00-\\u9fff]{0,2}(?:人|方|单位|账户)名称').test(t);
+}
+function bankNameRowBounds(data,role,canvasWidth,canvasHeight){
+  const lines=(data?.lines||[]).filter(l=>l.bbox&&l.bbox.y1>l.bbox.y0).slice().sort((a,b)=>(a.bbox.y0+a.bbox.y1)-(b.bbox.y0+b.bbox.y1));
+  const norm=l=>String(l?.text||'').normalize('NFKC').replace(/\s/g,'');
+  const mid=l=>(l.bbox.y0+l.bbox.y1)/2;
+  const head=role==='payer'?'付':'收';
+  let row=lines.find(l=>bankNameRowLabel(l.text,role)&&!/(?:提示|温馨|微信|注意|验证)/.test(norm(l)));
+  if(!row&&role!=='purpose'){
+    // A bank name row is immediately after the labelled long account-number row,
+    // and immediately before the bank-name row. Require both spatial anchors.
+    for(let i=0;i+2<lines.length;i++){
+      const account=lines[i],name=lines[i+1],bank=lines[i+2],t=norm(account),b=norm(bank);
+      const step=mid(name)-mid(account),step2=mid(bank)-mid(name);
+      if(new RegExp(head+'[\\u4e00-\\u9fff]{0,2}[帐账]号').test(t)&&/\d{12,30}/.test(t)&&
+        (new RegExp(head+'[\\u4e00-\\u9fff]{0,2}行名称').test(b)||/银行|工商银|商业银/.test(b))&&step>0&&step2>0&&step2/step>.65&&step2/step<1.5){row=name;break}
+    }
+  }
+  if(!row)return null;
+  const i=lines.indexOf(row),b=row.bbox,m=mid(row),h=b.y1-b.y0;
+  if(!Number.isFinite(h)||h<3)return null;
+  // Crop vertically between adjacent line centres, not across the next field.
+  const nearest=(idx,dir)=>{
+    for(let j=idx+dir;j>=0&&j<lines.length;j+=dir){
+      const d=Math.abs(m-mid(lines[j]));if(d>h*.35&&d<h*3)return mid(lines[j]);
+    }
+    return null;
+  };
+  const prev=nearest(i,-1),next=nearest(i,1);
+  const y0=Math.max(0,Math.floor(prev!==null?(m+prev)/2:b.y0-h*.12));
+  const y1=Math.min(canvasHeight,Math.ceil(next!==null?(m+next)/2:b.y1+h*.12));
+  if(y1<=y0)return null;
+  const words=(row.words||data?.words?.filter(w=>w.bbox&&Math.abs((w.bbox.y0+w.bbox.y1)/2-m)<h*.45)||[]).filter(w=>w.bbox).slice().sort((a,b)=>a.bbox.x0-b.bbox.x0);
+  const colon=words.findIndex(w=>/[:：]/.test(String(w.text||'')));
+  // A separate name-only box is much better for personal names, while a
+  // label-inclusive single-line crop stabilises long corporate names.
+  const after=colon>=0?words.slice(colon+1):[];
+  const x0=Math.max(0,Math.floor(b.x0-h*.17)),x1=Math.min(canvasWidth,Math.ceil(b.x1+h*.9));
+  const valueX=after.length?Math.max(x0,Math.floor(after[0].bbox.x0-h*.18)):null;
+  return {row:[x0,y0,x1,y1],value:valueX!==null&&valueX<x1?[valueX,y0,x1,y1]:null,raw:row.text||''};
+}
+function bankNameFromRow(text,role){
+  let t=String(text||'').normalize('NFKC').trim().replace(/\s/g,'').replace(/^[：:;；]+/,'');
+  if(/[:：]/.test(t))t=t.slice(t.indexOf(':')+1);
+  else if(bankNameRowLabel(t,role))t=t.replace(/^[收付][\u4e00-\u9fff]{0,2}[户戸尸][名各铝]/,'');
+  return bankName(t);
+}
+function bankChooseName(candidates,role,company=''){
+  const good=candidates.map(x=>({...x,name:bankNameFromRow(x.text,role)})).filter(x=>x.name);
+  // Prefer a verified company-name match from the existing ledger; it is not
+  // inserted unless a crop actually recognised it.
+  const own=bankCompanyKey(company);
+  const ownMatch=own&&good.find(x=>bankCompanyKey(x.name)===own);
+  if(ownMatch)return ownMatch.name;
+  const counts=new Map();
+  for(const x of good){
+    const v=counts.get(x.name)||{name:x.name,passes:new Set(),targeted:0,confidence:0};
+    v.passes.add(x.pass);v.targeted+=x.pass==='column'?0:1;v.confidence+=Number(x.confidence)||0;counts.set(x.name,v);
+  }
+  const ranked=[...counts.values()].sort((a,b)=>b.passes.size-a.passes.size||b.targeted-a.targeted||b.confidence-a.confidence);
+  if(!ranked.length)return '';
+  const a=ranked[0],b=ranked[1];
+  if(a.passes.size>=2&&(!b||a.passes.size>b.passes.size))return a.name;
+  // For long corporate names the label-inclusive raw-line read is more
+  // stable than a context-free substring. Use it when both raw-line crops
+  // independently agree on the corporate suffix and differ in at most two
+  // characters of the same-length name; never do this for personal names.
+  const corporate=n=>/(?:有限公司|股份公司|工厂|商行|工作室|合作社)$/.test(n);
+  const row13=good.find(x=>x.pass==='row13'&&Number(x.confidence)>=55&&corporate(x.name));
+  const val13=good.find(x=>x.pass==='value13'&&Number(x.confidence)>=55&&corporate(x.name));
+  if(row13&&val13&&row13.name.length===val13.name.length&&row13.name.length>=10&&
+    [...row13.name].filter((c,i)=>c!==val13.name[i]).length<=2)return row13.name;
+  // Only one reliable, isolated line candidate: retain it as a suggestion
+  // if no other valid isolated name conflicts. Still requires human review.
+  const isolated=good.filter(x=>x.pass!=='column'&&Number(x.confidence)>=55);
+  const distinct=[...new Set(isolated.map(x=>x.name))];
+  if(distinct.length===1)return distinct[0];
+  return '';
+}
+function bankNameCrop(img,bounds,box,canvas,scale=5){
+  // Map from the scaled OCR canvas back to the original image before
+  // rendering the single line at higher resolution. Do not upscale twice.
+  const [x0,y0,x1,y1]=bounds;
+  const sx=Math.floor(img.width*x0),sy=Math.floor(img.height*y0),sw=Math.max(1,Math.floor(img.width*(x1-x0))),sh=Math.max(1,Math.floor(img.height*(y1-y0)));
+  const ax=Math.max(0,Math.floor(sx+box[0]*sw/canvas.width)),ay=Math.max(0,Math.floor(sy+box[1]*sh/canvas.height));
+  const bx=Math.min(img.width,Math.ceil(sx+box[2]*sw/canvas.width)),by=Math.min(img.height,Math.ceil(sy+box[3]*sh/canvas.height));
+  const w=Math.max(1,bx-ax),h=Math.max(1,by-ay);
+  const c=document.createElement('canvas');c.width=Math.round(w*scale)+24;c.height=Math.round(h*scale)+24;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,ax,ay,w,h,12,12,w*scale,h*scale);return c;
+}
+async function bankRecognizeNameRow(worker,img,bounds,canvas,data,role){
+  const row=bankNameRowBounds(data,role,canvas.width,canvas.height);if(!row)return {name:'',samples:[]};
+  const samples=[{text:row.raw,pass:'column',confidence:0}];
+  // Pure Chinese, raw-line PSM 13 is crucial for small Chinese receipt type.
+  // Re-read two independently cropped/resolved views of the exact row.
+  const specs=[['row13',row.row,'13',5],['row7',row.row,'7',5]];
+  if(row.value)specs.push(['value13',row.value,'13',5],['value7',row.value,'7',5]);
+  for(const [pass,box,psm,scale] of specs){
+    try{
+      await worker.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:'1'});
+      const r=await worker.recognize(bankNameCrop(img,bounds,box,canvas,scale));samples.push({text:(r?.data?.text||'').trim(),pass,confidence:r?.data?.confidence||0});
+    }catch(e){}
+  }
+  return {name:bankChooseName(samples,role,state.companyName),samples};
+}
+async function bankRecognizePurposeRow(worker,img,bounds,canvas,data){
+  const row=bankNameRowBounds(data,'purpose',canvas.width,canvas.height);if(!row)return '';
+  const extract=t=>bankPurposeValue(String(t||'').normalize('NFKC').replace(/\s/g,'').replace(/^(?:转账用途|汇款用途|付款用途|用[途涂]|摘要|附言|备注)[:：]/,'').replace(/^[:：]/,''));
+  const values=[];
+  if(bankNameRowLabel(row.raw,'purpose'))values.push(extract(row.raw));
+  for(const psm of ['7','13']){
+    try{await worker.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:'1'});
+      const r=await worker.recognize(bankNameCrop(img,bounds,row.row,canvas,5));
+      const t=r?.data?.text||'';
+      if(bankNameRowLabel(t,'purpose'))values.push(extract(t));
+    }catch(e){}
+  }
+  const freq=new Map();for(const v of values.filter(Boolean))freq.set(v,(freq.get(v)||0)+1);
+  const ranked=[...freq.entries()].sort((a,b)=>b[1]-a[1]);return ranked[0]?.[1]>=2&&(!ranked[1]||ranked[0][1]>ranked[1][1])?ranked[0][0]:'';
+}
+// BANK_NAME_OCR_V2_END
+
 
 async function recognizeBankReceipt(file,original){
   // Existing WorldFirst receipt pipeline is separate. For bank forms, OCR the
@@ -1037,8 +1179,8 @@ async function recognizeBankReceipt(file,original){
   const likely=bankReceiptHint(initial);
   if(!likely)return '';
   const {img}=await loadReceiptImage(file);
-  let worker=null,amountWorker=null;
-  const texts=[original];let right=null,rightData=null;
+  let worker=null,amountWorker=null,nameWorker=null;
+  const texts=[original];let right=null,rightData=null,merged='';
   try{
     worker=await Tesseract.createWorker('chi_sim+eng');
     await worker.setParameters({preserve_interword_spaces:'1',tessedit_pageseg_mode:'6'});
@@ -1049,8 +1191,31 @@ async function recognizeBankReceipt(file,original){
       const body=(r?.data?.text||'').trim();if(body)texts.push(body);
       if(i===2){right=canvas;rightData=r?.data}
     }
-    let merged=texts.join('\n[银行回单专项]\n');
+    merged=texts.join('\n[银行回单专项]\n');
     if(!bankReceiptKind(merged))return '';
+    // Re-read party names using a pure Chinese model and actual row geometry.
+    // The separate selected candidates outrank noisy whole-page/column names.
+    setOCRProgress('正在精确识别付款户名及收款户名…',88);
+    try{
+      nameWorker=await Tesseract.createWorker('chi_sim',1,{cacheMethod:'write'});
+      for(const [role,bounds] of [['payer',[0,0,.49,.80]],['payee',[.46,0,1,.80]]]){
+        await nameWorker.setParameters({preserve_interword_spaces:'1',tessedit_pageseg_mode:'6'});
+        const column=makeOCRCrop(img,...bounds,2600,false);
+        const rr=await nameWorker.recognize(column,{}, {text:true,blocks:true});
+        const data=rr?.data||{};
+        // Tesseract.js v5 exposes flat lines; blocks are a compatible fallback.
+        if(!data.lines?.length&&data.blocks?.length)data.lines=data.blocks.flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[]));
+        const field=await bankRecognizeNameRow(nameWorker,img,bounds,column,data,role);
+        if(field.name){
+          const label=role==='payer'?'付款户名':'收款户名';
+          merged+='\n[银行'+label+'单行专项]\n'+label+': '+field.name;
+        }
+        if(role==='payer'){
+          const purpose=await bankRecognizePurposeRow(nameWorker,img,bounds,column,data);
+          if(purpose)merged+='\n[银行用途单行专项]\n用途: '+purpose;
+        }
+      }
+    }catch(e){/* Leave uncertain names for review; never invent a counterparty. */}
     // Locate the amount row by its actual OCR bounding box on the right column,
     // then re-read only that row using a numeric/currency whitelist.
     const lines=(rightData?.lines||[]).filter(l=>l.bbox&&l.bbox.y1>l.bbox.y0);
@@ -1071,10 +1236,11 @@ async function recognizeBankReceipt(file,original){
     }
     return merged;
   }catch(e){
-    const merged=texts.join('\n[银行回单专项]\n');return bankReceiptKind(merged)?merged:'';
+    merged=merged||texts.join('\n[银行回单专项]\n');return bankReceiptKind(merged)?merged:'';
   }finally{
     if(worker)try{await worker.terminate()}catch(e){}
     if(amountWorker)try{await amountWorker.terminate()}catch(e){}
+    if(nameWorker)try{await nameWorker.terminate()}catch(e){}
   }
 }
 
@@ -1384,6 +1550,7 @@ function cleanReceiptSummary(x,p){
   const fmt=(n,c)=>Number(n).toFixed(2)+' '+c;
   const lines=['往来单位：'+(x.party||'待确认'),'业务类型：'+x.category,'收款 / 付款账户：'+account,(p?'扣款金额':x.category==='Amazon结算到万里汇'?'实际收款金额':'交易金额')+'：'+(x.amount>0?fmt(x.amount,x.currency):'待确认')];
   if(p){lines.push('服务费：'+(p.fee?fmt(p.fee.amount,p.fee.currency):'待确认'));lines.push('最终汇出金额：'+(p.remit?fmt(p.remit.amount,p.remit.currency):'未可靠识别，请核对原图'));}
+  if(x.bankEvidence){const b=x.bankEvidence;lines.push('付款户名：'+(b.payer||'待确认'),'收款户名：'+(b.payee||'待确认'),'回单用途：'+(b.purpose||'待确认'),'本方资金方向：'+(b.direction==='out'?'付款':b.direction==='in'?'收款':'待确认'));}
   lines.push('业务日期：'+(x.date||'待确认'),'交易号：'+(x.ref||'待确认'));
   return lines.join('\n');
 }
