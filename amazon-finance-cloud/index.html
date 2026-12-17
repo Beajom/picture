@@ -1048,6 +1048,7 @@ function bankSuggestion(text){
 function bankNameRowLabel(value,role){
   const t=String(value||'').normalize('NFKC').replace(/\s/g,'');
   if(role==='purpose')return /^(?:转账用途|汇款用途|付款用途|用[途涂]|摘要|附言|备注)[:：]/.test(t);
+  if(role==='merchant')return !!merchantNameLabel(t);
   const p=role==='payer'?'付':'收';
   return new RegExp(p+'[\\u4e00-\\u9fff]{0,2}[户戸尸][名各铝]|'+p+'[\\u4e00-\\u9fff]{0,2}(?:人|方|单位|账户)名称').test(t);
 }
@@ -1057,7 +1058,13 @@ function bankNameRowBounds(data,role,canvasWidth,canvasHeight){
   const mid=l=>(l.bbox.y0+l.bbox.y1)/2;
   const head=role==='payer'?'付':'收';
   let row=lines.find(l=>bankNameRowLabel(l.text,role)&&!/(?:提示|温馨|微信|注意|验证)/.test(norm(l)));
-  if(!row&&role!=='purpose'){
+  if(!row&&role==='merchant'){
+    for(let i=0;i+2<lines.length;i++){
+      const a=lines[i],candidate=lines[i+1],c=lines[i+2],d1=mid(candidate)-mid(a),d2=mid(c)-mid(candidate);
+      if(/^商品/.test(norm(a))&&/^收[单単][机機][构構]/.test(norm(c))&&d1>0&&d2>0&&d2/d1>.65&&d2/d1<1.5){row=candidate;break}
+    }
+  }
+  if(!row&&role!=='purpose'&&role!=='merchant'){
     // A bank name row is immediately after the labelled long account-number row,
     // and immediately before the bank-name row. Require both spatial anchors.
     for(let i=0;i+2<lines.length;i++){
@@ -1085,7 +1092,18 @@ function bankNameRowBounds(data,role,canvasWidth,canvasHeight){
   const colon=words.findIndex(w=>/[:：]/.test(String(w.text||'')));
   // A separate name-only box is much better for personal names, while a
   // label-inclusive single-line crop stabilises long corporate names.
-  const after=colon>=0?words.slice(colon+1):[];
+  let after=colon>=0?words.slice(colon+1):[];
+  if(!after.length&&role==='merchant'){
+    const label=merchantNameLabel(row.text);
+    if(label){
+      let len=0;
+      for(let j=0;j<words.length;j++){
+        len+=String(words[j].text||'').normalize('NFKC').replace(/\s/g,'').length;
+        if(len===label[0].length){after=words.slice(j+1);break;}
+        if(len>label[0].length)break;
+      }
+    }
+  }
   const x0=Math.max(0,Math.floor(b.x0-h*.17)),x1=Math.min(canvasWidth,Math.ceil(b.x1+h*.9));
   const valueX=after.length?Math.max(x0,Math.floor(after[0].bbox.x0-h*.18)):null;
   return {row:[x0,y0,x1,y1],value:valueX!==null&&valueX<x1?[valueX,y0,x1,y1]:null,raw:row.text||''};
@@ -1170,6 +1188,100 @@ async function bankRecognizePurposeRow(worker,img,bounds,canvas,data){
   const ranked=[...freq.entries()].sort((a,b)=>b[1]-a[1]);return ranked[0]?.[1]>=2&&(!ranked[1]||ranked[0][1]>ranked[1][1])?ranked[0][0]:'';
 }
 // BANK_NAME_OCR_V2_END
+// MERCHANT_RECEIPT_V1_START
+// Payment platform receipts distinguish the actual merchant from the acquiring
+// institution and transaction status. Only field-bound evidence can set party.
+function merchantNameLabel(text){
+  const t=String(text||'').normalize('NFKC').replace(/\s/g,'');
+  return t.match(/^(?:商[户戸尸](?:[全仝金][称秤]|名[称秤])|收款方(?:全称|名称)|交易对方(?:全称|名称))/);
+}
+function merchantFieldLines(text){return String(text||'').normalize('NFKC').split(/\r?\n/).map(l=>l.trim()).filter(Boolean)}
+function merchantCompact(s){return String(s||'').normalize('NFKC').replace(/\s/g,'').replace(/^[：:，,。."“”'‘’、]+|[：:，,。."“”'‘’、]+$/g,'').trim()}
+function merchantNameClean(value){
+  const x=String(value||'').normalize('NFKC').replace(/^[\s:：,，。."“”'‘’、]+|[\s:：,，。."“”'‘’、]+$/g,'').replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'$1').replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,'$1').replace(/[ \t]+/g,' ').trim();
+  const compact=x.replace(/\s/g,'');
+  if(!x||x.length>90||compact.length<2||/^\[.*\]$/.test(compact)||/^(?:支付|付款|收款|交易|成功|支付成功|付款成功|交易成功|已支付|已付款|已完成|当前状态|商品|商户|商户全称|商户名称|收单机构|交易对方|收款方|支付方式|支付时间|银行|会员|软件|未知|待确认|微信支付|支付宝)$/.test(compact))return '';
+  if(/^(?:当前状态|支付时间|收单机构|支付方式|交易单号|商户单号|订单号|本服务由)/.test(compact)||/^\d+$/.test(compact)||/\d{9,}/.test(compact))return '';
+  if(!/[\u4e00-\u9fffA-Za-z]/.test(x)||/[:：\n]/.test(x))return '';
+  // An explicit merchant field can be a shop name, a legal company or a person.
+  return x;
+}
+function merchantOtherLabel(text){
+  return /^(?:当前状态|支付状态|交易状态|支付时间|交易时间|商品(?:名称)?|商[户戸尸](?:全称|名[称秤]|单号|编号|号)|收单机构|支付方式|付款方式|交易单号|交易号|订单号|本服务由)/.test(merchantCompact(text));
+}
+function merchantReadValues(text,which){
+  const lines=merchantFieldLines(text),result=[];
+  const labels={product:/^(?:商品名称|商品)/,acquirer:/^收[单単][机機][构構]/,method:/^(?:支付方式|付款方式)/,status:/^(?:当前状态|支付状态|交易状态)/,date:/^(?:支付时间|交易时间)/,ref:/^(?:交易单号|交易号)/};
+  for(let i=0;i<lines.length;i++){
+    const compact=merchantCompact(lines[i]),m=which==='party'?merchantNameLabel(compact):compact.match(labels[which]||/^$/);
+    if(!m)continue;
+    let value=compact.slice(m[0].length).replace(/^[：:，,。."“”'‘’、]+/,'').trim();
+    if(!value&&lines[i+1]&&!merchantOtherLabel(lines[i+1]))value=merchantCompact(lines[i+1]);
+    if(which==='party')value=merchantNameClean(value.split(/收单机构|支付方式|交易单号|商户单号|当前状态|支付时间/)[0]);
+    if(which==='acquirer')value=merchantNameClean(value);
+    if(value&&!merchantOtherLabel(value))result.push({value,rank:which==='party'?(/^商[户戸尸][全仝金]/.test(m[0])?3:/^商[户戸尸]名/.test(m[0])?2:1):1});
+  }
+  const high=Math.max(0,...result.map(x=>x.rank));return result.filter(x=>x.rank===high).map(x=>x.value);
+}
+function merchantReceiptHint(text){
+  const t=merchantCompact(text);
+  const full=/商[户戸尸](?:[全仝金][称秤]|名[称秤])/.test(t);
+  const marks=[/收[单単][机機][构構]/,/商户单号/,/支付时间|交易时间/,/支付方式|付款方式/,/当前状态|支付成功/,/商品/].filter(r=>r.test(t)).length;
+  return (full&&marks>=1)||marks>=4||(/收[单単][机機][构構]/.test(t)&&marks>=2);
+}
+function merchantReceiptFields(text){
+  if(!merchantReceiptHint(text))return null;
+  const raw=String(text||''),parts=raw.split('[支付账单商户单行专项]');
+  const ordinary=parts[0],target=parts.slice(1).flatMap(t=>merchantReadValues(t.split(/\n\[/)[0],'party'));
+  const choose=(vals)=>{const unique=[...new Set(vals.filter(Boolean))];return unique.length===1?unique[0]:''};
+  const party=choose(target)||(!target.length?choose(merchantReadValues(ordinary,'party')):'');
+  const first=(k)=>merchantReadValues(ordinary,k)[0]||'';
+  return {party,product:first('product'),acquirer:first('acquirer'),method:first('method'),status:first('status'),date:first('date'),ref:first('ref')};
+}
+function merchantRowCandidate(text){
+  const t=merchantCompact(text),label=merchantNameLabel(t);
+  if(label)return merchantNameClean(t.slice(label[0].length));
+  // Only a value-only crop may legitimately omit the label; never accept a
+  // damaged label or acquisition/status row as part of a legal name.
+  if(merchantOtherLabel(t)||/^商[户戸尸]/.test(t))return '';
+  return merchantNameClean(t);
+}
+function merchantChooseParty(samples){
+  const good=samples.map(s=>({...s,party:s.pass==='value13'||s.pass==='value7'?merchantRowCandidate(s.text):merchantNameLabel(s.text)?merchantRowCandidate(s.text):''})).filter(s=>s.party);
+  const count=new Map();for(const s of good){const a=count.get(s.party)||new Set();a.add(s.pass);count.set(s.party,a)}
+  const ranked=[...count.entries()].sort((a,b)=>b[1].size-a[1].size);
+  if(ranked[0]?.[1].size>=2&&(!ranked[1]||ranked[0][1].size>ranked[1][1].size))return ranked[0][0];
+  return '';
+}
+async function recognizeMerchantReceipt(file,original){
+  if(!merchantReceiptHint(original))return '';
+  let worker=null,merged=original;
+  try{
+    const {img}=await loadReceiptImage(file);worker=await Tesseract.createWorker('chi_sim',1,{cacheMethod:'write'});
+    await worker.setParameters({preserve_interword_spaces:'1',tessedit_pageseg_mode:'6'});
+    const bounds=[0,0,1,.82],canvas=makeOCRCrop(img,...bounds,2600,false);
+    const rr=await worker.recognize(canvas,{}, {text:true,blocks:true}),data=rr?.data||{};
+    if(!data.lines?.length&&data.blocks?.length)data.lines=data.blocks.flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[]));
+    if(data.text)merged+='\n[支付账单分栏OCR]\n'+data.text;
+    const fromOriginal=merchantReceiptFields(original)?.party||'',fromChinese=merchantReceiptFields(data.text||'')?.party||'';
+    // Independent full-page and high-resolution, Chinese-only reads agree.
+    if(fromOriginal&&fromOriginal===fromChinese)return merged+'\n[支付账单商户单行专项]\n商户全称: '+fromOriginal;
+    const samples=[...merchantReadValues(original,'party').map(p=>({pass:'original',text:'商户全称:'+p})),...merchantReadValues(data.text||'','party').map(p=>({pass:'column',text:'商户全称:'+p}))];
+    const row=bankNameRowBounds(data,'merchant',canvas.width,canvas.height);
+    if(row){
+      const specs=[['row13',row.row,'13'],['row7',row.row,'7']];
+      if(row.value)specs.push(['value13',row.value,'13'],['value7',row.value,'7']);
+      for(const [pass,box,psm] of specs){
+        try{await worker.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:'1'});const r=await worker.recognize(bankNameCrop(img,bounds,box,canvas,5));samples.push({pass,text:r?.data?.text||''})}catch(e){}
+      }
+    }
+    const party=merchantChooseParty(samples);
+    if(party)merged+='\n[支付账单商户单行专项]\n商户全称: '+party;
+    return merged;
+  }catch(e){return merged}finally{if(worker)try{await worker.terminate()}catch(e){}}
+}
+// MERCHANT_RECEIPT_V1_END
+
 
 
 async function recognizeBankReceipt(file,original){
@@ -1254,6 +1366,12 @@ async function processReceiptImage(file){
     const text=(result?.data?.text||'').trim();
     let amountText='',partyText='',debitRow='';
     const wf=wfPaymentFields(text);
+    if(!wf&&!isAmazonWorldFirstReceipt(text)&&merchantReceiptHint(text)){
+      setOCRProgress('正在识别支付账单商户全称…',84);
+      const merged=await recognizeMerchantReceipt(file,text)||text;
+      $('ocrRawText').value=merged;setOCRProgress('支付账单识别完成，请逐项核对',100);analyzeOCRText(merged,file.name);
+      setTimeout(()=>{$('ocrProgressWrap')?.classList.add('hidden')},2200);return;
+    }
     if(!wf&&!isAmazonWorldFirstReceipt(text)){
       setOCRProgress('正在检查银行回单字段…',80);
       const bankText=await recognizeBankReceipt(file,text);
@@ -1457,7 +1575,7 @@ function cleanParty(v){
 function partyCandidateScore(v){
   const raw=String(v||'');const x=cleanParty(raw);if(!x||x.length>70)return -999;
   // 这些是说明/备注/状态，不是收款人。宁可留空，也不要误填。
-  if(/^(?:交易|交易详情|付款人|付款人名称|收款人|收款方|收款|余额|店铺名称|交易类型|账户类型|成功|银行|附言)$/.test(x))return -999;
+  if(/^(?:支付|付款|收款|交易|交易详情|付款人|付款人名称|收款人|收款方|余额|店铺名称|交易类型|账户类型|成功|银行|附言|当前状态|支付状态|交易状态|商品|商户|商户全称|商户名称|收单机构|支付方式|支付时间|交易单号|商户单号|财付通|支付宝|微信支付|已支付|已付款|已完成)$/.test(x))return -999;
   if(/收款方备注|收款备注|付款备注|备注|二维码|扫码|支付成功|当前状态|扣款金额|付款金额|服务费|最终汇出金额|预计到账|交易号|金额区域候选|收款方区域候选|USD|CNY|费率|到账|信息不同/i.test(x))return -999;
   let s=0;
   const zh=(x.match(/[\u4e00-\u9fff]/g)||[]).length;
@@ -1480,30 +1598,30 @@ function extractParty(text){
   if(isAmazonWorldFirstReceipt(text))return '亚马逊';
   const payment=wfPaymentFields(text);if(payment?.party)return payment.party;
   const raw=String(text||'');
+  const merchant=merchantReceiptFields(raw);if(merchant)return merchant.party;
+  // Label evidence ALWAYS outranks word-frequency guesses and incidental text.
+  const lines=raw.split(/\n+/).map(x=>normalizeOCR(x)).filter(Boolean);
+  const labelRe=/^(?:收款人名称|收款方名称|收款人|收款方|对方户名|对方账户名|商户全称|商户名称|商户|收款账户|payee|recipient|merchant)\s*[：:]?\s*(.*)$/i;
+  for(let n=0;n<lines.length;n++){
+    const line=lines[n];if(/^(?:收款方备注|收款备注|付款备注|商户单号|商户编号|商户号)/.test(line))continue;
+    const m=line.match(labelRe);if(!m)continue;
+    const v=cleanParty(m[1]||'');
+    if(v&&partyCandidateScore(v)>=8)return v;
+    if(!v&&lines[n+1]&&!merchantOtherLabel(lines[n+1])){const next=cleanParty(lines[n+1]);if(next&&partyCandidateScore(next)>=8)return next;}
+  }
   const regionMarker=raw.indexOf('[收款方区域候选]');
   const region=regionMarker>=0?raw.slice(regionMarker,regionMarker+900):raw.slice(0,900);
   const aliasHit=region.match(/[\u4e00-\u9fff·]{1,10}\s*[-—－]\s*([\u4e00-\u9fff·]{2,6})/);
   if(aliasHit&&partyCandidateScore(aliasHit[1])>=8)return cleanParty(aliasHit[1]);
   const accHit=region.match(/([\u4e00-\u9fff·]{2,6})\s*[（(]?\s*ACC\b/i);
   if(accHit&&partyCandidateScore(accHit[1])>=8)return cleanParty(accHit[1]);
-  const freq={};for(const n of (region.match(/[\u4e00-\u9fff·]{2,6}/g)||[])){const x=cleanParty(n);if(partyCandidateScore(x)>=8)freq[x]=(freq[x]||0)+1}
-  const repeated=Object.entries(freq).filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]);if(repeated.length)return repeated[0][0];
-  const lines=raw.split(/\n+/).map(x=>normalizeOCR(x)).filter(Boolean);
+  // Repeated short words are not identity evidence; never infer a party from frequency.
   // WorldFirst 专项：姓名后跟 ACC，例如“马莎莎 (ACC ********2172)”。
   for(const line of lines){
     if(/ACC/i.test(line)){
       const m=line.match(/([\u4e00-\u9fff·]{2,8})\s*[（(]?\s*ACC\b/i);
       if(m&&partyCandidateScore(m[1])>=8)return cleanParty(m[1]);
     }
-  }
-  const labelRe=/^(?:收款人|收款方|对方户名|对方账户名|商户全称|商户名称|商户|收款账户|payee|recipient|merchant)\s*[：:]?\s*(.*)$/i;
-  // 1) 明确标签优先，但“收款方备注/备注”绝不能当收款人。
-  for(let n=0;n<lines.length;n++){
-    const line=lines[n];if(/^(?:收款方备注|收款备注|付款备注)/.test(line))continue;
-    const m=line.match(labelRe);if(!m)continue;
-    let v=cleanParty(m[1]||'');let score=partyCandidateScore(v);
-    if(v&&score>=8)return v;
-    const next=cleanParty(lines[n+1]||'');score=partyCandidateScore(next);if(next&&score>=8)return next;
   }
   // 2) 专项裁剪区域优先级高于全文猜测。ACC + 中文姓名/公司名可信度最高。
   const marker=lines.findIndex(x=>x.includes('[收款方区域候选]'));
@@ -1519,7 +1637,7 @@ function extractParty(text){
     if(ranked.length)return ranked[0].v;
   }
   // 4) 全文兜底只接受强特征，不再为了“有值”而乱填。
-  const ranked=lines.map(v=>({v:cleanParty(v),s:partyCandidateScore(v)})).filter(x=>x.v&&x.s>=12).sort((a,b)=>b.s-a.s);
+  const ranked=lines.map(v=>({v:cleanParty(v),s:partyCandidateScore(v)})).filter(x=>x.v&&x.s>=12&&/(?:公司|工厂|商行|工作室|合作社|事务所|\bLTD\b|\bLLC\b|\bINC\b)$/i.test(x.v)&&!/^收单机构/.test(x.v)).sort((a,b)=>b.s-a.s);
   return ranked.length?ranked[0].v:''
 }
 function extractRef(text){const raw=normalizeOCR(String(text||''));const m=raw.match(/(?:交易单号|交易号|订单号|流水号|参考号|transaction\s*(?:id|no)|reference\s*(?:id|no))\s*[：:]?\s*([A-Z0-9\-]{6,40})/i);return m?m[1]:''}
@@ -1528,41 +1646,46 @@ function detectAccount(text,category,currency='CNY'){const t=normalizeOCR(text);
 function analyzeOCRText(text,fileName=''){
   if(!String(text||'').trim()){$('smartEmpty').textContent='没有可分析的文字。请上传截图，或在下方粘贴截图文字。';$('smartResult').classList.add('hidden');return}
   const fullText=String(text).includes('[整页OCR]')?String(text).split('[整页OCR]').pop():text;
-  const bank=bankSuggestion(fullText);if(bank){smartSuggestion=bank;renderSmartSuggestion();return;}
+  const merchant=!wfPaymentFields(fullText)&&!isAmazonWorldFirstReceipt(fullText)?merchantReceiptFields(fullText):null;
+  const bank=merchant?null:bankSuggestion(fullText);if(bank){smartSuggestion=bank;renderSmartSuggestion();return;}
   // A suspected bank slip that failed structured recognition must not fall back
   // to guessing monetary amounts / company names from incidental OCR digits.
-  if(bankReceiptHint(fullText)&&!wfPaymentFields(fullText)&&!isAmazonWorldFirstReceipt(fullText)){
+  if(!merchant&&bankReceiptHint(fullText)&&!wfPaymentFields(fullText)&&!isAmazonWorldFirstReceipt(fullText)){
     smartSuggestion={date:'',category:'',direction:'',currency:'',amount:0,fx:1,accountId:'',party:'',sku:'',ref:'',memo:'',note:'',confidence:0,reason:'疑似银行回单，字段未可靠识别。请填写原图中的金额、付款账户、对方户名等，或使用 AI 视觉复核；没有使用无关数字或扫码提示猜测。',source:'bank',sourceDirection:'',sourceCurrency:'unknown'};
     renderSmartSuggestion();return;
   }
-  const cls=classifyBusiness(text),amount=extractAmount(text),date=extractDate(text),party=cleanParty(extractParty(text)),ref=extractRef(text),currency=detectCurrency(text),accountId=detectAccount(text,cls.category,currency),rule=state.rules[cls.category]||state.rules['其他经营支出'];
+  const productCls=merchant?.product?classifyBusiness(merchant.product+' '+merchant.party):null;
+  const cls=productCls?.score>0?productCls:classifyBusiness(text),amount=extractAmount(text),date=extractDate(merchant?.date||text),party=merchant?merchant.party:cleanParty(extractParty(text)),ref=(merchant?.ref&&/^[A-Z0-9-]{6,40}$/i.test(merchant.ref)?merchant.ref:extractRef(text)),currency=detectCurrency(text),accountId=detectAccount(text,cls.category,currency),rule=state.rules[cls.category]||state.rules['其他经营支出'];
   const direction=rule.direction,fx=currency==='USD'?state.defaultFx:1;const memo=party||cls.category;
   let reason=cls.hits.length?`识别到：${cls.hits.join('、')}，判断为“${cls.category}”。`:`没有识别到明确业务关键词，暂按“其他经营支出”，请人工确认。`;
   if(accountId==='personal_cny')reason+=' 检测到零钱/微信/支付宝/个人账户特征，付款账户先按“个人私户/个人垫付”处理。';
   if(cls.category==='Amazon结算到万里汇')reason+=' 确认为万里汇收款（平台应收结算），借记万里汇、贷记Amazon应收；不作为经营支出或重复销售收入。';else if(accountId.startsWith('worldfirst'))reason+=' 检测到万里汇账户特征。';
+  if(merchant)reason+=' 支付账单：'+(merchant.party?'按商户全称“'+merchant.party+'”识别往来单位。':'商户全称未可靠识别，请核对原图；不会用支付状态或收单机构替代。')+(merchant.product?' 商品：'+merchant.product+'。':'')+(merchant.acquirer?' 收单机构：'+merchant.acquirer+'（支付渠道，不是往来单位）。':'')+(merchant.method?' 支付方式：'+merchant.method+'，账户归属仍需核对。':'');
   const payment=wfPaymentFields(text);if(payment){reason+=' 主款按扣款金额记账；'+(payment.fee?'识别到服务费 '+money(payment.fee.amount,payment.fee.currency)+'，请按正式流水另记手续费，避免重复扣款。':'服务费未明确，请核对正式流水。')+(payment.remit?' 最终汇出 '+money(payment.remit.amount,payment.remit.currency)+'，不是付款账户原币金额。':'');if(!amount)reason+=' 扣款金额未可靠识别，请手动核对。';}
   smartSuggestion={date,category:cls.category,direction,currency,amount,fx,accountId,party,sku:'',ref,memo,note:'',confidence:amount?cls.confidence:Math.min(45,cls.confidence),reason};
+  if(merchant){smartSuggestion.source='merchant';smartSuggestion.sourceCurrency=currency;smartSuggestion.merchantEvidence=merchant;}
   v41ApplyPartnerHint(smartSuggestion);renderSmartSuggestion();
 }
-function renderSmartVoucher(){const x=smartSuggestion;if(!x)return;if(x.source==='bank'&&(!x.amount||!x.accountId||!x.category||!x.party||!x.date)){$('smartVoucher').textContent='请先核对并补齐必填字段，再生成凭证。';return;}const lines=makeLines(x);$('smartVoucher').innerHTML=`<div class="table-wrap"><table><thead><tr><th>会计科目</th><th>借方</th><th>贷方</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${esc(l.subject)}</td><td>${l.debit?money(l.debit,l.currency):'-'}</td><td>${l.credit?money(l.credit,l.currency):'-'}</td></tr>`).join('')}</tbody></table></div>`}
+function renderSmartVoucher(){const x=smartSuggestion;if(!x)return;if(['bank','merchant'].includes(x.source)&&(!x.amount||!x.accountId||!x.category||!x.party||!x.date)){$('smartVoucher').textContent='请先核对并补齐必填字段，再生成凭证。';return;}const lines=makeLines(x);$('smartVoucher').innerHTML=`<div class="table-wrap"><table><thead><tr><th>会计科目</th><th>借方</th><th>贷方</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${esc(l.subject)}</td><td>${l.debit?money(l.debit,l.currency):'-'}</td><td>${l.credit?money(l.credit,l.currency):'-'}</td></tr>`).join('')}</tbody></table></div>`}
 function cleanReceiptSummary(x,p){
   const account=x.accountId==='worldfirst_usd'?'万里汇 USD':x.accountId==='worldfirst_cny'?'万里汇 CNY':(accountById(x.accountId)?.name||'待确认');
   const fmt=(n,c)=>Number(n).toFixed(2)+' '+c;
   const lines=['往来单位：'+(x.party||'待确认'),'业务类型：'+x.category,'收款 / 付款账户：'+account,(p?'扣款金额':x.category==='Amazon结算到万里汇'?'实际收款金额':'交易金额')+'：'+(x.amount>0?fmt(x.amount,x.currency):'待确认')];
   if(p){lines.push('服务费：'+(p.fee?fmt(p.fee.amount,p.fee.currency):'待确认'));lines.push('最终汇出金额：'+(p.remit?fmt(p.remit.amount,p.remit.currency):'未可靠识别，请核对原图'));}
   if(x.bankEvidence){const b=x.bankEvidence;lines.push('付款户名：'+(b.payer||'待确认'),'收款户名：'+(b.payee||'待确认'),'回单用途：'+(b.purpose||'待确认'),'本方资金方向：'+(b.direction==='out'?'付款':b.direction==='in'?'收款':'待确认'));}
+  if(x.merchantEvidence){const m=x.merchantEvidence;lines.push('商户全称：'+(m.party||'待确认'),'商品：'+(m.product||'待确认'),'收单机构（支付渠道）：'+(m.acquirer||'待确认'),'支付方式：'+(m.method||'待确认'));}
   lines.push('业务日期：'+(x.date||'待确认'),'交易号：'+(x.ref||'待确认'));
   return lines.join('\n');
 }
 function refreshCleanReceipt(){
   const el=$('ocrCleanText');if(el&&smartSuggestion)el.textContent=cleanReceiptSummary(smartSuggestion,wfPaymentFields($('ocrRawText')?.value||''));
 }
-function renderSmartSuggestion(){const x=smartSuggestion;if(!x)return;$('smartEmpty').classList.add('hidden');$('smartResult').classList.remove('hidden');$('smartConfidence').classList.remove('hidden');$('smartConfidence').textContent=x.source==='vision'?'AI 视觉 · 待人工复核':x.source==='bank'?'银行回单 · 待人工核对':x.amount?`业务分类匹配 ${x.confidence}% · 待核对`:'金额待确认';$('srCategory').innerHTML='<option value="">请选择业务类型</option>'+categoryOptions();$('srCategory').value=x.category;$('srAccount').innerHTML='<option value="">请选择本方账户</option>'+accountOptions();$('srAccount').value=x.accountId;$('srAmount').value=x.amount||'';$('srDate').value=x.date;$('srParty').value=x.party||'';$('srRef').value=x.ref||'';$('srReason').textContent=x.reason;refreshCleanReceipt();renderSmartVoucher()}
+function renderSmartSuggestion(){const x=smartSuggestion;if(!x)return;$('smartEmpty').classList.add('hidden');$('smartResult').classList.remove('hidden');$('smartConfidence').classList.remove('hidden');$('smartConfidence').textContent=x.source==='vision'?'AI 视觉 · 待人工复核':x.source==='bank'?'银行回单 · 待人工核对':x.source==='merchant'?'支付账单 · 待人工核对':x.amount?`业务分类匹配 ${x.confidence}% · 待核对`:'金额待确认';$('srCategory').innerHTML='<option value="">请选择业务类型</option>'+categoryOptions();$('srCategory').value=x.category;$('srAccount').innerHTML='<option value="">请选择本方账户</option>'+accountOptions();$('srAccount').value=x.accountId;$('srAmount').value=x.amount||'';$('srDate').value=x.date;$('srParty').value=x.party||'';$('srRef').value=x.ref||'';$('srReason').textContent=x.reason;refreshCleanReceipt();renderSmartVoucher()}
 function syncSmartEditor(){if(!smartSuggestion)return;smartSuggestion.category=$('srCategory').value;smartSuggestion.amount=Number($('srAmount').value||0);smartSuggestion.accountId=$('srAccount').value;smartSuggestion.date=$('srDate').value||(smartSuggestion.source==='bank'?'':today());smartSuggestion.party=cleanParty($('srParty').value);smartSuggestion.ref=$('srRef').value.trim();const a=accountById(smartSuggestion.accountId);if(a&&a.role!=='receivable'){smartSuggestion.currency=a.currency;smartSuggestion.fx=a.currency==='USD'?state.defaultFx:1}const r=state.rules[smartSuggestion.category]||state.rules['其他经营支出'];smartSuggestion.direction=r.direction;smartSuggestion.memo=smartSuggestion.party||smartSuggestion.category;refreshCleanReceipt();renderSmartVoucher()}
 function reanalyzeOCR(){analyzeOCRText($('ocrRawText').value,'手工文字')}
 function fillFormFromSmart(){const x=smartSuggestion;if(!x||!v41ValidateSmartFields())return false;syncSmartEditor();$('txDate').value=x.date;$('txCategory').value=x.category;$('txDirection').value=x.direction;$('txCurrency').value=x.currency;$('txAmount').value=x.amount||'';$('txFx').value=x.fx;$('txAccount').value=x.accountId;$('txParty').value=x.party||'';$('txSku').value=x.sku||'';$('txRef').value=x.ref||'';$('txMemo').value=x.memo||'';$('txNote').value='';editingTxId=null;setEditMode(false);previewVoucher();return true}
 function applySmartToForm(){if(!fillFormFromSmart())return;goPage('entry');window.scrollTo({top:0,behavior:'smooth'})}
-function saveSmartDirect(){if(!smartSuggestion||!v41ValidateSmartFields())return;syncSmartEditor();if(!confirm('请对照原始截图核对：金额、币种、收付账户、日期、对方户名及业务分类是否正确？确认后才生成凭证。'))return;if((smartSuggestion.source==='bank'||smartSuggestion.category==='Amazon结算到万里汇'||(smartSuggestion.accountId.startsWith('worldfirst')&&smartSuggestion.category!=='银行/收款手续费'))&&smartSuggestion.ref&&state.transactions.some(t=>String(t.ref||'').trim()===smartSuggestion.ref&&t.accountId===smartSuggestion.accountId&&t.category!=='银行/收款手续费')){alert('该交易号已存在，请在资金账户中核对或修改原记录，不要重复记账。');return}if(!smartSuggestion.amount){alert('没有识别到金额，请先填写正确金额，再生成凭证。');return}if(fillFormFromSmart())saveTransaction()}
+function saveSmartDirect(){if(!smartSuggestion||!v41ValidateSmartFields())return;syncSmartEditor();if(!confirm('请对照原始截图核对：金额、币种、收付账户、日期、对方户名及业务分类是否正确？确认后才生成凭证。'))return;if((['bank','merchant'].includes(smartSuggestion.source)||smartSuggestion.category==='Amazon结算到万里汇'||(smartSuggestion.accountId.startsWith('worldfirst')&&smartSuggestion.category!=='银行/收款手续费'))&&smartSuggestion.ref&&state.transactions.some(t=>String(t.ref||'').trim()===smartSuggestion.ref&&t.accountId===smartSuggestion.accountId&&t.category!=='银行/收款手续费')){alert('该交易号已存在，请在资金账户中核对或修改原记录，不要重复记账。');return}if(!smartSuggestion.amount){alert('没有识别到金额，请先填写正确金额，再生成凭证。');return}if(fillFormFromSmart())saveTransaction()}
 
 function subjectBalanceAt(subject,date){let d=0,c=0;state.vouchers.forEach(v=>{if(date&&v.date>date)return;v.lines.forEach(l=>{if(l.subject===subject){const rate=l.currency==='USD'?Number(l.fx||state.defaultFx):1;d+=Number(l.debit||0)*rate;c+=Number(l.credit||0)*rate}})});return d-c}
 function openingForSubject(subject){return state.accounts.filter(a=>a.subject===subject).reduce((sum,a)=>{const v=Number(a.opening||0)*(a.currency==='USD'?state.defaultFx:1);return sum+(a.normal==='credit'?-v:v)},0)}
@@ -1920,10 +2043,10 @@ function v41PrintReport(id){const ts=v41ReportTables(id);if(!ts.length){alert('�
 
 let v41VisionBusy=false,v41SupplyDraft=null;
 function v41ValidateSmartFields(){if(!smartSuggestion)return false;
- if(smartSuggestion.source==='bank'){
+ if(['bank','merchant'].includes(smartSuggestion.source)){
   const a=accountById($('srAccount').value),cat=$('srCategory').value,amount=Number($('srAmount').value),date=$('srDate').value,party=$('srParty').value.trim();
-  if(!a||!state.rules[cat]||!bankDate(date)||!Number.isFinite(amount)||amount<=0||!party){alert('请核对并补齐银行回单的业务类型、账户、日期、金额和对方户名');return false}
-  if(smartSuggestion.sourceCurrency!=='unknown'&&a.currency!==smartSuggestion.sourceCurrency){alert('银行回单币种与资金账户不一致，请核对后使用录入收支页面。');return false}
+  if(!a||!state.rules[cat]||!bankDate(date)||!Number.isFinite(amount)||amount<=0||!party){alert('请核对并补齐账单的业务类型、账户、日期、金额和真实往来单位');return false}
+  if(smartSuggestion.sourceCurrency!=='unknown'&&a.currency!==smartSuggestion.sourceCurrency){alert('账单币种与资金账户不一致，请核对后使用录入收支页面。');return false}
   if(smartSuggestion.sourceDirection&&state.rules[cat].direction!==smartSuggestion.sourceDirection){alert('业务类型与回单收付方向不一致，请通过录入收支页面人工核对。');return false}
  }else if(smartSuggestion.source==='vision'){
   const a=accountById($('srAccount').value),cat=$('srCategory').value;
