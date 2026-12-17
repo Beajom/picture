@@ -910,6 +910,10 @@ const BANK_FIELDS={
   purpose:'转账用途|汇款用途|付款用途|用途|附言|摘要|备注'
 };
 const BANK_OTHER_FIELDS='付款单位结算卡号|收款单位结算卡号|付款账号|收款账号|付款帐号|收款帐号|付款账号名称|收款账号名称|凭证种类|凭证号码|现转标志|交易渠道|业务验证码|经办机构|经办柜员|授权柜员|余额|手续费|服务费|大写金额|金额大写|业务回单|微信扫码验证|扫码验证|温馨提示|提示';
+function bankReceiptHint(text){
+  const t=bankReceiptText(text);
+  return bankReceiptKind(t)||/回单|企业网上银行|付款户名|收款户名|付款[账帐]号|收款[账帐]号/.test(t)||(/工资|薪资/.test(t)&&/业务|银行|流水|扫码验证|付款|收款/.test(t));
+}
 function bankReceiptKind(text){
   const t=bankReceiptText(text).split(/\[金额区域候选\]|\[收款方区域候选\]/)[0].replace(/^\[.*?\]$/gm,'');
   const has=k=>new RegExp(BANK_FIELDS[k]).test(t);
@@ -934,6 +938,11 @@ function bankFieldValues(text,key){
     // Colons are sometimes missed by OCR. Permit a label followed by visible whitespace only.
     const normalized=line.replace(new RegExp('(^|\\s)('+labels.join('|')+')(?=[ \\t]+[^:])','g'),'$1$2:');
     const matches=[...normalized.matchAll(re)];
+    // Some tightly spaced Chinese OCR lines lose the colon, e.g. 收款户名张三.
+    if(!matches.length){
+      const bare=normalized.match(new RegExp('^('+labels.join('|')+')(.+)$'));
+      if(bare&&wanted.test(bare[1]))out.push(bare[2].trim());
+    }
     for(let j=0;j<matches.length;j++){
       if(!wanted.test(matches[j][1]))continue;
       let value=normalized.slice(matches[j].index+matches[j][0].length,matches[j+1]?.index??normalized.length).trim();
@@ -949,7 +958,7 @@ function bankOne(values,parse){
 }
 function bankName(value){
   const s=String(value||'').replace(/[\s]+/g,'').replace(/^[：:]+|[，,;；]+$/g,'');
-  if(!s||/^(?:业务|交易|回单|银行|工资|账户|收款|付款|公司|个人|人民币|成功|日期|金额|摘要|用途|中国|未知|待确认)$/.test(s)||/扫码|验证码|流水号|账号|户名|凭证|注意|验证|网上银行系统|付款行|收款行/.test(s))return '';
+  if(!s||/^(?:业务|交易|回单|银行|工资|账户|收款|付款|公司|个人|人民币|成功|日期|金额|摘要|用途|中国|未知|待确认|名称|姓名|户名)$/.test(s)||/扫码|验证码|流水号|账号|户名|凭证|注意|验证|网上银行系统|付款行|收款行/.test(s))return '';
   return /^[\u4e00-\u9fff·]{2,8}$/.test(s)||/^[\u4e00-\u9fffA-Za-z0-9·（）()&.-]{4,70}(?:公司|工厂|商行|事务所|中心|银行|工作室|合作社)$/.test(s)?s:'';
 }
 function bankCurrency(value){
@@ -1025,7 +1034,7 @@ async function recognizeBankReceipt(file,original){
   // Existing WorldFirst receipt pipeline is separate. For bank forms, OCR the
   // document body and each column independently instead of reading a mixed row.
   const initial=bankReceiptText(original);
-  const likely=bankReceiptKind(initial)||/回单|企业网上银行|付款户名|收款户名|付款[账帐]号|收款[账帐]号/.test(initial)||(/工资|薪资/.test(initial)&&/业务|银行|流水|扫码验证|付款|收款/.test(initial));
+  const likely=bankReceiptHint(initial);
   if(!likely)return '';
   const {img}=await loadReceiptImage(file);
   let worker=null,amountWorker=null;
@@ -1082,7 +1091,7 @@ async function processReceiptImage(file){
     if(!wf&&!isAmazonWorldFirstReceipt(text)){
       setOCRProgress('正在检查银行回单字段…',80);
       const bankText=await recognizeBankReceipt(file,text);
-      if(bankText||bankReceiptKind(text)){
+      if(bankText||bankReceiptHint(text)){
         const merged=bankText||text;
         $('ocrRawText').value=merged;setOCRProgress('银行回单识别完成，请逐项核对',100);analyzeOCRText(merged,file.name);
         setTimeout(()=>{$('ocrProgressWrap')?.classList.add('hidden')},2200);return;
@@ -1352,7 +1361,14 @@ function detectCurrency(text){const p=wfPaymentFields(text);if(p?.debit||p?.fee)
 function detectAccount(text,category,currency='CNY'){const t=normalizeOCR(text);if(category==='Amazon结算到万里汇')return 'worldfirst_usd';if(category==='万里汇提现到公户')return 'bank_cny';if(wfPaymentFields(text))return currency==='USD'?'worldfirst_usd':'worldfirst_cny';if(/零钱|微信|财付通|支付宝|个人账户|个人卡|私户/i.test(t))return 'personal_cny';if(/worldfirst|万里汇/i.test(t)||(/扣款金额/i.test(t)&&/最终汇出金额/i.test(t)))return currency==='USD'?'worldfirst_usd':'worldfirst_cny';return 'bank_cny'}
 function analyzeOCRText(text,fileName=''){
   if(!String(text||'').trim()){$('smartEmpty').textContent='没有可分析的文字。请上传截图，或在下方粘贴截图文字。';$('smartResult').classList.add('hidden');return}
-  const bank=bankSuggestion(String(text).includes('[整页OCR]')?String(text).split('[整页OCR]').pop():text);if(bank){smartSuggestion=bank;renderSmartSuggestion();return;}
+  const fullText=String(text).includes('[整页OCR]')?String(text).split('[整页OCR]').pop():text;
+  const bank=bankSuggestion(fullText);if(bank){smartSuggestion=bank;renderSmartSuggestion();return;}
+  // A suspected bank slip that failed structured recognition must not fall back
+  // to guessing monetary amounts / company names from incidental OCR digits.
+  if(bankReceiptHint(fullText)&&!wfPaymentFields(fullText)&&!isAmazonWorldFirstReceipt(fullText)){
+    smartSuggestion={date:'',category:'',direction:'',currency:'',amount:0,fx:1,accountId:'',party:'',sku:'',ref:'',memo:'',note:'',confidence:0,reason:'疑似银行回单，字段未可靠识别。请填写原图中的金额、付款账户、对方户名等，或使用 AI 视觉复核；没有使用无关数字或扫码提示猜测。',source:'bank',sourceDirection:'',sourceCurrency:'unknown'};
+    renderSmartSuggestion();return;
+  }
   const cls=classifyBusiness(text),amount=extractAmount(text),date=extractDate(text),party=cleanParty(extractParty(text)),ref=extractRef(text),currency=detectCurrency(text),accountId=detectAccount(text,cls.category,currency),rule=state.rules[cls.category]||state.rules['其他经营支出'];
   const direction=rule.direction,fx=currency==='USD'?state.defaultFx:1;const memo=party||cls.category;
   let reason=cls.hits.length?`识别到：${cls.hits.join('、')}，判断为“${cls.category}”。`:`没有识别到明确业务关键词，暂按“其他经营支出”，请人工确认。`;
