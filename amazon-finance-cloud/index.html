@@ -676,6 +676,10 @@ function nativeDeltaForAccount(a,v){
   });
   return d
 }
+// Native opening reconciliation is independent of historical CNY carrying values.
+function nativeOpening(a){
+ return Number(a.opening||0)+Number(a.nativeOpeningAdjustment?.amount||0);
+}
 function projectedNativeBalanceAt(a,date=null){
   const anchor=a.reconciledBalance==null?NaN:Number(a.reconciledBalance);
   const cutoffRaw=a.reconciledAt||'';
@@ -695,7 +699,7 @@ function projectedNativeBalanceAt(a,date=null){
     return a.normal==='credit'?-bal:bal
   }
 
-  let bal=Number(a.opening||0);
+  let bal=nativeOpening(a);
   state.vouchers.forEach(v=>{
     if(date&&v.date>date)return;
     bal+=nativeDeltaForAccount(a,v);
@@ -704,7 +708,7 @@ function projectedNativeBalanceAt(a,date=null){
 }
 function accountNativeBalanceAt(a,date=null){
  const fx=a.currency==='USD'?Number(state.defaultFx||1):1,sign=a.normal==='credit'?-1:1;
- let net=Number(a.opening||0)*sign;
+ let net=nativeOpening(a)*sign;
  for(const o of state.openingSubjects||[])if(o.subject===a.subject)net+=(o.direction==='credit'?-1:1)*Number(o.amount||0)/fx;
  for(const v of state.vouchers||[])if(!date||v.date<=date)net+=nativeDeltaForAccount(a,v);
  return net*sign;
@@ -747,7 +751,7 @@ function flowBalances(rows){
  const balances=new Map(),byId=new Map(rows.map(t=>[t.id,t]));
  for(const a of state.accounts){
   const sign=a.normal==='credit'?-1:1;
-  let total=Number(a.opening||0);
+  let total=nativeOpening(a);
   for(const o of state.openingSubjects||[])if(o.subject===a.subject)
    total+=sign*(o.direction==='credit'?-1:1)*Number(o.amount||0)/(a.currency==='USD'?Number(state.defaultFx||1):1);
   const events=rows.filter(t=>t.accountId===a.id).map(t=>({row:t,delta:0}));
@@ -784,9 +788,16 @@ function cfTableHTML(b,kind){const arr=Object.entries(b).sort((a,b)=>b[1]-a[1]);
 function cashflowMonthlyRows(from,to){const months={};const {ins,outs}=cashflowTxRows(from,to);for(const x of [...ins,...outs]){const k=(x.date||'').slice(0,7);if(!months[k])months[k]={key:k,label:k,income:0,expense:0,net:0}}ins.forEach(x=>months[(x.date||'').slice(0,7)].income+=x.cfAmount);outs.forEach(x=>months[(x.date||'').slice(0,7)].expense+=x.cfAmount);return Object.values(months).sort((a,b)=>a.key.localeCompare(b.key)).map(r=>(r.net=r.income-r.expense,r))}
 function renderCashflow(){if(!$('cfOpening'))return;const from=$('cashFrom')?.value||today().slice(0,4)+'-01-01',to=$('cashTo')?.value||today();const before=new Date(from+'T00:00:00Z');before.setUTCDate(before.getUTCDate()-1);const beforeDate=before.toISOString().slice(0,10);const opening=companyCashBalanceAt(beforeDate),closing=companyCashBalanceAt(to),{ins,outs}=cashflowTxRows(from,to),inTotal=ins.reduce((s,x)=>s+x.cfAmount,0),outTotal=outs.reduce((s,x)=>s+x.cfAmount,0);$('cfOpening').textContent=money(opening);$('cfIn').textContent=money(inTotal);$('cfOut').textContent=money(outTotal);$('cfClosing').textContent=money(closing);const cfGap=closing-opening-inTotal+outTotal;if($('v41CashflowCheck'))$('v41CashflowCheck').textContent='期初 + 流入 − 流出 与期末差额：'+money(cfGap)+(Math.abs(cfGap)>.01?'（请核对汇兑、内部划转及凭证完整性）':'（一致）');$('cfInTable').innerHTML=cfTableHTML(cfBuckets(ins),'in');$('cfOutTable').innerHTML=cfTableHTML(cfBuckets(outs),'out');const rows=cashflowMonthlyRows(from,to);$('cfMonthlyChart').innerHTML=rows.length?monthlyBarSVG(rows):'<div class="empty">该期间暂无公司现金流。</div>'}
 function renderReports(){let inc=0,exp=0,ads=0,ib={},eb={};state.transactions.forEach(t=>{const r=state.rules[t.category],k=r?.kind;if(k==='income'){inc+=Number(t.cny||0);ib[t.category]=(ib[t.category]||0)+Number(t.cny||0)}else if(k==='expense'||k==='purchase'||k==='contra_income'){exp+=Number(t.cny||0);eb[t.category]=(eb[t.category]||0)+Number(t.cny||0);if(t.category==='Amazon广告费')ads+=Number(t.cny||0)}});$('rIncome').textContent=money(inc);$('rExpense').textContent=money(exp);$('rNet').textContent=money(inc-exp);$('rAdRatio').textContent=inc?`${(ads/inc*100).toFixed(1)}%`:'0%';$('incomeReport').innerHTML=barsHTML(ib);$('expenseReport').innerHTML=barsHTML(eb);const md=monthlyData(12);if($('reportMonthlyChart'))$('reportMonthlyChart').innerHTML=monthlyBarSVG(md);if($('reportExpensePie'))$('reportExpensePie').innerHTML=pieHTML(eb);if($('monthlySummaryTable'))$('monthlySummaryTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>月份</th><th class="right">收入</th><th class="right">支出</th><th class="right">结余</th></tr></thead><tbody>${md.map(r=>`<tr><td>${r.key}</td><td class="right amount-in">${money(r.income)}</td><td class="right amount-out">${money(r.expense)}</td><td class="right"><strong>${money(r.net)}</strong></td></tr>`).join('')}</tbody></table></div>`}
-function renderSettings(){$('defaultFx').value=state.defaultFx;$('companyName').value=state.companyName;$('accountSettings').innerHTML=state.accounts.map((a,i)=>`<div class="form-grid" style="grid-template-columns:1.5fr .6fr .7fr;margin-bottom:10px"><div class="field"><label>账户名称</label><input value="${esc(a.name)}" onchange="updateAccount(${i},'name',this.value)"><div class="small muted">${esc(a.subject)}${a.role==='personal'?' · 个人垫付负债':''}</div></div><div class="field"><label>币种</label><select onchange="updateAccount(${i},'currency',this.value)"><option ${a.currency==='CNY'?'selected':''}>CNY</option><option ${a.currency==='USD'?'selected':''}>USD</option></select></div><div class="field"><label>期初余额</label><input type="number" step="0.01" value="${a.opening}" onchange="updateAccount(${i},'opening',Number(this.value))"></div></div>`).join('');$('rulesTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>业务类型</th><th>默认方向</th><th>借方科目</th><th>贷方科目</th></tr></thead><tbody>${Object.entries(state.rules).map(([k,r])=>`<tr><td>${esc(k)}</td><td><select onchange="ruleEdit('${jsq(k)}','direction',this.value)"><option value="out" ${r.direction==='out'?'selected':''}>支出</option><option value="in" ${r.direction==='in'?'selected':''}>收入</option><option value="transfer" ${r.direction==='transfer'?'selected':''}>划转</option></select></td><td><input style="min-width:260px" value="${esc(r.debit)}" onchange="ruleEdit('${jsq(k)}','debit',this.value)"></td><td><input style="min-width:260px" value="${esc(r.credit)}" onchange="ruleEdit('${jsq(k)}','credit',this.value)"></td></tr>`).join('')}</tbody></table></div>`}
+function renderSettings(){$('defaultFx').value=state.defaultFx;$('companyName').value=state.companyName;$('accountSettings').innerHTML=state.accounts.map((a,i)=>`<div class="form-grid" style="grid-template-columns:1.5fr .6fr .7fr;margin-bottom:10px"><div class="field"><label>账户名称</label><input value="${esc(a.name)}" onchange="updateAccount(${i},'name',this.value)"><div class="small muted">${esc(a.subject)}${a.role==='personal'?' · 个人垫付负债':''}</div></div><div class="field"><label>币种</label><select onchange="updateAccount(${i},'currency',this.value)"><option ${a.currency==='CNY'?'selected':''}>CNY</option><option ${a.currency==='USD'?'selected':''}>USD</option></select></div><div class="field"><label>期初余额${a.nativeOpeningAdjustment?`（含原币校准 ${money(a.nativeOpeningAdjustment.amount,a.currency)}）`:''}</label><input type="number" step="0.01" value="${nativeOpening(a).toFixed(2)}" onchange="updateAccount(${i},'opening',Number(this.value))"></div></div>`).join('');$('rulesTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>业务类型</th><th>默认方向</th><th>借方科目</th><th>贷方科目</th></tr></thead><tbody>${Object.entries(state.rules).map(([k,r])=>`<tr><td>${esc(k)}</td><td><select onchange="ruleEdit('${jsq(k)}','direction',this.value)"><option value="out" ${r.direction==='out'?'selected':''}>支出</option><option value="in" ${r.direction==='in'?'selected':''}>收入</option><option value="transfer" ${r.direction==='transfer'?'selected':''}>划转</option></select></td><td><input style="min-width:260px" value="${esc(r.debit)}" onchange="ruleEdit('${jsq(k)}','debit',this.value)"></td><td><input style="min-width:260px" value="${esc(r.credit)}" onchange="ruleEdit('${jsq(k)}','credit',this.value)"></td></tr>`).join('')}</tbody></table></div>`}
 function jsq(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
-function updateAccount(i,key,val){state.accounts[i][key]=val;save()}
+function updateAccount(i,key,val){
+ const a=state.accounts[i];
+ if(key==='opening'&&a.nativeOpeningAdjustment){
+  if(!Number.isFinite(val))return;
+  a.opening=Number((val-Number(a.nativeOpeningAdjustment.amount)).toFixed(2));
+ }else a[key]=val;
+ save()
+}
 function ruleEdit(k,key,val){state.rules[k][key]=val;save();$('txCategory').innerHTML=categoryOptions()}
 function saveSettings(){state.defaultFx=Number($('defaultFx').value||7.2);state.companyName=$('companyName').value.trim()||'跨境电商公司';save();alert('设置已保存')}
 function csvDownload(name,rows){const csv='\ufeff'+rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
