@@ -110,11 +110,22 @@ function renderCards(s){
 function add(){const s=scope();if(!s)return;const st=get(s);if(st.tab==='cards')editCard();else edit(undefined,false,st.tab==='all'?'sample':st.tab);}
 const templates={
  tube:[['top_opening_cm','上罗口平铺宽'],['bottom_opening_cm','下罗口平铺宽'],['total_length_cm','总长'],['cuff_width_cm','上罗口边高'],['lower_cuff_width_cm','下罗口边高']],
- sock:[['top_opening_cm','上罗口平铺宽'],['bottom_opening_cm','脚踝平铺宽'],['total_length_cm','筒长'],['foot_length_cm','袜底长'],['cuff_width_cm','上罗口边高']],
+ sock:[['top_opening_cm','A · 上罗口平铺宽'],['bottom_opening_cm','B · 脚踝平铺宽'],['total_length_cm','C · 筒长'],['foot_length_cm','D · 袜底长'],['cuff_width_cm','E · 上罗口边高'],['calf_width_cm','F · 小腿肚平铺宽']],
  other:[['','自定义测量部位']]
 };
 const blank=(key,label)=>({key,label,sample:null,target:null,actual:null,tolerance:null});
 const defaults=type=>(templates[type]||templates.tube).map(([key,label])=>blank(key,label));
+// Add the new calf measure to existing closed-foot records without changing any saved numeric values.
+function withSockDimensions(type,list){
+ if(type!=='sock')return list;
+ const labels=new Map(templates.sock);let hasCalf=list.some(d=>d.key==='calf_width_cm');const mapped=list.map(d=>{
+  let key=d.key;
+  if(!hasCalf&&!key&&/^(?:F\s*[·.：:]?\s*)?小腿肚平铺宽$/.test(clean(d.label))){key='calf_width_cm';hasCalf=true;}
+  return labels.has(key)?{...d,key,label:labels.get(key)}:d;
+ });
+ if(!mapped.some(d=>d.key==='calf_width_cm'))mapped.push(blank('calf_width_cm',labels.get('calf_width_cm')));
+ return mapped;
+}
 const ftext=(title,name,val,extra='')=>'<label>'+title+'<input class="field" name="'+name+'" value="'+E(val)+'" '+extra+'></label>';
 const options=(items,selected,format)=>items.map(x=>'<option value="'+E(x.id)+'" '+(x.id===selected?'selected':'')+'>'+E(format(x))+'</option>').join('');
 function linkedOption(items,id,label){return id&&!items.some(x=>x.id===id)?'<option value="'+E(id)+'" selected>'+E(label||'历史关联记录')+'</option>':'';}
@@ -146,7 +157,7 @@ function edit(id,copy=false,initialKind='sample'){
  '<label><span id="specBatchLabel">批次 / 纱线批号</span><input class="field" name="batch_no" maxlength="200" value="'+E(r.batch_no)+'" placeholder="可选"></label>'+
  ftext('登记日期','record_date',r.record_date||sampleToday(),'type="date" required')+'</div></div>'+
  '<div class="spec-section"><h3>颜色档案</h3><div class="spec-side-grid" id="specSides">'+sideFields('sample',r,cards)+sideFields('bulk',r,cards)+'</div><div class="small muted" style="margin:10px 0 0">潘通编号按真实色卡填写；若要上传实体色卡照片，请先在「潘通色卡」保存后引用。屏幕参考色不等于实际潘通标准。</div></div>'+
- '<div class="spec-section"><h3 id="specMeasureTitle">尺寸参数（cm）</h3><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label style="flex:1;min-width:180px">测量类型<select class="field" name="measure_type"><option value="tube">两端开口（小腿套 / 护臂）</option><option value="sock">有脚袜（长筒袜 / 压力袜）</option><option value="other">其他 / 自定义尺寸</option></select></label><button class="btn" type="button" id="specToggleDiagram">测量位置示意</button></div><div class="small muted" style="margin:10px 0;line-height:1.6">自然平铺，不拉伸；宽度为横向平铺宽，罗口边高为织边纵向高度。未测量的尺寸留空。</div>'+
+ '<div class="spec-section"><h3 id="specMeasureTitle">尺寸参数（cm）</h3><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label style="flex:1;min-width:180px">测量类型<select class="field" name="measure_type"><option value="tube">两端开口（小腿套 / 护臂）</option><option value="sock">有脚及膝压力袜（薄款 / 长筒袜）</option><option value="other">其他 / 自定义尺寸</option></select></label><button class="btn" type="button" id="specToggleDiagram">测量位置示意</button></div><div id="specMeasureGuideText" class="small muted" style="margin:10px 0;line-height:1.6">自然平铺，不拉伸；宽度为横向平铺宽，罗口边高为织边纵向高度。未测量的尺寸留空。</div>'+
  '<div class="spec-measure-wrap"><table class="spec-dims"><thead><tr><th style="text-align:left;padding-left:10px">测量部位</th><th data-col="sample">样品实测</th><th data-col="target" id="specTargetTitle">生产标准</th><th data-col="actual">大货实测</th><th data-col="tolerance">公差 ±</th><th data-col="result">结果</th><th></th></tr></thead><tbody id="specDims"></tbody></table></div>'+
  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" type="button" id="specAddDim">＋ 自定义尺寸</button><button class="btn" type="button" id="specCopySampleDims">样品实测 → 标准</button></div><div id="specDiagram" hidden style="max-width:400px;margin:10px auto"></div></div>'+
  '<div class="spec-section"><h3>备注与工艺要求</h3><textarea class="field" name="notes" rows="3" maxlength="10000" placeholder="纱线材质、颜色确认、洗后尺寸、工艺要求或其他备注">'+E(r.notes)+'</textarea></div>'+
@@ -166,6 +177,7 @@ function edit(id,copy=false,initialKind='sample'){
   $('specCopySampleDims').hidden=mode==='bulk';$('specTargetTitle').textContent=mode==='sample'?'打样目标':'生产标准';
   $('specMeasureTitle').textContent=mode==='sample'?'打样参数与实测（cm）':mode==='bulk'?'生产标准与大货实测（cm）':'样品 / 生产标准 / 大货对照（cm）';
   $('specBatchLabel').textContent=mode==='sample'?'样品批次 / 纱线批号':'生产批次 / 纱线批号';
+  $('specMeasureGuideText').textContent=type==='sock'?'薄款及膝有脚袜：A 量袜口、F 量小腿肚最宽处、B 量袜跟上方脚踝最窄处的平铺宽；C 为袜口至袜跟底线垂直长度；D 为袜跟后缘至袜尖水平长度；E 为上罗口织边高度。自然平铺、不拉伸，宽度不是周长。':'自然平铺，不拉伸；宽度为横向平铺宽，罗口边高为织边纵向高度。未测量的尺寸留空。';
  }
  function hasSide(side){
   return [side+'_color_code',side+'_pantone_code',side+'_pantone_hex',side+'_pantone_card_id',...(side==='sample'?['sample_id']:[])].some(k=>clean(form.elements[k]?.value))||rows().some(d=>num(d[side==='sample'?'sample':'actual'])!==null);
@@ -174,6 +186,7 @@ function edit(id,copy=false,initialKind='sample'){
    if(hiddenSide&&hasSide(hiddenSide)){form.querySelector('[name="record_kind"][value="'+mode+'"]').checked=true;toastMsg('另一阶段已有资料，请保留对照模式，或先清空对应阶段再切换。');return;}mode=next;applyMode();diagram();
  });
  function setRows(list){
+  list=withSockDimensions(type,list);
   body.innerHTML=list.map(d=>'<tr data-key="'+E(d.key||'')+'"><td><input class="field spec-label" aria-label="测量部位" required maxlength="100" value="'+E(d.label)+'" '+(d.key?'readonly':'')+'></td>'+['sample','target','actual','tolerance'].map(k=>'<td data-col="'+k+'"><input class="field" type="number" min="'+(k==='tolerance'?'0':'0.01')+'" max="500" step="0.01" data-k="'+k+'" aria-label="'+({sample:'样品实测',target:'生产标准',actual:'大货实测',tolerance:'允许误差'}[k])+'" value="'+E(d[k]??'')+'" placeholder="—"></td>').join('')+'<td data-col="result" class="spec-result" style="font-size:12px"></td><td>'+ (d.key?'':'<button type="button" class="link red spec-remove" aria-label="移除测量部位">移除</button>')+'</td></tr>').join('');
   body.querySelectorAll('tr').forEach(outcome);applyMode();diagram();
  }
