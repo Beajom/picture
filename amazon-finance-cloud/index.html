@@ -350,7 +350,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
               <div class="ai-box"><div class="k">往来单位（付款人 / 收款人）</div><input class="smart-edit" id="srParty" onchange="syncSmartEditor()"></div>
               <div class="ai-box"><div class="k">交易单号</div><input class="smart-edit" id="srRef" onchange="syncSmartEditor()"></div>
             </div>
-            <div style="margin-top:14px"><div class="small muted" style="margin-bottom:6px">判断依据</div><div id="srReason" class="notice success"></div></div>
+            <div id="srWithdrawalFields" class="hidden" style="margin-top:12px"><div class="ai-result"><div class="ai-box"><div class="k">内含手续费 USD（可修改）</div><input class="smart-edit" id="srWfFee" type="number" min="0" step="0.01" onchange="syncSmartEditor()"></div><div class="ai-box"><div class="k">实际汇出 CNY（可修改）</div><input class="smart-edit" id="srWfCny" type="number" min="0" step="0.01" onchange="syncSmartEditor()"></div><div class="ai-box"><div class="k">汇率 USD → CNY（可修改）</div><input class="smart-edit" id="srWfFx" type="number" min="0" step="0.0001" onchange="syncSmartEditor()"></div></div><div id="srWithdrawalNotice" class="small muted" style="margin-top:8px"></div></div><div style="margin-top:14px"><div class="small muted" style="margin-bottom:6px">判断依据</div><div id="srReason" class="notice success"></div></div>
             <div style="margin-top:14px"><div class="small muted" style="margin-bottom:6px">自动借贷分录</div><div id="smartVoucher"></div></div>
             <div class="toolbar" style="justify-content:flex-end;margin-top:14px"><button class="btn" onclick="applySmartToForm()">应用到记账单继续修改</button><button class="btn primary" onclick="saveSmartDirect()">确认并生成凭证</button></div>
           </div>
@@ -376,7 +376,7 @@ body{font-size:14px;line-height:1.6}.app{grid-template-columns:226px minmax(0,1f
           <div class="field span2"><label>业务摘要</label><input id="txMemo" placeholder="例如：9月黑色腿套采购货款 / Amazon 8月广告费"></div>
           <div class="field span4"><label>备注（选填，不会由截图自动填写）</label><textarea id="txNote" placeholder="只有确实需要补充的信息再填写"></textarea></div>
         </div>
-        <div id="editNotice" class="notice success hidden" style="margin-top:15px">当前正在修改已录入记录。保存后会同步更新对应凭证、明细账、账户流水和报表，不会新增重复记录。</div><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:15px"><button class="btn" id="cancelEditBtn" onclick="clearForm()">清空</button><button class="btn primary" id="saveTxBtn" onclick="saveTransaction()">保存并生成凭证</button></div>
+        <div id="entryShareholderNotice" class="notice hidden" style="margin-top:12px"></div><div id="editNotice" class="notice success hidden" style="margin-top:15px">当前正在修改已录入记录。保存后会同步更新对应凭证、明细账、账户流水和报表，不会新增重复记录。</div><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:15px"><button class="btn" id="cancelEditBtn" onclick="clearForm()">清空</button><button class="btn primary" id="saveTxBtn" onclick="saveTransaction()">保存并生成凭证</button></div>
       </div>
       <div class="card section"><h3>预计会计分录</h3><div id="voucherPreview"></div></div>
     </section>
@@ -547,6 +547,12 @@ const DEFAULT_RULES = {
   "财税服务/咨询费": {direction:"out", debit:"6602 管理费用-财税及咨询服务", credit:"ACCOUNT", kind:"expense"},
   "Amazon销售收入": {direction:"in", debit:"1122 应收账款-Amazon", credit:"6001 主营业务收入-压力袜", kind:"income"},
   "Amazon结算到万里汇": {direction:"transfer", debit:"1002 银行存款-万里汇USD", credit:"1122 应收账款-Amazon", kind:"transfer"},
+  "股东资金提取（待核销）": {direction:"out", debit:"1221 其他应收款-股东往来待核销", credit:"ACCOUNT", kind:"asset"},
+  "股东借款投入": {direction:"in", debit:"ACCOUNT", credit:"2241 其他应付款-股东借款", kind:"liability"},
+  "归还股东借款": {direction:"out", debit:"2241 其他应付款-股东借款", credit:"ACCOUNT", kind:"transfer"},
+  "股东垫付款归还": {direction:"out", debit:"2241 其他应付款-个人垫付", credit:"ACCOUNT", kind:"transfer"},
+  "股东利润分配": {direction:"out", debit:"2232 应付股利", credit:"ACCOUNT", kind:"equity"},
+  "股东减资": {direction:"out", debit:"4001 实收资本", credit:"ACCOUNT", kind:"equity"},
   "万里汇提现到个人账户": {direction:"out", debit:"1221 其他应收款-个人往来待确认", credit:"ACCOUNT", kind:"asset"},
   "万里汇提现到公户": {direction:"transfer", debit:"1002 银行存款-公司公户CNY", credit:"1002 银行存款-万里汇USD", kind:"transfer"},
   "其他收入": {direction:"in", debit:"ACCOUNT", credit:"6051 其他业务收入", kind:"income"},
@@ -591,23 +597,29 @@ function init(){
 }
 function goPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));const p=$(id);if(!p)return;p.classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));const titles={receivables:'应收与应付',settlement:'Amazon 结算中心',skuprofit:'SKU 经营分析',inventorycost:'库存与成本',invoices:'发票与缺票管理',audit:'操作审计日志',reconcile:'资金对账',imports:'账单导入',partners:'供应商及往来单位',financecenter:'财务管理中心',dashboard:'经营财务总览',smart:'智能截图记账',entry:'录入收支',vouchers:'会计凭证',ledger:'科目明细账',books:'账簿中心',accounts:'资金账户',balance:'资产负债表',cashflow:'现金流量表',reports:'利润表',taxes:'主要税金应交明细表',fixedassets:'固定资产',monthend:'月末结账',settings:'科目与设置',team:'团队与权限'};$('pageTitle').textContent=titles[id]||'财务系统';if(['financecenter','reconcile','imports','partners'].includes(id))renderFinanceCenter();if(id==='entry')previewVoucher();if(id==='books')renderBooks();if(id==='balance')renderBalanceSheet();if(id==='cashflow')renderCashflow();if(id==='reports')renderReports();if(id==='taxes')renderTaxes();if(id==='fixedassets')renderFixedAssets();if(id==='monthend')renderMonthEnd();if(id==='settings')renderSettings();if(id==='team')refreshTeam();if(['receivables','settlement','skuprofit','inventorycost','invoices'].includes(id))v41RenderBusiness();if(id==='audit')v41Audit(0);if(id==='vouchers')renderVouchers()}
 function updateDirectionFromCategory(){const r=state.rules[$('txCategory').value];if(r)$('txDirection').value=r.direction}
-$('txCategory').addEventListener('change',()=>{updateDirectionFromCategory();const cat=$('txCategory').value;if(cat==='Amazon销售收入'||cat==='Amazon结算到万里汇'||cat==='退款/赔付'){$('txAccount').value='amazon_ar'}if(cat==='Amazon结算到万里汇')$('txAccount').value='worldfirst_usd';if(cat==='万里汇提现到公户')$('txAccount').value='bank_cny';if(cat==='万里汇提现到个人账户'){$('txAccount').value='worldfirst_usd';$('txCurrency').value='USD';updateFx();}previewVoucher()});
+$('txCategory').addEventListener('change',()=>{updateDirectionFromCategory();const cat=$('txCategory').value;if(cat==='Amazon销售收入'||cat==='Amazon结算到万里汇'||cat==='退款/赔付'){$('txAccount').value='amazon_ar'}if(cat==='Amazon结算到万里汇')$('txAccount').value='worldfirst_usd';if(cat==='万里汇提现到公户')$('txAccount').value='bank_cny';if(cat==='万里汇提现到个人账户'||cat==='股东资金提取（待核销）'){$('txAccount').value='worldfirst_usd';$('txCurrency').value='USD';updateFx();}previewVoucher()});
 function updateFx(){ $('txFx').value=$('txCurrency').value==='USD'?state.defaultFx:1 }
 function currentTxFromForm(){return {date:$('txDate').value||today(),category:$('txCategory').value,direction:$('txDirection').value,currency:$('txCurrency').value,amount:Number($('txAmount').value||0),fx:Number($('txFx').value||1),accountId:$('txAccount').value,party:$('txParty').value.trim(),sku:$('txSku').value.trim(),ref:$('txRef').value.trim(),memo:$('txMemo').value.trim(),note:$('txNote').value.trim(),withdrawalFee:$('txWfFee').value===''?null:Number($('txWfFee').value),withdrawalCny:$('txWfCny').value===''?null:Number($('txWfCny').value)}}
+const SHAREHOLDER_WITHDRAWALS=['股东资金提取（待核销）','归还股东借款','股东垫付款归还','股东利润分配','股东减资','万里汇提现到个人账户'];
+function isShareholderWithdrawal(category){return SHAREHOLDER_WITHDRAWALS.includes(category)}
+function needsWithdrawalSplit(tx){return isShareholderWithdrawal(tx.category)&&tx.accountId==='worldfirst_usd'}
+function shareholderNotice(category){
+ return category==='股东利润分配'?'仅用于已确认应付股利的实际支付；请确认分配决定、应付股利余额及个税代扣情况。系统不会自动计提股利或个税。':category==='股东减资'?'仅用于依法完成减资手续后的本金退还。':category==='归还股东借款'?'请确认公司已有相应股东借款负债。':category==='股东垫付款归还'?'请确认已有真实垫付款余额。':'投资本金及利润未区分时，暂挂股东往来待核销，不计经营费用。';
+}
 function validPersonalWithdrawal(tx){
- return tx.category==='万里汇提现到个人账户'&&tx.accountId==='worldfirst_usd'&&tx.currency==='USD'&&tx.direction==='out'&&tx.withdrawalFee!=null&&tx.withdrawalCny!=null&&Number.isFinite(tx.withdrawalFee)&&Number.isFinite(tx.withdrawalCny)&&tx.withdrawalFee>=0&&tx.amount>tx.withdrawalFee&&tx.withdrawalCny>0&&Math.abs((tx.amount-tx.withdrawalFee)*tx.fx-tx.withdrawalCny)<=.10;
+ return isShareholderWithdrawal(tx.category)&&tx.accountId==='worldfirst_usd'&&tx.currency==='USD'&&tx.direction==='out'&&tx.withdrawalFee!=null&&tx.withdrawalCny!=null&&Number.isFinite(tx.withdrawalFee)&&Number.isFinite(tx.withdrawalCny)&&tx.withdrawalFee>=0&&tx.amount>tx.withdrawalFee&&tx.withdrawalCny>0&&Math.abs((tx.amount-tx.withdrawalFee)*tx.fx-tx.withdrawalCny)<=.10;
 }
 function makeLines(tx){
- if(tx.category==='万里汇提现到个人账户'){
+ if(needsWithdrawalSplit(tx)){
   if(!validPersonalWithdrawal(tx))return [];
   const fx=tx.fx,fee=tx.withdrawalFee,principal=Math.round((tx.amount-fee)*100)/100,line=(subject,debit,credit)=>({subject,debit,credit,currency:'USD',fx});
-  return [line('1221 其他应收款-个人往来待确认',principal,0),...(fee?[line('6603 财务费用-手续费',fee,0)]:[]),line('1002 银行存款-万里汇USD',0,tx.amount)];
+  return [line((state.rules[tx.category]||DEFAULT_RULES[tx.category]).debit,principal,0),...(fee?[line('6603 财务费用-手续费',fee,0)]:[]),line('1002 银行存款-万里汇USD',0,tx.amount)];
  }
 const r=state.rules[tx.category]||{debit:'6602 管理费用-其他',credit:'ACCOUNT'};let debit=resolveSubject(r.debit,tx),credit=resolveSubject(r.credit,tx);const fx=tx.currency==='USD'?Number(tx.fx||state.defaultFx||1):1;return [{subject:debit,debit:Number(tx.amount||0),credit:0,currency:tx.currency,fx},{subject:credit,debit:0,credit:Number(tx.amount||0),currency:tx.currency,fx}]}
-function previewVoucher(){const tx=currentTxFromForm(),lines=makeLines(tx);$('withdrawalFields').classList.toggle('hidden',tx.category!=='万里汇提现到个人账户');$('voucherPreview').innerHTML=`<div class="voucher"><div class="voucher-head"><div><div class="voucher-title">自动凭证预览</div><div class="small muted">${esc(tx.date)} · ${esc(tx.category)} · 折合 ${money(toCNY(tx))}</div></div><span class="tag">自动生成</span></div><div class="line-grid head"><div>科目</div><div class="right">借方</div><div class="right">贷方</div></div>${lines.map(l=>`<div class="line-grid"><div>${esc(l.subject)}</div><div class="right">${l.debit?money(l.debit,l.currency):'-'}</div><div class="right">${l.credit?money(l.credit,l.currency):'-'}</div></div>`).join('')}</div>`}
+function previewVoucher(){const tx=currentTxFromForm(),lines=makeLines(tx);$('withdrawalFields').classList.toggle('hidden',!needsWithdrawalSplit(tx));const hint=$('entryShareholderNotice');if(hint){hint.classList.toggle('hidden',!isShareholderWithdrawal(tx.category));hint.textContent=isShareholderWithdrawal(tx.category)?shareholderNotice(tx.category):'';}$('voucherPreview').innerHTML=`<div class="voucher"><div class="voucher-head"><div><div class="voucher-title">自动凭证预览</div><div class="small muted">${esc(tx.date)} · ${esc(tx.category)} · 折合 ${money(toCNY(tx))}</div></div><span class="tag">自动生成</span></div><div class="line-grid head"><div>科目</div><div class="right">借方</div><div class="right">贷方</div></div>${lines.map(l=>`<div class="line-grid"><div>${esc(l.subject)}</div><div class="right">${l.debit?money(l.debit,l.currency):'-'}</div><div class="right">${l.credit?money(l.credit,l.currency):'-'}</div></div>`).join('')}</div>`}
 function voucherNo(date,excludeVoucherId=null){const ym=date.slice(0,7).replace('-','');const n=1+state.vouchers.filter(v=>v.id!==excludeVoucherId&&v.date.startsWith(date.slice(0,7))).reduce((m,v)=>Math.max(m,Number(String(v.no||'').split('-').pop())||0),0);return `记-${ym}-${String(n).padStart(3,'0')}`}
 function setEditMode(isEditing){$('saveTxBtn').textContent=isEditing?'保存修改并更新凭证':'保存并生成凭证';$('cancelEditBtn').textContent=isEditing?'取消修改':'清空';$('editNotice').classList.toggle('hidden',!isEditing)}
-function saveTransaction(){const form=currentTxFromForm();const validation=financeValidateTx(form,editingTxId);if(validation){alert(validation);return}if(!form.amount||form.amount<=0){alert('请输入正确金额');return}if(!form.date){alert('请选择日期');return}const now=new Date().toISOString();if(editingTxId){const idx=state.transactions.findIndex(t=>t.id===editingTxId);if(idx<0){alert('原记录不存在，可能已被删除');clearForm();return}const old=state.transactions[idx];if(isClosedDate(old.date)){alert('原期间已结账');return}const tx={...old,...form,id:old.id,cny:toCNY(form),createdAt:old.createdAt||now,updatedAt:now};state.transactions[idx]=tx;const lines=makeLines(tx);const vi=state.vouchers.findIndex(v=>v.txId===tx.id);if(vi>=0){const oldV=state.vouchers[vi];const oldMonth=(oldV.date||'').slice(0,7),newMonth=tx.date.slice(0,7);state.vouchers[vi]={...oldV,no:oldMonth===newMonth?oldV.no:voucherNo(tx.date,oldV.id),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines,updatedAt:now}}else{state.vouchers.push({id:'V'+crypto.randomUUID(),no:voucherNo(tx.date),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,txId:tx.id,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines,createdAt:now})}editingTxId=null;save();clearForm();goPage('vouchers');alert('修改已保存，相关凭证和报表已同步更新');return}const tx={...form,id:'T'+crypto.randomUUID(),cny:toCNY(form),createdAt:now};const lines=makeLines(tx);const v={id:'V'+crypto.randomUUID(),no:voucherNo(tx.date),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,txId:tx.id,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines,createdAt:now};state.transactions.push(tx);state.vouchers.push(v);save();clearForm();goPage('vouchers')}
+function saveTransaction(){const form=currentTxFromForm();const validation=financeValidateTx(form,editingTxId);if(validation){alert(validation);return}if(!form.amount||form.amount<=0){alert('请输入正确金额');return}if(!form.date){alert('请选择日期');return}if(isShareholderWithdrawal(form.category)&&form.category!=='股东资金提取（待核销）'&&form.category!=='万里汇提现到个人账户'&&!confirm(shareholderNotice(form.category)+'\n确认按此性质入账？'))return;const now=new Date().toISOString();if(editingTxId){const idx=state.transactions.findIndex(t=>t.id===editingTxId);if(idx<0){alert('原记录不存在，可能已被删除');clearForm();return}const old=state.transactions[idx];if(isClosedDate(old.date)){alert('原期间已结账');return}const tx={...old,...form,id:old.id,cny:toCNY(form),createdAt:old.createdAt||now,updatedAt:now};state.transactions[idx]=tx;const lines=makeLines(tx);const vi=state.vouchers.findIndex(v=>v.txId===tx.id);if(vi>=0){const oldV=state.vouchers[vi];const oldMonth=(oldV.date||'').slice(0,7),newMonth=tx.date.slice(0,7);state.vouchers[vi]={...oldV,no:oldMonth===newMonth?oldV.no:voucherNo(tx.date,oldV.id),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines,updatedAt:now}}else{state.vouchers.push({id:'V'+crypto.randomUUID(),no:voucherNo(tx.date),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,txId:tx.id,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines,createdAt:now})}editingTxId=null;save();clearForm();goPage('vouchers');alert('修改已保存，相关凭证和报表已同步更新');return}const tx={...form,id:'T'+crypto.randomUUID(),cny:toCNY(form),createdAt:now};const lines=makeLines(tx);const v={id:'V'+crypto.randomUUID(),no:voucherNo(tx.date),date:tx.date,summary:tx.memo||tx.category,category:tx.category,party:tx.party,ref:tx.ref,txId:tx.id,currency:tx.currency,amount:tx.amount,cny:tx.cny,lines,createdAt:now};state.transactions.push(tx);state.vouchers.push(v);save();clearForm();goPage('vouchers')}
 function editTransaction(id){const tx=state.transactions.find(t=>t.id===id);if(!tx){alert('找不到这笔记录');return}editingTxId=id;$('txDate').value=tx.date||today();$('txCategory').value=tx.category;$('txDirection').value=tx.direction;$('txCurrency').value=tx.currency;$('txAmount').value=tx.amount;$('txFx').value=tx.fx||1;$('txAccount').value=tx.accountId;$('txParty').value=tx.party||'';$('txSku').value=tx.sku||'';$('txRef').value=tx.ref||'';$('txMemo').value=tx.memo||'';$('txNote').value=tx.note||'';$('txWfFee').value=tx.withdrawalFee??'';$('txWfCny').value=tx.withdrawalCny??'';setEditMode(true);goPage('entry');previewVoucher();window.scrollTo({top:0,behavior:'smooth'})}
 function clearForm(){editingTxId=null;$('txDate').value=today();$('txCategory').value='采购货款';updateDirectionFromCategory();$('txCurrency').value='CNY';updateFx();$('txAmount').value='';$('txAccount').value='bank_cny';$('txParty').value='';$('txSku').value='';$('txRef').value='';$('txMemo').value='';$('txNote').value='';$('txWfFee').value='';$('txWfCny').value='';setEditMode(false);previewVoucher()}
 function renderAll(){v41RenderBusiness();renderFinanceCenter();renderDashboard();renderVouchers();renderLedgerSubjects();renderLedger();renderBooks();renderAccounts();renderBalanceSheet();renderCashflow();renderReports();renderTaxes();renderFixedAssets();renderMonthEnd();renderSettings();v5Render();applyRoleUI()}
@@ -1532,9 +1544,13 @@ function wfPaymentFields(text){
   const payee=beneficiary||accLine;
   const person=payee?.[1]||'',last4=payee?.[2]||'';
   const ownPersonal=!!person&&!!last4&&(state.personalWithdrawalAccounts||[]).some(a=>a.name===person&&a.last4===last4);
+  const cardTail=t.match(/ACC[^\n)]*?[＊*Xx•·\s]+(\d{4})\s*[）)]/i)?.[1]||'';
+  const knownCards=(state.personalWithdrawalAccounts||[]).filter(a=>cardTail&&a.last4===cardTail);
+  const possiblePersonal=!ownPersonal&&knownCards.length===1;
+
   const transferNet=field(/实际转出金额|实际[转匯汇]出[金全]额/i);
   const rate=Number(t.match(/1\s*USD\s*[^\d\n]{0,12}(\d+\.\d+)\s*CNY/i)?.[1]||0);
-  return {debit,fee,remit,transferNet,rate,ownPersonal,person,last4,party:person||confirmedAlias||alias||'',packaging:/包装|包材|纸箱|标签纸|热敏纸|胶带/.test(partyArea)||/包装(?:采购|货款|材料|耗材)|采购包装/.test(t)};
+  return {debit,fee,remit,transferNet,rate,ownPersonal,possiblePersonal,person,last4,party:person||confirmedAlias||alias||'',packaging:/包装|包材|纸箱|标签纸|热敏纸|胶带/.test(partyArea)||/包装(?:采购|货款|材料|耗材)|采购包装/.test(t)};
 }
 function isAmazonWorldFirstReceipt(text){
   const t=receiptFieldText(text);
@@ -1735,10 +1751,10 @@ function analyzeOCRText(text,fileName=''){
   const wf=wfDetailSuggestion(fullText);
   if(wf){smartSuggestion=wf;renderSmartSuggestion();return}
   const withdrawal=wfPaymentFields(text);
-  if(withdrawal?.ownPersonal){
+  if(withdrawal?.ownPersonal||withdrawal?.possiblePersonal){
     const p=withdrawal,d=p.debit,f=p.fee,r=p.remit,n=p.transferNet;
     const match=!!(d?.currency==='USD'&&f?.currency==='USD'&&r?.currency==='CNY'&&d.amount>f.amount&&p.rate>0&&Math.abs((d.amount-f.amount)*p.rate-r.amount)<=.10&&(!n||n.currency==='USD'&&Math.abs(d.amount-f.amount-n.amount)<.005));
-    smartSuggestion={source:'wfPersonal',sourceCurrency:'USD',sourceDirection:'out',blocked:!match,date:extractDate(fullText),category:'万里汇提现到个人账户',direction:'out',currency:'USD',amount:d?.amount||0,withdrawalFee:f?.amount??null,withdrawalCny:r?.amount??null,fx:p.rate||state.defaultFx,accountId:'worldfirst_usd',party:p.person,ref:extractRef(fullText),sku:'',memo:'万里汇提现至个人卡（尾号'+p.last4+'）',note:'',confidence:match?98:0,reason:match?'已匹配本人银行卡；扣款含服务费，合计只扣一次。实际到账请核对银行，个人款项用途待确认。':'提现金额、服务费、汇率或汇出金额未可靠匹配，请核对原图后重新识别。'};
+    smartSuggestion={source:'wfPersonal',sourceCurrency:'USD',sourceDirection:'out',blocked:!match,date:extractDate(fullText),category:'股东资金提取（待核销）',direction:'out',currency:'USD',amount:d?.amount||0,withdrawalFee:f?.amount??null,withdrawalCny:r?.amount??null,fx:p.rate||state.defaultFx,accountId:'worldfirst_usd',party:p.ownPersonal?p.person:'',ref:extractRef(fullText),sku:'',memo:'万里汇提现至个人卡（尾号'+p.last4+'）',note:'',confidence:match?98:0,reason:match?'银行卡尾号匹配，请核对收款人；扣款含服务费，合计只扣一次。实际到账请核对银行，个人款项用途待确认。':'提现金额、服务费、汇率或汇出金额未可靠匹配，请核对原图后重新识别。'};
     renderSmartSuggestion();return;
   }
   const merchant=!wfPaymentFields(fullText)&&!isAmazonWorldFirstReceipt(fullText)?merchantReceiptFields(fullText):null;
@@ -1763,12 +1779,12 @@ function analyzeOCRText(text,fileName=''){
   else v41ApplyPartnerHint(smartSuggestion);
   renderSmartSuggestion();
 }
-function renderSmartVoucher(){const x=smartSuggestion;if(!x)return;if(['bank','merchant','wfDetail','wfPersonal','unclassified'].includes(x.source)&&(x.blocked||!x.amount||!x.accountId||!x.category||!x.party||!x.date)){$('smartVoucher').textContent='请先核对并补齐必填字段，再生成凭证。';return;}const lines=makeLines(x);$('smartVoucher').innerHTML=`<div class="table-wrap"><table><thead><tr><th>会计科目</th><th>借方</th><th>贷方</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${esc(l.subject)}</td><td>${l.debit?money(l.debit,l.currency):'-'}</td><td>${l.credit?money(l.credit,l.currency):'-'}</td></tr>`).join('')}</tbody></table></div>`}
+function renderSmartVoucher(){const x=smartSuggestion;if(!x)return;if(['bank','merchant','wfDetail','wfPersonal','unclassified'].includes(x.source)&&(x.blocked||!x.amount||!x.accountId||!x.category||!x.party||!x.date)){$('smartVoucher').textContent='请先核对并补齐必填字段，再生成凭证。';return;}const lines=makeLines(x);if(!lines.length){$('smartVoucher').textContent='请核对并补齐提现金额、内含手续费、汇率和汇出金额。';return} $('smartVoucher').innerHTML=`<div class="table-wrap"><table><thead><tr><th>会计科目</th><th>借方</th><th>贷方</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${esc(l.subject)}</td><td>${l.debit?money(l.debit,l.currency):'-'}</td><td>${l.credit?money(l.credit,l.currency):'-'}</td></tr>`).join('')}</tbody></table></div>`}
 function cleanReceiptSummary(x,p){
   const account=x.accountId==='worldfirst_usd'?'万里汇 USD':x.accountId==='worldfirst_cny'?'万里汇 CNY':(accountById(x.accountId)?.name||'待确认');
   const fmt=(n,c)=>Number(n).toFixed(2)+' '+c;
   const lines=['往来单位：'+(x.party||'待确认'),'业务类型：'+x.category,'收款 / 付款账户：'+account,(p?'扣款金额':x.category==='Amazon结算到万里汇'?'实际收款金额':'交易金额')+'：'+(x.amount>0?fmt(x.amount,x.currency):'待确认')];
-  if(p){lines.push('服务费：'+(p.fee?fmt(p.fee.amount,p.fee.currency):'待确认'));lines.push('最终汇出金额：'+(p.remit?fmt(p.remit.amount,p.remit.currency):'未可靠识别，请核对原图'));}
+  if(needsWithdrawalSplit(x)){lines.push('服务费：'+(x.withdrawalFee!=null?fmt(x.withdrawalFee,'USD'):'待确认'));lines.push('最终汇出金额：'+(x.withdrawalCny!=null?fmt(x.withdrawalCny,'CNY'):'待确认'));}else if(p){lines.push('服务费：'+(p.fee?fmt(p.fee.amount,p.fee.currency):'待确认'));lines.push('最终汇出金额：'+(p.remit?fmt(p.remit.amount,p.remit.currency):'未可靠识别，请核对原图'));}
   if(x.bankEvidence){const b=x.bankEvidence;lines.push('付款户名：'+(b.payer||'待确认'),'收款户名：'+(b.payee||'待确认'),'回单用途：'+(b.purpose||'待确认'),'本方资金方向：'+(b.direction==='out'?'付款':b.direction==='in'?'收款':'待确认'));}
   if(x.merchantEvidence){const m=x.merchantEvidence;lines.push('商户全称：'+(m.party||'待确认'),'商品：'+(m.product||'待确认'),'收单机构（支付渠道）：'+(m.acquirer||'待确认'),'支付方式：'+(m.method||'待确认'));}
   lines.push('业务日期：'+(x.date||'待确认'),'交易号：'+(x.ref||'待确认'));
@@ -1777,8 +1793,25 @@ function cleanReceiptSummary(x,p){
 function refreshCleanReceipt(){
   const el=$('ocrCleanText');if(el&&smartSuggestion)el.textContent=cleanReceiptSummary(smartSuggestion,wfPaymentFields($('ocrRawText')?.value||''));
 }
-function renderSmartSuggestion(){const x=smartSuggestion;if(!x)return;$('smartEmpty').classList.add('hidden');$('smartResult').classList.remove('hidden');$('smartConfidence').classList.remove('hidden');$('smartConfidence').textContent=x.source==='wfDetail'?'万里汇 · 待核对':x.source==='unclassified'?'待确认方向':x.source==='vision'?'AI 视觉 · 待人工复核':x.source==='bank'?'银行回单 · 待人工核对':x.source==='merchant'?'支付账单 · 待人工核对':x.amount?`业务分类匹配 ${x.confidence}% · 待核对`:'金额待确认';$('srCategory').innerHTML='<option value="">请选择业务类型</option>'+categoryOptions();$('srCategory').value=x.category;$('srAccount').innerHTML='<option value="">请选择本方账户</option>'+accountOptions();$('srAccount').value=x.accountId;$('srAmount').value=x.amount||'';$('srDate').value=x.date;$('srParty').value=x.party||'';$('srRef').value=x.ref||'';$('srReason').textContent=x.reason;refreshCleanReceipt();renderSmartVoucher()}
-function syncSmartEditor(){if(!smartSuggestion)return;smartSuggestion.category=$('srCategory').value;smartSuggestion.amount=Number($('srAmount').value||0);smartSuggestion.accountId=$('srAccount').value;smartSuggestion.date=$('srDate').value||(['bank','wfDetail','unclassified'].includes(smartSuggestion.source)?'':today());smartSuggestion.party=cleanParty($('srParty').value);smartSuggestion.ref=$('srRef').value.trim();const a=accountById(smartSuggestion.accountId);if(a&&a.role!=='receivable'){smartSuggestion.currency=a.currency;smartSuggestion.fx=smartSuggestion.source==='wfPersonal'?smartSuggestion.fx:(a.currency==='USD'?state.defaultFx:1)}const r=state.rules[smartSuggestion.category]||{direction:''};smartSuggestion.direction=r.direction;smartSuggestion.memo=smartSuggestion.party||smartSuggestion.category;refreshCleanReceipt();renderSmartVoucher()}
+function smartWithdrawalFields(x,initialize=false){
+ const el=$('srWithdrawalFields');if(!el)return;
+ const active=needsWithdrawalSplit(x)||x.source==='wfPersonal';
+ el.classList.toggle('hidden',!active);
+ if(initialize){const p=wfPaymentFields($('ocrRawText')?.value||'');
+ $('srWfFee').value=x.withdrawalFee??(p?.fee?.currency==='USD'?p.fee.amount:'');
+ $('srWfCny').value=x.withdrawalCny??(p?.remit?.currency==='CNY'?p.remit.amount:'');
+ $('srWfFx').value=p?.rate|| (x.source==='wfPersonal'?x.fx:'')||'';
+ }
+ if(active)$('srWithdrawalNotice').textContent=shareholderNotice(x.category);
+}
+function renderSmartSuggestion(){const x=smartSuggestion;if(!x)return;$('smartEmpty').classList.add('hidden');$('smartResult').classList.remove('hidden');$('smartConfidence').classList.remove('hidden');$('smartConfidence').textContent=x.source==='wfDetail'?'万里汇 · 待核对':x.source==='unclassified'?'待确认方向':x.source==='vision'?'AI 视觉 · 待人工复核':x.source==='bank'?'银行回单 · 待人工核对':x.source==='merchant'?'支付账单 · 待人工核对':x.amount?`业务分类匹配 ${x.confidence}% · 待核对`:'金额待确认';$('srCategory').innerHTML='<option value="">请选择业务类型</option>'+categoryOptions();$('srCategory').value=x.category;$('srAccount').innerHTML='<option value="">请选择本方账户</option>'+accountOptions();$('srAccount').value=x.accountId;$('srAmount').value=x.amount||'';$('srDate').value=x.date;$('srParty').value=x.party||'';$('srRef').value=x.ref||'';$('srReason').textContent=x.reason;smartWithdrawalFields(x,true);refreshCleanReceipt();renderSmartVoucher()}
+function syncSmartEditor(){if(!smartSuggestion)return;smartSuggestion.category=$('srCategory').value;smartSuggestion.amount=Number($('srAmount').value||0);smartSuggestion.accountId=$('srAccount').value;smartSuggestion.date=$('srDate').value||(['bank','wfDetail','wfPersonal','unclassified'].includes(smartSuggestion.source)?'':today());smartSuggestion.party=cleanParty($('srParty').value);smartSuggestion.ref=$('srRef').value.trim();const a=accountById(smartSuggestion.accountId);if(a&&a.role!=='receivable'){smartSuggestion.currency=a.currency;smartSuggestion.fx=smartSuggestion.source==='wfPersonal'?smartSuggestion.fx:(a.currency==='USD'?state.defaultFx:1)}const r=state.rules[smartSuggestion.category]||{direction:''};smartSuggestion.direction=r.direction;smartSuggestion.memo=smartSuggestion.party||smartSuggestion.category;
+ if(needsWithdrawalSplit(smartSuggestion)){
+  const read=id=>$(id).value===''?null:Number($(id).value);
+  smartSuggestion.withdrawalFee=read('srWfFee');smartSuggestion.withdrawalCny=read('srWfCny');smartSuggestion.fx=read('srWfFx');
+  if(smartSuggestion.source==='wfPersonal')smartSuggestion.blocked=!validPersonalWithdrawal(smartSuggestion);
+ }
+ smartWithdrawalFields(smartSuggestion);refreshCleanReceipt();renderSmartVoucher()}
 function reanalyzeOCR(){analyzeOCRText($('ocrRawText').value,'手工文字')}
 function fillFormFromSmart(){const x=smartSuggestion;if(!x||!v41ValidateSmartFields())return false;syncSmartEditor();$('txDate').value=x.date;$('txCategory').value=x.category;$('txDirection').value=x.direction;$('txCurrency').value=x.currency;$('txAmount').value=x.amount||'';$('txFx').value=x.fx;$('txAccount').value=x.accountId;$('txParty').value=x.party||'';$('txSku').value=x.sku||'';$('txRef').value=x.ref||'';$('txMemo').value=x.memo||'';$('txNote').value='';$('txWfFee').value=x.withdrawalFee??'';$('txWfCny').value=x.withdrawalCny??'';editingTxId=null;setEditMode(false);previewVoucher();return true}
 function applySmartToForm(){if(!fillFormFromSmart())return;goPage('entry');window.scrollTo({top:0,behavior:'smooth'})}
@@ -1952,8 +1985,9 @@ function financeValidateTx(t,exclude=null,others=state.transactions){
  if(isClosedDate(t.date))return '该期间已结账。';
  const ref=String(t.ref||'').trim(),fee=t.category==='银行/收款手续费';
  if(ref&&others.some(x=>x.id!==exclude&&x.accountId===t.accountId&&String(x.ref||'').trim()===ref&&(x.category==='银行/收款手续费')===fee))return '相同账户及交易号已存在（货款与手续费分别检查）。';
- if(t.category==='万里汇提现到个人账户'&&!validPersonalWithdrawal(t))return '请核对提现总扣款、内含服务费、实际汇出人民币及汇率。';
- if(ref&&others.some(x=>x.id!==exclude&&x.accountId===t.accountId&&String(x.ref||'').trim()===ref&&((t.category==='万里汇提现到个人账户'&&fee===false&&x.category==='银行/收款手续费')||(fee&&x.category==='万里汇提现到个人账户'))))return '此提现总扣款已含服务费，请勿重复录入。';
+ if(needsWithdrawalSplit(t)&&!validPersonalWithdrawal(t))return '请核对提现总扣款、内含服务费、实际汇出人民币及汇率。';
+ if(ref&&others.some(x=>x.id!==exclude&&x.accountId===t.accountId&&String(x.ref||'').trim()===ref&&((needsWithdrawalSplit(t)&&fee===false&&x.category==='银行/收款手续费')||(fee&&needsWithdrawalSplit(x)))))return '此提现总扣款已含服务费，请勿重复录入。';
+ if(isShareholderWithdrawal(t.category)&&(!t.party||t.direction!=='out'||a.role!=='company'))return '请选择公司付款账户并填写股东姓名。';
  const ls=makeLines(t);if(ls.length<2||ls.some(l=>!l.subject)||ls[0].subject===ls[1].subject||Math.abs(ls.reduce((s,l)=>s+cnyLineAmount(l,'debit')-cnyLineAmount(l,'credit'),0))>.01)return '借贷科目或分录金额无效，请检查业务规则。';
  return '';
 }
@@ -2142,8 +2176,12 @@ function v41PrintReport(id){const ts=v41ReportTables(id);if(!ts.length){alert('�
 
 let v41VisionBusy=false,v41SupplyDraft=null;
 function v41ValidateSmartFields(){if(!smartSuggestion)return false;
+ syncSmartEditor();
+ if(needsWithdrawalSplit(smartSuggestion)&&!validPersonalWithdrawal(smartSuggestion)){alert('请核对总扣款、内含手续费、实际汇出人民币及汇率。');return false}
+ if(isShareholderWithdrawal(smartSuggestion.category)&&!$('srParty').value.trim()){alert('请输入真实股东姓名');return false}
+
  if(smartSuggestion.source==='wfDetail'&&smartSuggestion.accountId!==('worldfirst_'+String(smartSuggestion.sourceCurrency).toLowerCase())&&smartSuggestion.sourceCurrency!=='unknown'){alert('请核对万里汇账户');return false}
- if(smartSuggestion.source==='wfPersonal'&&($('srCategory').value!=='万里汇提现到个人账户'||$('srAccount').value!=='worldfirst_usd'||!validPersonalWithdrawal({...smartSuggestion,amount:Number($('srAmount').value)}))){alert('请核对个人提现业务类型、付款账户和含手续费总金额。');return false}
+ if(smartSuggestion.source==='wfPersonal'&&(!isShareholderWithdrawal($('srCategory').value)||$('srAccount').value!=='worldfirst_usd'||!validPersonalWithdrawal({...smartSuggestion,category:$('srCategory').value,amount:Number($('srAmount').value)}))){alert('请核对个人提现业务类型、付款账户和含手续费总金额。');return false}
  if(smartSuggestion.blocked){alert(smartSuggestion.reason);return false}
  if(['bank','merchant','wfDetail','wfPersonal','unclassified'].includes(smartSuggestion.source)){
   const a=accountById($('srAccount').value),cat=$('srCategory').value,amount=Number($('srAmount').value),date=$('srDate').value,party=$('srParty').value.trim();
