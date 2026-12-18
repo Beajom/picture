@@ -665,7 +665,7 @@ function renderDashboard(){
  $('mIncome').textContent=money(inc);$('mExpense').textContent=money(exp);$('mNet').textContent=money(net);$('mNet').className='value '+(net>=0?'money-positive':'money-negative');
  $('voucherCount').textContent=state.vouchers.filter(v=>v.date>=from&&v.date<=to).length;
  const map=financeVoucherIndex(),recent=state.transactions.filter(t=>t.date>=from&&t.date<=to).sort((a,b)=>(b.date+(b.createdAt||'')).localeCompare(a.date+(a.createdAt||''))).slice(0,8);
- $('recentTable').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>日期</th><th>业务 / 往来单位</th><th class="right">原币金额</th><th>操作</th></tr></thead><tbody>'+recent.map(t=>{const p=transactionPresentation(t,map);return '<tr><td>'+esc(t.date)+'</td><td><div class="tx-title">'+esc(t.category)+'</div><div class="small muted">'+esc(t.party||accountById(t.accountId)?.name||'-')+'</div></td><td class="right '+p.cls+'">'+p.sign+money(t.amount,t.currency)+'</td><td><button class="btn write-only" onclick="editTransaction(\''+esc(t.id)+'\')">修改</button></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">该月份暂无流水</div>';
+ $('recentTable').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>日期</th><th>业务 / 往来单位</th><th class="right">原币金额</th><th>操作</th></tr></thead><tbody>'+recent.map(t=>{const p=t.derived?{dir:t.direction,cls:t.direction==='in'?'amount-in':'amount-out',sign:t.direction==='in'?'+':'-'}:transactionPresentation(t,map);const ar=accountById(t.accountId)?.role==='receivable';return '<tr><td>'+esc(t.date)+'</td><td><div class="tx-title">'+esc(t.category)+'</div><div class="small muted">'+esc(t.party||accountById(t.accountId)?.name||'-')+'</div></td><td class="right '+p.cls+'">'+p.sign+money(t.amount,t.currency)+'</td><td><button class="btn write-only" onclick="editTransaction(\''+esc(t.id)+'\')">修改</button></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">该月份暂无流水</div>';
  const buckets=cfBuckets(outs);$('expenseBars').innerHTML=barsHTML(buckets);$('monthlyChart').innerHTML=monthlyBarSVG(cashTrendMonths(ym));$('expensePie').innerHTML=pieHTML(buckets);
  const ar=state.accounts.find(a=>a.role==='receivable'),arBalance=ar?accountNativeBalance(ar):0,review=state.transactions.filter(t=>t.date>=from&&t.date<=to&&/待确认/.test(t.category)).length,m=profitMetrics(from,to),hasSales=state.vouchers.some(v=>v.date>=from&&v.date<=to&&(v.lines||[]).some(l=>codeOf(l.subject)==='6001'&&Number(l.credit)>0));
  const checks=[['待确认业务',review?review+' 笔待核对':'本期暂无',review>0],['Amazon 应收',ar&&arBalance<-.01?'负余额 '+money(arBalance,ar.currency)+' · 核对销售确认与期初':'未发现负应收',!!ar&&arBalance<-.01],['本期会计利润',!hasSales?'未发现销售收入分录，请核对':money(m.net),!hasSales],['成本结转',m.cogs===0?'未发现成本结转，请核对库存':money(m.cogs),m.cogs===0]];
@@ -769,8 +769,8 @@ function flowOrder(a,b){
   Number(/-FEE$/.test(a.id))-Number(/-FEE$/.test(b.id)) ||
   String(a.id).localeCompare(String(b.id));
 }
-function flowBalances(rows){
- const balances=new Map(),byId=new Map(rows.map(t=>[t.id,t]));
+function accountFlowModel(rows){
+ const balances=new Map(),derived=[],byId=new Map(rows.map(t=>[t.id,t]));
  for(const a of state.accounts){
   const sign=a.normal==='credit'?-1:1;
   let total=nativeOpening(a);
@@ -784,22 +784,31 @@ function flowBalances(rows){
    if(!delta)continue;
    const event=direct.get(v.txId)||links.get(v.ref);
    if(event && event.row.date===v.date)event.delta+=delta;
-   else events.push({row:{...byId.get(v.txId),date:v.date,createdAt:byId.get(v.txId)?.createdAt||v.createdAt,id:v.id},delta,hidden:true});
+   else{
+    const original=byId.get(v.txId);
+    const cny=Math.abs((v.lines||[]).filter(l=>l.subject===a.subject).reduce((n,l)=>n+cnyLineAmount(l,'debit')-cnyLineAmount(l,'credit'),0));
+    const row={id:'derived:'+a.id+':'+v.id,derived:true,voucherNo:v.no||'',date:v.date,createdAt:original?.createdAt||v.createdAt,seq:original?.seq,accountId:a.id,category:v.category||original?.category||'会计凭证',party:v.party||original?.party||'',ref:v.ref||original?.ref||'',memo:v.summary||original?.memo||'',currency:a.currency,amount:Math.abs(delta),cny,direction:delta>0?'in':'out'};
+    events.push({row,delta});derived.push(row);
+   }
   }
   events.sort((x,y)=>flowOrder(x.row,y.row));
   for(const e of events){
    total+=e.delta;
-   if(!e.hidden)balances.set(e.row.id,money(Math.abs(total)<.005?0:total,a.currency));
+   balances.set(e.row.id,money(Math.abs(total)<.005?0:total,a.currency));
   }
  }
- return balances;
+ return {balances,derived};
+}
+function flowBalances(rows){return accountFlowModel(rows).balances}
+function openFlowVoucher(no){
+ $('v41VoucherMonth').value='';$('v41VoucherSearch').value=no||'';goPage('vouchers');renderVouchers();window.scrollTo({top:0,behavior:'auto'});
 }
 function renderAccounts(){
  $('accountCards').innerHTML=state.accounts.map(a=>{const {n,cny,type,rec}=accountBalanceView(a);return '<div class="card stat account-card"><div class="account-meta"><span class="label">'+esc(a.name)+'</span><span class="currency-chip">'+esc(a.currency)+'</span></div><div class="value '+(n<-.01?'money-negative':'')+'">'+money(n,a.currency)+'</div><div class="account-footer"><span>'+esc(type)+' · '+esc(rec)+'</span>'+(a.currency==='USD'?'<span>账面折合 '+money(cny)+'</span>':'')+'</div>'+(a.role==='receivable'&&n<-.01?'<div class="check-warn small">负应收：请核对销售确认及期初</div>':'')+'</div>'}).join('');
  const sel=$('flowAccountFilter');if(sel){const previous=sel.value;sel.innerHTML='<option value="">全部账户</option>'+accountOptions();sel.value=previous}
- const account=sel?.value||'',month=$('flowMonthFilter')?.value||'',q=($('flowSearch')?.value||'').trim().toLowerCase(),map=financeVoucherIndex(),balances=flowBalances(state.transactions),rows=state.transactions.filter(t=>(!account||t.accountId===account)&&(!month||t.date?.startsWith(month))&&(!q||[t.party,t.category,t.ref,t.memo].some(v=>String(v||'').toLowerCase().includes(q)))).sort((a,b)=>flowOrder(b,a));
+ const account=sel?.value||'',month=$('flowMonthFilter')?.value||'',q=($('flowSearch')?.value||'').trim().toLowerCase(),map=financeVoucherIndex(),model=accountFlowModel(state.transactions),balances=model.balances,rows=(account?[...state.transactions,...model.derived]:state.transactions).filter(t=>(!account||t.accountId===account)&&(!month||t.date?.startsWith(month))&&(!q||[t.party,t.category,t.ref,t.memo].some(v=>String(v||'').toLowerCase().includes(q)))).sort((a,b)=>flowOrder(b,a));
  $('flowCount').textContent=rows.length+' 笔流水';
- $('accountFlow').innerHTML=rows.length?'<div class="table-wrap"><table><thead><tr><th>日期</th><th>业务 / 往来单位</th><th>资金账户</th><th>方向</th><th class="right">原币金额</th><th class="right" title="按该账户全部凭证计算的原币账面余额">交易后余额</th><th class="right">折合 CNY</th><th>操作</th></tr></thead><tbody>'+rows.map(t=>{const p=transactionPresentation(t,map);return '<tr><td>'+esc(t.date)+'</td><td><div class="tx-title">'+esc(t.category)+'</div><div class="small muted">'+esc(t.party||'-')+'</div></td><td>'+esc(accountById(t.accountId)?.name||'-')+'</td><td class="'+p.cls+'">'+(p.dir==='in'?'流入':p.dir==='out'?'流出':'划转')+'</td><td class="right '+p.cls+'">'+p.sign+money(t.amount,t.currency)+'</td><td class="right" style="white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums">'+esc(balances.get(t.id)??'—')+'</td><td class="right">'+money(t.cny)+'</td><td><button class="btn write-only" onclick="editTransaction(\''+esc(t.id)+'\')">修改</button> <button class="btn danger write-only" onclick="deleteTransaction(\''+esc(t.id)+'\')">删除</button></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">没有符合筛选条件的流水</div>';
+ $('accountFlow').innerHTML=rows.length?'<div class="table-wrap"><table><thead><tr><th>日期</th><th>业务 / 往来单位</th><th>资金账户</th><th>方向</th><th class="right">原币金额</th><th class="right" title="按该账户全部凭证计算的原币账面余额">交易后余额</th><th class="right">折合 CNY</th><th>操作</th></tr></thead><tbody>'+rows.map(t=>{const p=t.derived?{dir:t.direction,cls:t.direction==='in'?'amount-in':'amount-out',sign:t.direction==='in'?'+':'-'}:transactionPresentation(t,map);const ar=accountById(t.accountId)?.role==='receivable';return '<tr><td>'+esc(t.date)+'</td><td><div class="tx-title">'+esc(t.category)+'</div><div class="small muted">'+esc(t.party||'-')+(t.derived?' · 关联凭证':'')+'</div></td><td>'+esc(accountById(t.accountId)?.name||'-')+'</td><td class="'+p.cls+'">'+(p.dir==='in'?(ar?'应收增加':'流入'):p.dir==='out'?(ar?'应收减少':'流出'):'划转')+'</td><td class="right '+p.cls+'">'+p.sign+money(t.amount,t.currency)+'</td><td class="right" style="white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums">'+esc(balances.get(t.id)??'—')+'</td><td class="right">'+money(t.cny)+'</td><td>'+(t.derived?'<button class="btn" data-no="'+esc(t.voucherNo)+'" onclick="openFlowVoucher(this.dataset.no)">查看凭证</button>':'<button class="btn write-only" onclick="editTransaction(\''+esc(t.id)+'\')">修改</button> <button class="btn danger write-only" onclick="deleteTransaction(\''+esc(t.id)+'\')">删除</button>')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">没有符合筛选条件的流水</div>';
 }
 
 function companyCashSubjects(){return state.accounts.filter(a=>a.role==='company').map(a=>a.subject)}
