@@ -1688,18 +1688,43 @@ function sampleSupplierName(r){
 // Sample measurement guide: widths are relaxed, flat-laid widths, not circumferences.
 function sampleMeasurementType(r){
  if(['tube','sock','other'].includes(r.measurement_type))return r.measurement_type;
- return /1697|长筒袜|压力袜|丝袜|stocking|knee.high|sock/i.test(String(r.model||'')+' '+String(r.name||''))?'sock':'tube';
+ const name=String(r.name||'')+' '+String(r.specification||'');
+ if(/小腿套|护臂|无脚|两端开口|calf sleeve|arm sleeve|footless/i.test(name))return 'tube';
+ return /1697|及膝袜|长筒袜|压力袜|丝袜|stocking|knee.high|sock/i.test(String(r.model||'')+' '+name)?'sock':'tube';
 }
 function sampleMeasureSummary(r){
- const sock=r.measurement_type==='sock';
+ const sock=sampleMeasurementType(r)==='sock';
  const fields=[['上罗口',r.top_opening_cm],['上罗口宽度（边高）',r.cuff_width_cm],[sock?'脚踝宽':'下罗口',r.bottom_opening_cm],[sock?'筒长':'总长',r.total_length_cm]];
- if(sock)fields.push(['袜底长',r.foot_length_cm]);
+ if(sock)fields.push(['袜底长',r.foot_length_cm],['小腿肚平铺宽',r.calf_width_cm]);
  else if(r.measurement_type!=='other')fields.push(['下罗口宽度（边高）',r.lower_cuff_width_cm]);
  const lines=fields.filter(x=>x[1]!==null&&x[1]!==undefined&&x[1]!=='').map(x=>esc(x[0])+' '+esc(x[1])+' cm');
  return lines.length?lines.join('<br>'):'<span class="muted">未测量</span>';
 }
+function sheerKneeSockDiagram(values={}){
+ // Flat-laid sheer knee-high garment: cuff, calf fullness, ankle taper, reinforced heel and toe.
+ // Letter positions and keys A–E remain compatible with historical sample records; F is the new calf width.
+ const measure=key=>{const raw=values[key],n=Number(raw);return raw!==null&&raw!==undefined&&String(raw).trim()!==''&&Number.isFinite(n)&&n>=0.01&&n<=500?String(Math.round(n*100)/100)+' cm':'— cm';};
+ const arrow=(x1,y1,x2,y2)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#2459c9" stroke-width="1.9" marker-start="url(#sheerMeasureArrow)" marker-end="url(#sheerMeasureArrow)"/>';
+ const guide=(d)=>'<path d="'+d+'" fill="none" stroke="#9aacc3" stroke-width="1.2" stroke-dasharray="4 3"/>';
+ const label=(x,y,t,key,anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="#173c91" font-size="12" font-weight="600" stroke="#fff" stroke-width="3" paint-order="stroke fill" stroke-linejoin="round"><tspan x="'+x+'">'+t+'</tspan><tspan x="'+x+'" dy="16" font-size="13" font-weight="700">'+measure(key)+'</tspan></text>';
+ const outline='<path d="M136 56 Q185 51 234 56 L236 78 C238 96 244 113 244 135 C244 157 231 191 220 226 C210 244 207 254 209 272 C210 288 222 300 239 303 L280 310 Q310 315 317 331 Q325 350 306 357 Q296 360 282 359 L153 356 Q122 355 124 329 Q125 316 136 296 Q142 280 145 263 C147 246 139 221 131 201 C125 174 118 151 120 135 Q121 111 128 87Z" fill="url(#sheerKnit)" stroke="#9b8271" stroke-width="1.5"/>'+
+ '<path d="M136 56 Q185 51 234 56 L236 78 Q183 75 130 80Z" fill="#c9a98f" fill-opacity=".8" stroke="#a89180" stroke-width=".8"/>'+
+ '<path d="M135 63 Q185 59 235 63 M132 73 Q183 69 235 72" stroke="#ab917c" fill="none" stroke-width=".7"/>'+
+ '<path d="M136 296 Q153 304 160 322 Q163 343 153 356 Q122 355 124 329 Q125 316 136 296Z" fill="#c5a58c" fill-opacity=".65" stroke="#b69b85" stroke-width=".8"/>'+
+ '<path d="M280 310 Q310 315 317 331 Q325 350 306 357 Q296 360 282 359 L269 357 Q271 333 280 310Z" fill="#c5a58c" fill-opacity=".68" stroke="#b69b85" stroke-width=".8"/>'+
+ '<path d="M136 296 Q155 306 161 325 M280 310 Q271 333 269 357" fill="none" stroke="#a88c78" stroke-width=".8" stroke-dasharray="3 3"/>';
+ const measurements=
+ guide('M136 46V56 M234 46V56')+arrow(136,45,234,45)+label(185,13,'A 上罗口平铺宽','top_opening_cm')+
+ guide('M234 56H264 M236 78H264')+arrow(263,56,263,78)+label(274,59,'E 罗口边高','cuff_width_cm','start')+
+ guide('M120 135H244')+arrow(120,135,244,135)+label(184,105,'F 小腿肚平铺宽','calf_width_cm')+
+ guide('M145 263H208')+arrow(145,263,208,263)+label(176,233,'B 脚踝平铺宽','bottom_opening_cm')+
+ guide('M136 56H78 M153 356H78')+arrow(79,56,79,356)+label(69,193,'C 筒长','total_length_cm','end')+
+ guide('M124 329V377 M318 334V377')+arrow(124,377,318,377)+label(221,395,'D 袜底长','foot_length_cm');
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 424" role="img" aria-label="薄款及膝有脚压力袜平铺测量：上罗口、小腿肚、脚踝、筒长、袜底长、罗口边高" style="width:100%;max-width:400px;height:auto;display:block;margin:auto"><defs><marker id="sheerMeasureArrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2459c9"/></marker><linearGradient id="sheerKnit" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#d8bda4" stop-opacity=".65"/><stop offset=".52" stop-color="#ead7c5" stop-opacity=".8"/><stop offset="1" stop-color="#d1b398" stop-opacity=".68"/></linearGradient></defs>'+outline+measurements+'</svg>';
+}
 function sampleMeasurementDiagram(type,values={}){
- const sock=type==='sock';
+ if(type==='sock')return sheerKneeSockDiagram(values);
+ const sock=false;
  const line=(x1,y1,x2,y2)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#2563eb" stroke-width="1.7" marker-start="url(#sampleArrow)" marker-end="url(#sampleArrow)"/>';
  const measureText=key=>{
   const raw=values[key],n=Number(raw);
@@ -1721,14 +1746,15 @@ function updateSampleMeasurementGuide(form){
  form.querySelector('#sampleLengthLabel').textContent=sock?'C · 筒长（cm）':'C · 总长（cm）';
  form.querySelector('#sampleFootField').hidden=!sock;
  form.elements.foot_length_cm.disabled=!sock;
+ const calf=form.querySelector('#sampleCalfField');calf.hidden=!sock;form.elements.calf_width_cm.disabled=!sock;
  const lowerCuff=form.querySelector('#sampleLowerCuffField');
  lowerCuff.style.display=type==='tube'?'':'none';
  form.elements.lower_cuff_width_cm.disabled=type!=='tube';
  refreshSampleMeasurementNumbers(form);
- form.querySelector('#sampleMeasureHint').textContent=sock?'有脚袜：B 测脚踝位置平铺宽（不是下罗口）；C 从上罗口沿袜筒至袜跟底线；D 从袜跟后缘至袜尖；E 量上罗口边的纵向高度。':'两端开口：A、B 分别量上下罗口边缘的平铺宽，C 沿产品纵向量上口至下口；E、F 分别量上下罗口织边的纵向高度。其他样品可在备注中注明。';
+ form.querySelector('#sampleMeasureHint').textContent=sock?'薄款及膝压力袜：A 量袜口横向平铺宽；F 量小腿肚最宽处；B 量袜跟上方脚踝最窄处；C 从上罗口至袜跟底线的垂直长度；D 从袜跟后缘至袜尖的水平长度；E 量上罗口织边高度。':'两端开口：A、B 分别量上下罗口边缘的平铺宽，C 沿产品纵向量上口至下口；E、F 分别量上下罗口织边的纵向高度。其他样品可在备注中注明。';
 }
 // Update only the SVG, not the inputs or the modal, to retain focus and avoid network requests.
-const sampleMeasureKeys=['top_opening_cm','bottom_opening_cm','total_length_cm','foot_length_cm','cuff_width_cm','lower_cuff_width_cm'];
+const sampleMeasureKeys=['top_opening_cm','bottom_opening_cm','total_length_cm','foot_length_cm','cuff_width_cm','lower_cuff_width_cm','calf_width_cm'];
 function refreshSampleMeasurementNumbers(form){
  const values=Object.fromEntries(sampleMeasureKeys.map(key=>[key,form.elements[key]?.value??'']));
  form.querySelector('#sampleMeasureDiagram').innerHTML=sampleMeasurementDiagram(form.elements.measurement_type.value,values);
@@ -1872,7 +1898,7 @@ function sampleRowsHTML(){
  const q=sampleFilter.trim().toLowerCase();
  const rows=(cache.samples||[]).filter(r=>(sampleShowArchived||!r.archived_at)&&
   (sampleStatusFilter==='all'||r.status===sampleStatusFilter)&&
-  (!q||[sampleNumberFor(r,r.id),r.sample_no,r.legacy_sample_no,r.previous_sample_no,r.name,r.model,r.color,r.size,r.specification,sampleSupplierName(r),r.top_opening_cm,r.bottom_opening_cm,r.total_length_cm,r.foot_length_cm,r.cuff_width_cm,r.lower_cuff_width_cm,r.notes,r.feedback].some(v=>String(v||'').toLowerCase().includes(q))))
+  (!q||[sampleNumberFor(r,r.id),r.sample_no,r.legacy_sample_no,r.previous_sample_no,r.name,r.model,r.color,r.size,r.specification,sampleSupplierName(r),r.top_opening_cm,r.bottom_opening_cm,r.total_length_cm,r.foot_length_cm,r.cuff_width_cm,r.lower_cuff_width_cm,r.calf_width_cm,r.notes,r.feedback].some(v=>String(v||'').toLowerCase().includes(q))))
   .sort((a,b)=>String(b.received_date||'').localeCompare(String(a.received_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
  if(!rows.length)return '<div class="panel"><div class="empty">暂无符合条件的样品记录。点击右上角“登记样品”添加。</div></div>';
  return '<div class="panel table" style="overflow:auto"><table style="min-width:1080px"><thead><tr><th>样品图片</th><th>样品编号 / 收样日期</th><th>样品名称 / 型号</th><th>供应商</th><th>颜色 / 尺码</th><th>收样数量</th><th>样品费</th><th>评估状态</th><th>测量数据（cm）</th><th>操作</th></tr></thead><tbody>'+
@@ -1918,18 +1944,19 @@ function editSample(id){
  '<div class="full"><b>样品主图</b>'+samplePhotoDropHTML('cover','添加样品图片','点击选择、拖入图片或 Ctrl+V 粘贴一张主图')+'</div>'+
  '<section class="full" style="border:1px solid #dbe3ed;border-radius:10px;background:#f8fafc;padding:14px;margin:2px 0">'+
  '<div style="font-size:14px;font-weight:700;margin-bottom:10px;color:#1e293b">样品测量数据</div>'+
- '<label>测量类型<select class="field" name="measurement_type">'+[['tube','两端开口（小腿套 / 护臂）'],['sock','有脚袜（长筒袜 / 压力袜）'],['other','其他样品']].map(x=>'<option value="'+x[0]+'" '+(sampleMeasurementType(r)===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
+ '<label>测量类型<select class="field" name="measurement_type">'+[['tube','两端开口（小腿套 / 护臂）'],['sock','有脚及膝压力袜（薄款 / 长筒袜）'],['other','其他样品']].map(x=>'<option value="'+x[0]+'" '+(sampleMeasurementType(r)===x[0]?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;align-items:center;margin-top:12px">'+
  '<div style="display:grid;gap:10px">'+
  field('A · 上罗口平铺宽（cm）','top_opening_cm',r.top_opening_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+
  '<label><span id="sampleLowerLabel">B · 下罗口平铺宽（cm）</span><input class="field" name="bottom_opening_cm" type="number" min="0.1" max="500" step="0.1" placeholder="选填" value="'+esc(r.bottom_opening_cm??'')+'"></label>'+
  '<label><span id="sampleLengthLabel">C · 总长（cm）</span><input class="field" name="total_length_cm" type="number" min="0.1" max="500" step="0.1" placeholder="选填" value="'+esc(r.total_length_cm??'')+'"></label>'+
  '<div id="sampleFootField">'+field('D · 袜底长（cm）','foot_length_cm',r.foot_length_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+'</div>'+
- field('E · 上罗口宽度 / 边高（cm）','cuff_width_cm',r.cuff_width_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+
+ field('E · 上罗口边高（cm）','cuff_width_cm',r.cuff_width_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+
+ '<div id="sampleCalfField">'+field('F · 小腿肚平铺宽（cm）','calf_width_cm',r.calf_width_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+'</div>'+
  '<div id="sampleLowerCuffField">'+field('F · 下罗口宽度 / 边高（cm）','lower_cuff_width_cm',r.lower_cuff_width_cm,'number','min="0.1" max="500" step="0.1" placeholder="选填"')+'</div></div>'+
  '<div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:8px"><div id="sampleMeasureDiagram"></div><div style="text-align:center;color:#64748b;font-size:11px">实时尺寸标注 · 非实际比例</div></div></div>'+
  '<p id="sampleMeasureHint" style="font-size:12px;color:#475569;line-height:1.6;margin:10px 0 0"></p>'+
- '<p style="font-size:12px;color:#64748b;margin:5px 0 0">统一自然平铺、不拉伸测量；A/B 为横向平铺宽（不是周长），E/F 为罗口织边纵向高度。未测量可留空。</p></section>'+
+ '<p style="font-size:12px;color:#64748b;margin:5px 0 0">统一自然平铺、不拉伸测量；宽度均为横向平铺宽，不是周长；边高为织边纵向高度。未测量可留空。</p></section>'+
  '<label class="full">测试结果 / 改样要求<textarea class="field" name="feedback" rows="3">'+esc(r.feedback||'')+'</textarea></label>'+
  '<label class="full">备注 / 样品处理记录<textarea class="field" name="notes" rows="3" placeholder="输入文字，也可直接 Ctrl+V 粘贴截图">'+esc(r.notes||'')+'</textarea></label>'+
  '<div class="full"><b>备注 / 测试图片</b>'+samplePhotoDropHTML('notes','添加图片','支持多图拖拽、Ctrl+V 粘贴截图，最多12张')+'</div>'+
@@ -1937,8 +1964,15 @@ function editSample(id){
  '<div class="actions full"><button class="btn" type="button" onclick="closeModal()">取消</button><button class="btn primary" type="submit">保存样品</button></div></form>');
  const form=document.getElementById('sampleForm');
  updateSampleMeasurementGuide(form);
- form.elements.measurement_type.addEventListener('change',()=>updateSampleMeasurementGuide(form));
- form.addEventListener('input',e=>{if(sampleMeasureKeys.includes(e.target.name))refreshSampleMeasurementNumbers(form)});
+ let sampleTypeManual=!!id;
+ form.elements.measurement_type.addEventListener('change',()=>{sampleTypeManual=true;updateSampleMeasurementGuide(form)});
+ form.addEventListener('input',e=>{
+  if(sampleMeasureKeys.includes(e.target.name))refreshSampleMeasurementNumbers(form);
+  if(!sampleTypeManual&&['name','model','specification'].includes(e.target.name)&&!sampleMeasureKeys.some(k=>String(form.elements[k]?.value||'').trim())){
+   const suggested=sampleMeasurementType({name:form.elements.name.value,model:form.elements.model.value,specification:form.elements.specification.value});
+   if(suggested!==form.elements.measurement_type.value){form.elements.measurement_type.value=suggested;updateSampleMeasurementGuide(form);}
+  }
+ });
  const draftId=id||crypto.randomUUID();
  const photos=setupSamplePhotos(form,r,draftId);
  const syncNumber=()=>{form.elements.sample_no.value=sampleNumberFor(Object.fromEntries(new FormData(form)),draftId)};
@@ -1948,7 +1982,7 @@ function editSample(id){
    e.preventDefault();const btn=form.querySelector('button.primary');if(btn.disabled)return;
    const d=Object.fromEntries(new FormData(form));
    d.name=d.name.trim();if(!d.name)return toastMsg('请填写样品名称');
-   for(const key of ['top_opening_cm','bottom_opening_cm','total_length_cm','foot_length_cm','cuff_width_cm','lower_cuff_width_cm']){
+   for(const key of sampleMeasureKeys){
      const raw=d[key];
      if(raw==null||raw===''){d[key]=null;continue;}
      const n=Number(raw);if(!Number.isFinite(n)||n<0.1||n>500)return toastMsg('测量尺寸需为0.1至500 cm');
@@ -3225,7 +3259,7 @@ async function exportSupplyFinanceSnapshot(){
 
 window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/assets/production-specs-v2.js?v=20261218-specs2-layout"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/assets/production-specs-v2.js?v=20261218-sheer-sock"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261207-unified2"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261215-shared2"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
