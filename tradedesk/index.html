@@ -701,6 +701,19 @@ body{overflow-x:hidden}
  .order-layout .order-local-panel .payment-summary-grid b{font-size:15px!important}
  .order-layout .order-local-panel .shipping-head-actions{width:100%;justify-content:space-between}
 }
+
+/* Totals use the same order metrics as the existing settlement and purchase calculations. */
+.order-products-table-card .order-items-table .oi-totals td{padding:12px 8px;background:#f4f7fc;border-top:1px solid #d4dfed;border-bottom:0;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;color:#344054}
+.order-products-table-card .oi-totals-title{font-size:13px;color:#172033}
+.order-products-table-card .oi-totals b{font-size:13px;font-weight:800;line-height:1.4}
+.order-products-table-card .oi-totals small{display:block;color:#667085;font-size:10px;font-weight:400;line-height:1.4;margin-top:3px}
+.order-products-table-card .oi-total-qty{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;line-height:1.45}
+.order-products-table-card .oi-total-qty span{font-size:11px;color:#667085}
+.order-products-table-card .oi-total-sales b{color:#175cd3}
+.order-products-table-card .oi-total-purchase b{color:#172033}
+.order-layout .order-payment-card .order-payment-composition{display:flex;align-items:baseline;gap:8px 11px;flex-wrap:wrap;color:#667085;font-size:12px;line-height:1.5;margin:-5px 0 12px;padding:0 2px;font-variant-numeric:tabular-nums}
+.order-layout .order-payment-card .order-payment-composition b{color:#344054;font-weight:700}
+.order-layout .order-payment-card .order-payment-plus{color:#98a2b3;font-weight:700}
 </style>
 </head>
 <body>
@@ -1201,6 +1214,17 @@ const ORDER_ITEM_COLS=[
   ['amount',9,78],['purchasePrice',9,78],['cost',14,120],['action',3,32]
 ];
 function getOrderItemColWidths(){try{const v=JSON.parse(localStorage.getItem('tradedesk_order_item_col_widths_v7')||'null');if(Array.isArray(v)&&v.length===ORDER_ITEM_COLS.length&&v.every(x=>Number(x)>0))return v}catch(e){}return ORDER_ITEM_COLS.map(x=>x[1])}
+function orderItemsTotalsFooter(o,m){
+  const items=Array.isArray(o.items)?o.items:[],byUnit=new Map();
+  for(const it of items){
+    const p=db.products.find(x=>x.id===it.productId);
+    const unit=String(it.unit||p?.unit||'PCS').trim().toUpperCase()||'PCS';
+    const qty=Number(it.qty||0);
+    byUnit.set(unit,(byUnit.get(unit)||0)+(Number.isFinite(qty)?qty:0));
+  }
+  const quantities=byUnit.size?[...byUnit].map(([unit,qty])=>`<div class="oi-total-qty"><b>${qty.toLocaleString(undefined,{maximumFractionDigits:6})}</b><span>${esc(unit)}</span></div>`).join(''):'<b>0</b>';
+  return `<tfoot class="oi-totals"><tr><td colspan="3" role="rowheader"><b class="oi-totals-title">合计</b><small>明细销售金额未加单独录入的客户运费</small></td><td colspan="2" aria-label="总数量${byUnit.size>1?'（分单位）':''}">${quantities}</td><td></td><td class="oi-total-sales" title="销售金额合计（明细数量 × 销售单价）"><b>${money(m.productSalesNative,o.currency)}</b></td><td></td><td class="oi-total-purchase" title="${m.productCost==null?'部分采购金额无法换算，待核对':'采购金额合计（包含手工填写的实际采购金额）'}"><b>${m.productCost==null?'—':moneyCny(m.productCost)}</b>${m.productCost==null?'<small>待核对</small>':''}</td><td></td></tr></tfoot>`;
+}
 function orderItemColgroup(){const w=getOrderItemColWidths();return `<colgroup>${ORDER_ITEM_COLS.map((x,i)=>`<col data-order-col="${x[0]}" style="width:${Number(w[i]).toFixed(3)}%">`).join('')}</colgroup>`}
 function orderItemHead(label,key,last=false){return `<th data-order-head="${key}">${label}${last?'':`<span class="col-resizer" title="左右拖动调整列宽" onpointerdown="window.startOrderColumnResize(event,'${key}')"></span>`}</th>`}
 function orderItemDomesticTrackingNo(it,i){
@@ -1255,7 +1279,7 @@ ${input('目的地 / 地点','soDest',o.destination,'text',"window.setOrderField
 <div class="field full"><label>订单进度</label>${orderStageFlow(o)}</div>
 </div></div></div>
 
-<div class="card order-products-table-card" style="margin-top:12px"><div class="section-head"><div><h3>产品明细</h3><p>一个产品一行；销售、采购金额和国内物流单号直接在本行维护，填写单号即可一键查询。</p></div><div class="row"><span class="order-product-count">${(o.items||[]).length} 个产品</span><button class="btn order-col-reset" onclick="window.resetOrderColumnWidths()">↔ 恢复列宽</button><button class="btn primary" onclick="window.addOrderItem()">＋ 添加产品</button></div></div><div class="table-wrap order-items-wrap"><table class="table order-items-table compact-order-items" id="orderItemsTable">${orderItemColgroup()}<thead><tr>${orderItemHead('产品','product')}${orderItemHead('国内物流单号','tracking')}${orderItemHead('描述','desc')}${orderItemHead('数量','qty')}${orderItemHead('单位','unit')}${orderItemHead('销售单价','price')}${orderItemHead('销售金额','amount')}${orderItemHead('采购单价 RMB','purchasePrice')}${orderItemHead('采购金额 RMB','cost')}${orderItemHead('','action',true)}</tr></thead><tbody>${(o.items||[]).map(orderItemRow).join('')}</tbody></table></div>${(()=>{const legacy=orderUnmatchedLegacyDomesticLogistics(o);return legacy.length?'<div class="hint" style="margin:6px 0 10px">发现 '+legacy.length+' 条旧版订单物流记录未能自动对应产品。旧记录仍保留，请核对后在对应产品行填写物流单号。</div>':''})()}</div>
+<div class="card order-products-table-card" style="margin-top:12px"><div class="section-head"><div><h3>产品明细</h3><p>一个产品一行；销售、采购金额和国内物流单号直接在本行维护，填写单号即可一键查询。</p></div><div class="row"><span class="order-product-count">${(o.items||[]).length} 个产品</span><button class="btn order-col-reset" onclick="window.resetOrderColumnWidths()">↔ 恢复列宽</button><button class="btn primary" onclick="window.addOrderItem()">＋ 添加产品</button></div></div><div class="table-wrap order-items-wrap"><table class="table order-items-table compact-order-items" id="orderItemsTable">${orderItemColgroup()}<thead><tr>${orderItemHead('产品','product')}${orderItemHead('国内物流单号','tracking')}${orderItemHead('描述','desc')}${orderItemHead('数量','qty')}${orderItemHead('单位','unit')}${orderItemHead('销售单价','price')}${orderItemHead('销售金额','amount')}${orderItemHead('采购单价 RMB','purchasePrice')}${orderItemHead('采购金额 RMB','cost')}${orderItemHead('','action',true)}</tr></thead><tbody>${(o.items||[]).map(orderItemRow).join('')}</tbody>${orderItemsTotalsFooter(o,m)}</table></div>${(()=>{const legacy=orderUnmatchedLegacyDomesticLogistics(o);return legacy.length?'<div class="hint" style="margin:6px 0 10px">发现 '+legacy.length+' 条旧版订单物流记录未能自动对应产品。旧记录仍保留，请核对后在对应产品行填写物流单号。</div>':''})()}</div>
 
 <div class="card order-procurement-card order-local-panel" style="margin-top:12px"><div class="section-head"><div><h3>实际采购执行</h3></div><span class="badge">${esc(procurementStatusLabel(o.procurementStatus||'not_started'))}</span></div><div class="card-pad"><div class="procurement-grid local-procurement-grid">
 <div class="field"><label>实际采购进度</label><select onchange="window.setOrderField('procurementStatus',this.value)">${procurementStatusOptions(o.procurementStatus||'not_started')}</select></div>
@@ -1268,7 +1292,7 @@ ${input('采购到仓日期','soWarehouseReceiptDate',o.warehouseReceiptDate||''
 <div class="field procurement-note"><label>采购备注</label><textarea placeholder="例如：工厂已发货、分两箱、预计明天到仓……" onchange="window.setOrderField('procurementNote',this.value)">${esc(o.procurementNote||'')}</textarea></div></div>
 </div></div></div>
 
-<div class="card order-payment-card order-local-panel" style="margin-top:12px"><div class="section-head"><div><h3>收款 / 应收</h3></div><button class="btn primary" ${o.id?'':'disabled'} onclick="window.paymentModal('${o.id||''}')">＋ 记录收款</button></div><div class="card-pad"><div class="payment-summary-grid"><div><span>订单总额</span><b>${money(m.salesNative,o.currency)}</b></div><div><span>已收</span><b class="profit-pos">${money(m.totalPaid,o.currency)}</b></div><div><span>未收</span><b class="${m.receivable>0?'profit-neg':'profit-pos'}">${money(m.receivable,o.currency)}</b></div><div><span>收款状态</span><b>${esc(orderPaymentLabel(o))}</b></div></div><div class="local-payment-editor"><div class="local-payment-settings"><div class="payment-terms-grid">
+<div class="card order-payment-card order-local-panel" style="margin-top:12px"><div class="section-head"><div><h3>收款 / 应收</h3></div><button class="btn primary" ${o.id?'':'disabled'} onclick="window.paymentModal('${o.id||''}')">＋ 记录收款</button></div><div class="card-pad"><div class="payment-summary-grid"><div><span>订单总额（含运费）</span><b>${money(m.salesNative,o.currency)}</b></div><div><span>已收</span><b class="profit-pos">${money(m.totalPaid,o.currency)}</b></div><div><span>未收（含运费）</span><b class="${m.receivable>0?'profit-neg':'profit-pos'}">${money(m.receivable,o.currency)}</b></div><div><span>收款状态</span><b>${esc(orderPaymentLabel(o))}</b></div></div><div class="order-payment-composition"><span>${orderHasFreightLine(o)?'明细金额（含明细内运费）':'商品金额'} <b>${money(m.productSalesNative,o.currency)}</b></span><span class="order-payment-plus">+</span><span>单独收取的客户运费 <b>${money(m.customerFreight,o.currency)}</b></span></div><div class="local-payment-editor"><div class="local-payment-settings"><div class="payment-terms-grid">
 ${input('客户运费（收入） '+esc(o.currency||''),'soCustomerFreight',m.customerFreight,'number',"window.setOrderNum('customerFreight',this.value)")}
 ${input('定金比例 %','soDepositRate',o.depositRate,'number',"window.setOrderNum('depositRate',this.value)")}
 ${input('尾款到期日','soBalanceDueDate',o.balanceDueDate,'date',"window.setOrderField('balanceDueDate',this.value)")}
