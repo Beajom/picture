@@ -711,6 +711,14 @@ body{overflow-x:hidden}
 @media(max-width:1100px){.order-detail-workbench[data-order-mode="all"] .order-detail-panels{grid-template-columns:minmax(0,1fr)!important}.order-detail-nav nav{gap:10px}}
 @media(max-width:900px){.order-detail-workbench .order-detail-panels,.order-detail-workbench .order-detail-panels [data-order-panel]{scroll-margin-top:16px}.order-detail-workbench[data-order-mode="all"] .order-detail-summary{padding:0}}
 @media(max-width:600px){.order-mode-toggle{font-size:11px;padding:6px 8px}.order-detail-workbench[data-order-mode="all"] .order-detail-panels .card-pad{padding:13px}.order-detail-workbench[data-order-mode="all"] .order-detail-panels .section-head{padding:11px 13px}}
+/* Keep order saving available at every scroll position on desktop. */
+@media(min-width:601px){
+.order-detail-workbench{padding-bottom:100px}
+.order-detail-mobile-save{position:fixed;display:flex;align-items:center;gap:14px;right:24px;bottom:22px;left:auto;z-index:45;background:#fff;border:1px solid #dbe2eb;border-radius:12px;padding:10px 12px 10px 15px;box-shadow:0 8px 26px rgba(16,24,40,.16)}
+.order-detail-mobile-save span{font-size:12px;font-weight:600;color:#667085;white-space:nowrap}
+.order-detail-mobile-save .btn{min-width:132px;min-height:40px;font-size:14px;font-weight:750}
+}
+@media print{.order-detail-mobile-save{display:none!important}}
 </style>
 </head>
 <body>
@@ -1316,7 +1324,7 @@ ${(o.internationalLogistics||[]).length?'<div class="shipment-list-title"><b>国
 <div class="cost-chip profit"><span>预计利润率</span><b class="${(m.profit||0)>=0?'profit-pos':'profit-neg'}">${m.margin==null?'-':m.margin.toFixed(1)+'%'}</b></div>
 </div></div></div>
 ${(()=>{const na=nextOrderAction(o);return `<div ${panel('documents')} class="card"><div class="section-head"><div><h3>下一步建议</h3></div></div><div class="card-pad"><div class="next-action"><b>${esc(na.title)}</b><p>${esc(na.desc)}</p></div></div></div>`})()}<div ${panel('documents')} class="card"><div class="section-head"><div><h3>业务单据</h3></div></div><div class="card-pad actions" style="display:grid;grid-template-columns:1fr;gap:8px"><button class="btn primary" id="orderGenerateAllBtn" ${o.id?'':'disabled'} onclick="window.orderGenerateAllDocs('${o.id||''}')">一键生成缺失单据（PI / CI / PL / 报关单 / 销售合同）</button><button class="btn" ${o.id?'':'disabled'} onclick="window.orderGenerateDocs('${o.id||''}')">选择单据生成</button><button class="btn" ${o.id?'':'disabled'} onclick="window.orderSplitPurchases('${o.id||''}')">生成采购合同（可选）</button><div class="muted" style="font-size:9px;text-align:center;margin-top:2px">销售单据 ${docCount} 份 · 采购合同 ${pcCount} 份</div></div></div>
-</div></div><div class="order-detail-mobile-save"><span>${state.formDirty?'未保存修改':'订单操作'}</span><button class="btn primary" id="saveOrderFloatingBtn" onmousedown="event.preventDefault()" onclick="window.saveOrderFromWorkbench()">保存订单</button></div></div>`}
+</div></div><div class="order-detail-mobile-save" role="region" aria-label="订单保存操作"><span>${state.formDirty?'未保存修改':'随时保存'}</span><button class="btn primary" id="saveOrderFloatingBtn" onmousedown="event.preventDefault()" onclick="window.saveOrderFromWorkbench()">保存订单</button></div></div>`}
 function orderWorkRisk(o,m){
   const status=normalizeOrderStatus(o.status);
   if(status==='cancelled'||status==='draft')return {key:'inactive',label:orderStatusLabel(status)};
