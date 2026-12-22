@@ -616,6 +616,91 @@ body{overflow-x:hidden}
  .purchase-doc-grid .purchase-edit-table tr:not(:first-child) td{grid-column:1!important}
 }
 
+
+/* Scoped refinement of the four lower order sections; leave the rest of the order editor unchanged. */
+.order-layout .order-local-panel{container-type:inline-size;container-name:order-local-panel;border:1px solid #dfe5ed;border-radius:12px;overflow:hidden}
+.order-layout .order-local-panel .section-head{padding:12px 16px;min-height:49px;gap:10px;background:#fcfdff}
+.order-layout .order-local-panel .section-head h3{font-size:16px;font-weight:750;line-height:1.35;color:#172033}
+.order-layout .order-local-panel .card-pad{padding:13px 16px}
+.order-layout .order-local-panel .field{min-width:0;gap:5px;margin-bottom:0}
+.order-layout .order-local-panel .field label{font-size:12px;font-weight:650;color:#475467;line-height:1.4}
+.order-layout .order-local-panel .field input,.order-layout .order-local-panel .field select{height:36px;font-size:12px;padding:6px 9px;min-width:0}
+.order-layout .order-local-panel .field textarea{font-size:12px;line-height:1.55;min-height:52px;padding:8px 10px}
+.order-layout .order-local-panel .btn{font-size:12px;white-space:nowrap}
+.order-layout .order-local-panel .hint{font-size:11px;line-height:1.5;color:#667085;margin-top:4px}
+.order-layout .order-local-panel .local-procurement-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 13px}
+.order-layout .order-local-panel .procurement-stage{grid-column:1/-1;margin:0}
+.order-layout .order-local-panel .procurement-stage .stage-flow{display:flex;flex-wrap:wrap;gap:5px;margin:1px 0 0}
+.order-layout .order-local-panel .procurement-stage .stage{display:flex;align-items:center;gap:6px;line-height:1.4;padding:5px 9px;border:1px solid #e1e6ed;background:#f7f9fc;color:#667085;font-size:11px;border-radius:6px;white-space:nowrap}
+.order-layout .order-local-panel .procurement-stage .stage::before{content:"";height:6px;width:6px;flex:0 0 6px;background:#c6cdd8;border-radius:50%}
+.order-layout .order-local-panel .procurement-stage .stage.done{color:#376b59;background:#f1f7f4;border-color:#e1ece6}
+.order-layout .order-local-panel .procurement-stage .stage.done::before{background:#39a377}
+.order-layout .order-local-panel .procurement-stage .stage.on{color:#175cd3;background:#eaf2ff;border-color:#b2ccff;font-weight:750}
+.order-layout .order-local-panel .procurement-stage .stage.on::before{background:#175cd3}
+.order-layout .order-local-panel .local-procurement-meta{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:10px 14px;align-items:start}
+.order-layout .order-local-panel .procurement-note{grid-column:auto;margin:0}
+.order-layout .order-local-panel .local-procurement-contract .notice{padding:9px 11px;background:#f7f9fc;border-color:#e3e8f0;color:#536176;line-height:1.5;font-size:12px;border-radius:7px;overflow-wrap:anywhere;min-height:52px}
+.order-layout .order-local-panel .payment-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;background:#f8fafc;border:1px solid #e3e8ef;border-radius:9px;padding:0;margin:0 0 13px}
+.order-layout .order-local-panel .payment-summary-grid>div{border:0;border-radius:0;background:transparent;padding:10px 13px;min-width:0;border-right:1px solid #e3e8ef}
+.order-layout .order-local-panel .payment-summary-grid>div:nth-child(even){border-right:0}
+.order-layout .order-local-panel .payment-summary-grid>div:nth-child(-n+2){border-bottom:1px solid #e3e8ef}
+.order-layout .order-local-panel .payment-summary-grid span{font-size:11px!important;color:#667085}
+.order-layout .order-local-panel .payment-summary-grid b{font-size:17px!important;line-height:1.35;font-weight:760;margin-top:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.order-layout .order-local-panel .payment-summary-grid>div:last-child b{font-size:14px!important}
+.order-layout .order-local-panel .local-payment-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px 17px;align-items:start}
+.order-layout .order-local-panel .local-payment-settings{min-width:0}
+.order-layout .order-local-panel .payment-terms-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 11px;margin:0}
+.order-layout .order-local-panel .local-payment-terms textarea{min-height:68px}
+.order-layout .order-local-panel .local-payment-breakdown{margin-top:11px;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;background:none}
+.order-layout .order-local-panel .local-payment-breakdown>div{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:7px;row-gap:3px;border:1px solid #e8ecf2;background:#fbfcfd;padding:8px 9px;border-radius:7px;font-size:11px;line-height:1.4}
+.order-layout .order-local-panel .local-payment-breakdown>div>b{grid-row:1/3;color:#344054;font-size:12px;align-self:start;white-space:nowrap}
+.order-layout .order-local-panel .local-payment-breakdown span{color:#667085;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.order-layout .order-local-panel .local-payment-breakdown strong{color:#344054;font-weight:650}
+.order-layout .order-local-panel .payment-history-block{margin-top:13px;padding-top:11px;border-top:1px solid #e7ebf1}
+.order-layout .order-local-panel .payment-history-head b{font-size:12px}
+.order-layout .order-local-panel .payment-history{overflow-x:auto;gap:0!important}
+.order-layout .order-local-panel .payment-row{padding:8px 4px;grid-template-columns:minmax(82px,.8fr) minmax(50px,.55fr) minmax(100px,1fr) minmax(100px,1.3fr) 32px;min-width:410px;font-size:11px;gap:8px}
+.order-layout .order-local-panel .local-payment-history-labels{color:#667085;font-weight:650;background:#f7f9fc;border-radius:5px}
+.order-layout .order-local-panel .payment-history-empty{margin:11px 0 0;padding:8px 0 0!important;font-size:11px!important}
+.local-heading-unit{display:inline-block;margin-left:5px;color:#667085;font-size:11px;font-weight:600}
+.order-layout .order-local-panel .expense-total{min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;text-align:right;width:auto}
+.order-layout .order-local-panel .expense-total span{font-size:12px!important;color:#667085;margin:0}
+.order-layout .order-local-panel .expense-total b{font-size:20px!important;font-variant-numeric:tabular-nums;line-height:1.25}
+.order-layout .order-local-panel .expense-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 13px}
+.order-layout .order-local-panel .shipping-head-actions{width:auto;gap:7px;flex-wrap:wrap}
+.order-layout .order-local-panel .shipping-mode-line{display:grid;grid-template-columns:minmax(0,1fr);gap:5px 13px;align-items:end;margin-bottom:12px}
+.order-layout .order-local-panel .shipping-mode-hint{padding:0;min-height:36px;background:none;border:0;color:#667085;font-size:11px;line-height:1.45}
+.order-layout .order-local-panel .shipping-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 13px;margin-bottom:12px}
+.order-layout .order-local-panel .shipment-list-title{margin:0 0 7px}
+.order-layout .order-local-panel .shipment-list-title b{font-size:12px}
+.order-layout .order-local-panel .international-logistics-wrap{max-width:100%;border-radius:8px;overflow:auto}
+.order-layout .order-local-panel .international-logistics-table th{font-size:11px;height:34px;color:#475467}
+.order-layout .order-local-panel .international-logistics-table td{padding:8px 7px}
+.order-layout .order-local-panel .international-logistics-table input,.order-layout .order-local-panel .international-logistics-table select{height:34px;font-size:12px}
+.order-layout .order-local-panel .shipping-note{margin-top:12px!important}
+@container order-local-panel (min-width:620px){
+ .order-layout .order-local-panel .local-procurement-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .order-layout .order-local-panel .local-procurement-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .order-layout .order-local-panel .payment-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .order-layout .order-local-panel .payment-summary-grid>div:nth-child(even){border-right:1px solid #e3e8ef}
+ .order-layout .order-local-panel .payment-summary-grid>div:last-child{border-right:0}
+ .order-layout .order-local-panel .payment-summary-grid>div:nth-child(-n+2){border-bottom:0}
+ .order-layout .order-local-panel .expense-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .order-layout .order-local-panel .shipping-mode-line{grid-template-columns:minmax(240px,.7fr) minmax(0,1.3fr);gap:13px}
+ .order-layout .order-local-panel .shipping-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container order-local-panel (min-width:920px){
+ .order-layout .order-local-panel .local-payment-editor{grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr)}
+ .order-layout .order-local-panel .expense-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .order-layout .order-local-panel .local-payment-breakdown>div{grid-template-columns:auto minmax(0,1fr);column-gap:9px}
+}
+@container order-local-panel (max-width:450px){
+ .order-layout .order-local-panel .local-procurement-grid,.order-layout .order-local-panel .payment-terms-grid,.order-layout .order-local-panel .local-payment-breakdown,.order-layout .order-local-panel .shipping-grid{grid-template-columns:1fr}
+ .order-layout .order-local-panel .card-pad{padding:12px}
+ .order-layout .order-local-panel .section-head{padding:11px 12px}
+ .order-layout .order-local-panel .payment-summary-grid b{font-size:15px!important}
+ .order-layout .order-local-panel .shipping-head-actions{width:100%;justify-content:space-between}
+}
 </style>
 </head>
 <body>
@@ -722,7 +807,7 @@ function procurementStageFlow(o){const s=o.procurementStatus||'not_started',cur=
 function orderPurchaseContractSummary(o){
   const rows=(db.purchaseContracts||[]).filter(x=>x.salesOrderId===o?.id);
   if(!o?.id)return '<div class="notice" style="margin:0">保存订单后，关联采购合同会自动汇总显示。</div>';
-  if(!rows.length)return '<div class="notice" style="margin:0">暂无关联采购合同。实际工厂进度仍以生产、国内物流和收货记录为准。</div>';
+  if(!rows.length)return '<div class="notice" style="margin:0">暂无关联采购合同（按实际采购进度跟踪）</div>';
   const labels={Draft:'草稿',Confirmed:'已确认',Paid:'已付款',Completed:'已完成'};
   const stats=Object.keys(labels).map(k=>({label:labels[k],count:rows.filter(x=>x.status===k).length})).filter(x=>x.count);
   const stale=rows.filter(x=>purchaseContractNeedsSync(x,o));
@@ -1156,7 +1241,7 @@ function logisticsStatusOptions(selected='pending'){return Object.entries(LOGIST
 function domesticCarrierPreset(v='',forceCustom=false){return forceCustom?'custom':DOMESTIC_CARRIERS.includes(v)?v:(v?'custom':'')}
 function domesticCarrierOptions(v='',forceCustom=false){const cur=domesticCarrierPreset(v,forceCustom);return `<option value="">选择物流</option>${DOMESTIC_CARRIERS.map(x=>`<option value="${x}" ${cur===x?'selected':''}>${x}</option>`).join('')}<option value="custom" ${cur==='custom'?'selected':''}>自定义</option>`}
 function domesticLogisticsRows(o){const rows=Array.isArray(o.domesticLogistics)?o.domesticLogistics:[];if(!rows.length)return '<div class="empty" style="padding:14px">暂无国内物流记录。工厂发货后点击“＋ 添加国内物流”。</div>';return `<div class="table-wrap"><table class="table"><tr><th>承运商</th><th>运单号</th><th>发货日期</th><th>预计到达</th><th>签收日期</th><th>状态</th><th>备注</th><th></th></tr>${rows.map((r,i)=>`<tr><td><input value="${esc(r.carrier||'')}" placeholder="顺丰 / 德邦..." onchange="window.setDomesticLogistics(${i},'carrier',this.value)"></td><td><input value="${esc(r.trackingNo||'')}" placeholder="国内运单号" onchange="window.setDomesticLogistics(${i},'trackingNo',this.value)"></td><td><input type="date" value="${esc(r.shipDate||'')}" onchange="window.setDomesticLogistics(${i},'shipDate',this.value)"></td><td><input type="date" value="${esc(r.eta||'')}" onchange="window.setDomesticLogistics(${i},'eta',this.value)"></td><td><input type="date" value="${esc(r.receivedDate||'')}" onchange="window.setDomesticLogistics(${i},'receivedDate',this.value)"></td><td><select onchange="window.setDomesticLogistics(${i},'status',this.value)">${logisticsStatusOptions(r.status||'pending')}</select></td><td><input value="${esc(r.note||'')}" placeholder="箱数/异常等" onchange="window.setDomesticLogistics(${i},'note',this.value)"></td><td><button class="btn small danger" onclick="window.removeDomesticLogistics(${i})">×</button></td></tr>`).join('')}</table></div>`}
-function shippingModeBlock(o){const mode=o.shippingMode||((o.portLoading||o.portDischarge||o.blNo||o.containerNo)?'freight':'express'),freight=mode==='freight'?'<div class="shipping-grid">'+input('装运港 / Port of Loading','soPol',o.portLoading,'text',"window.setOrderField('portLoading',this.value)")+input('目的港 / Port of Discharge','soPod',o.portDischarge,'text',"window.setOrderField('portDischarge',this.value)")+input('提单号 / B/L No.','soBl',o.blNo,'text',"window.setOrderField('blNo',this.value)")+input('柜号 / Container No.','soContainer',o.containerNo,'text',"window.setOrderField('containerNo',this.value)")+'</div>':'';return `<div class="shipping-mode-line"><div class="field"><label>出货类型</label><select onchange="window.setOrderField('shippingMode',this.value)"><option value="express" ${mode==='express'?'selected':''}>商业快递（DHL / UPS / FedEx 等）</option><option value="freight" ${mode==='freight'?'selected':''}>传统货运（海运 / 空运 / 铁路等）</option></select></div><div class="shipping-mode-hint">${mode==='express'?'商业快递无需填写装运港、目的港、提单号和柜号，直接记录承运商和运单号即可。':'传统货运可填写港口、提单号和柜号；实际没有的字段可以留空。'}</div></div>${freight}`}
+function shippingModeBlock(o){const mode=o.shippingMode||((o.portLoading||o.portDischarge||o.blNo||o.containerNo)?'freight':'express'),freight=mode==='freight'?'<div class="shipping-grid">'+input('装运港 / Port of Loading','soPol',o.portLoading,'text',"window.setOrderField('portLoading',this.value)")+input('目的港 / Port of Discharge','soPod',o.portDischarge,'text',"window.setOrderField('portDischarge',this.value)")+input('提单号 / B/L No.','soBl',o.blNo,'text',"window.setOrderField('blNo',this.value)")+input('柜号 / Container No.','soContainer',o.containerNo,'text',"window.setOrderField('containerNo',this.value)")+'</div>':'';return `<div class="shipping-mode-line"><div class="field"><label>出货类型</label><select onchange="window.setOrderField('shippingMode',this.value)"><option value="express" ${mode==='express'?'selected':''}>商业快递（DHL / UPS / FedEx 等）</option><option value="freight" ${mode==='freight'?'selected':''}>传统货运（海运 / 空运 / 铁路等）</option></select></div><div class="shipping-mode-hint">${mode==='express'?'商业快递：直接填写承运商与运单号。':'传统货运：港口、提单、柜号按需填写。'}</div></div>${freight}`}
 function internationalLogisticsRows(o){const rows=Array.isArray(o.internationalLogistics)?o.internationalLogistics:[];if(!rows.length)return '';return `<div class="international-logistics-wrap"><table class="international-logistics-table"><thead><tr><th>货代 / 承运商</th><th>运输方式</th><th>国际运单号</th><th>发货日期</th><th>签收日期</th><th>状态</th><th>备注</th><th></th></tr></thead><tbody>${rows.map((r,i)=>{const custom=internationalMethodPreset(r.method||'',r.customMethod===true)==='custom';return `<tr><td><input value="${esc(r.forwarder||'')}" placeholder="DHL / UPS / FedEx / 货代" onchange="window.setInternationalLogistics(${i},'forwarder',this.value)"></td><td><div class="intl-method-cell"><select onchange="window.setInternationalMethod(${i},this.value)">${internationalMethodOptions(r.method||'',r.customMethod===true)}</select>${custom?`<input class="intl-method-custom" value="${esc(r.method||'')}" placeholder="自定义运输方式" onchange="window.setInternationalLogistics(${i},'method',this.value)">`:''}</div></td><td><div class="intl-tracking-cell"><input value="${esc(r.trackingNo||'')}" placeholder="Tracking / AWB" oninput="window.setInternationalTrackingNo(${i},this.value)"><button type="button" class="intl-track-btn" onclick="window.queryInternationalTracking(${i})" title="使用17TRACK查询物流">查询</button></div></td><td><input type="date" value="${esc(r.shipDate||'')}" onchange="window.setInternationalLogistics(${i},'shipDate',this.value)"></td><td><input type="date" value="${esc(r.receivedDate||'')}" onchange="window.setInternationalLogistics(${i},'receivedDate',this.value)"></td><td><select class="intl-status status-${esc(r.status||'pending')}" onchange="window.setInternationalLogistics(${i},'status',this.value)">${logisticsStatusOptions(r.status||'pending')}</select></td><td><input value="${esc(r.note||'')}" placeholder="件数 / 渠道 / 异常" onchange="window.setInternationalLogistics(${i},'note',this.value)"></td><td class="intl-action"><button class="intl-delete-btn" title="删除运单" onclick="window.removeInternationalLogistics(${i})">×</button></td></tr>`}).join('')}</tbody></table></div>`}
 
 function orderEditor(o){const m=orderMetrics(o),payRows=paymentsForOrder(o.id),cst=cust(o.customerId),pcCount=db.purchaseContracts.filter(x=>x.salesOrderId===o.id).length,docCount=db.documents.filter(x=>linkedSalesOrderId(x)===o.id).length;return `<div class="order-layout"><div><div class="card order-main-card"><div class="section-head"><div><h3>${o.id?'编辑销售订单':'新建销售订单'} ${dirtyStateBadge()}</h3><p>一笔真实业务一张 Sales Order；订单执行、采购、收款、客户出货分别独立跟踪，采购合同按需要生成。</p></div><div class="row"><button class="btn" onclick="window.closeSalesOrder()">返回</button>${o.id?`<button class="btn" onclick="window.attachmentCenter('sales_order','${o.id}','${esc(o.no)}')">📎 附件 <span class="attachment-count">${attachmentCount('sales_order',o.id)}</span></button>`:''}<button class="btn primary" id="saveOrderBtn" onclick="window.saveSalesOrder()">保存订单</button></div></div><div class="card-pad"><div class="order-basic-grid">
@@ -1172,26 +1257,25 @@ ${input('目的地 / 地点','soDest',o.destination,'text',"window.setOrderField
 
 <div class="card order-products-table-card" style="margin-top:12px"><div class="section-head"><div><h3>产品明细</h3><p>一个产品一行；销售、采购金额和国内物流单号直接在本行维护，填写单号即可一键查询。</p></div><div class="row"><span class="order-product-count">${(o.items||[]).length} 个产品</span><button class="btn order-col-reset" onclick="window.resetOrderColumnWidths()">↔ 恢复列宽</button><button class="btn primary" onclick="window.addOrderItem()">＋ 添加产品</button></div></div><div class="table-wrap order-items-wrap"><table class="table order-items-table compact-order-items" id="orderItemsTable">${orderItemColgroup()}<thead><tr>${orderItemHead('产品','product')}${orderItemHead('国内物流单号','tracking')}${orderItemHead('描述','desc')}${orderItemHead('数量','qty')}${orderItemHead('单位','unit')}${orderItemHead('销售单价','price')}${orderItemHead('销售金额','amount')}${orderItemHead('采购单价 RMB','purchasePrice')}${orderItemHead('采购金额 RMB','cost')}${orderItemHead('','action',true)}</tr></thead><tbody>${(o.items||[]).map(orderItemRow).join('')}</tbody></table></div>${(()=>{const legacy=orderUnmatchedLegacyDomesticLogistics(o);return legacy.length?'<div class="hint" style="margin:6px 0 10px">发现 '+legacy.length+' 条旧版订单物流记录未能自动对应产品。旧记录仍保留，请核对后在对应产品行填写物流单号。</div>':''})()}</div>
 
-<div class="card order-procurement-card" style="margin-top:12px"><div class="section-head"><div><h3>实际采购执行</h3><p>按工厂生产、发货、到仓等真实进度更新；关联采购合同状态会在下方自动汇总。</p></div><span class="badge">${esc(procurementStatusLabel(o.procurementStatus||'not_started'))}</span></div><div class="card-pad"><div class="procurement-grid">
+<div class="card order-procurement-card order-local-panel" style="margin-top:12px"><div class="section-head"><div><h3>实际采购执行</h3></div><span class="badge">${esc(procurementStatusLabel(o.procurementStatus||'not_started'))}</span></div><div class="card-pad"><div class="procurement-grid local-procurement-grid">
 <div class="field"><label>实际采购进度</label><select onchange="window.setOrderField('procurementStatus',this.value)">${procurementStatusOptions(o.procurementStatus||'not_started')}</select></div>
 ${input('下单日期','soPurchaseDate',o.purchaseOrderDate||'','date',"window.setOrderField('purchaseOrderDate',this.value)")}
 ${input('工厂发货日期','soFactoryShipDate',o.factoryShipDate||'','date',"window.setOrderField('factoryShipDate',this.value)")}
 ${input('采购到仓日期','soWarehouseReceiptDate',o.warehouseReceiptDate||'','date',"window.setOrderField('warehouseReceiptDate',this.value)")}
 
 <div class="field procurement-stage"><label>采购流程</label>${procurementStageFlow(o)}</div>
-<div class="field full"><label>采购合同进度（自动汇总）</label>${orderPurchaseContractSummary(o)}</div>
-<div class="field procurement-note"><label>采购备注</label><textarea placeholder="例如：工厂已发货、分两箱、预计明天到仓……" onchange="window.setOrderField('procurementNote',this.value)">${esc(o.procurementNote||'')}</textarea></div>
+<div class="local-procurement-meta"><div class="field local-procurement-contract"><label>关联采购合同</label>${orderPurchaseContractSummary(o)}</div>
+<div class="field procurement-note"><label>采购备注</label><textarea placeholder="例如：工厂已发货、分两箱、预计明天到仓……" onchange="window.setOrderField('procurementNote',this.value)">${esc(o.procurementNote||'')}</textarea></div></div>
 </div></div></div>
 
-<div class="card" style="margin-top:12px"><div class="section-head"><div><h3>收款 / 应收</h3><p>客户运费属于销售收入，与实际支付给货代/物流公司的运费成本分开记录。</p></div><button class="btn primary" ${o.id?'':'disabled'} onclick="window.paymentModal('${o.id||''}')">＋ 记录收款</button></div><div class="card-pad"><div class="payment-terms-grid">
-${input('客户运费 '+esc(o.currency||''),'soCustomerFreight',m.customerFreight,'number',"window.setOrderNum('customerFreight',this.value)")}
+<div class="card order-payment-card order-local-panel" style="margin-top:12px"><div class="section-head"><div><h3>收款 / 应收</h3></div><button class="btn primary" ${o.id?'':'disabled'} onclick="window.paymentModal('${o.id||''}')">＋ 记录收款</button></div><div class="card-pad"><div class="payment-summary-grid"><div><span>订单总额</span><b>${money(m.salesNative,o.currency)}</b></div><div><span>已收</span><b class="profit-pos">${money(m.totalPaid,o.currency)}</b></div><div><span>未收</span><b class="${m.receivable>0?'profit-neg':'profit-pos'}">${money(m.receivable,o.currency)}</b></div><div><span>收款状态</span><b>${esc(orderPaymentLabel(o))}</b></div></div><div class="local-payment-editor"><div class="local-payment-settings"><div class="payment-terms-grid">
+${input('客户运费（收入） '+esc(o.currency||''),'soCustomerFreight',m.customerFreight,'number',"window.setOrderNum('customerFreight',this.value)")}
 ${input('定金比例 %','soDepositRate',o.depositRate,'number',"window.setOrderNum('depositRate',this.value)")}
 ${input('尾款到期日','soBalanceDueDate',o.balanceDueDate,'date',"window.setOrderField('balanceDueDate',this.value)")}
-</div><div class="field full"><label>客户付款条款（生成 PI / CI / 销售合同时使用）</label><textarea placeholder="留空则按定金比例自动生成付款条款" onchange="window.setOrderField('customerPaymentTerms',this.value)">${esc(o.customerPaymentTerms||'')}</textarea><div class="hint">从报价单转入时会自动带入原文。修改定金比例后，如需使用自动条款，请清空此处自定义内容。</div></div><div class="payment-summary-grid"><div><span>订单总额</span><b>${money(m.salesNative,o.currency)}</b></div><div><span>已收</span><b class="profit-pos">${money(m.totalPaid,o.currency)}</b></div><div><span>未收</span><b class="${m.receivable>0?'profit-neg':'profit-pos'}">${money(m.receivable,o.currency)}</b></div><div><span>收款状态</span><b>${esc(orderPaymentLabel(o))}</b></div></div>
-<div class="payment-breakdown">定金：应收 ${money(m.depositDue,o.currency)} / 已收 ${money(m.depositPaid,o.currency)}　·　尾款：应收 ${money(m.balanceDue,o.currency)} / 已收 ${money(m.balancePaid,o.currency)}</div>
-${payRows.length?`<div class="payment-history-block"><div class="row payment-history-head"><b>收款历史</b><span class="pay-risk ${paymentRisk(o).key}">${esc(paymentRisk(o).label)}</span></div><div class="payment-history">${payRows.map(p=>`<div class="payment-row"><span>${esc(p.date)}</span><span>${p.type==='deposit'?'定金':p.type==='balance'?'尾款':'其他'}</span><span class="payment-amount">${money(p.amount,p.currency)}${p.currency!==o.currency?' <small class="muted">≈ '+money(paymentToOrderCurrency(o,p),o.currency)+'</small>':''}</span><span class="payment-ref" title="${esc(p.bankRef||p.note||'')}">${esc(p.bankRef||p.note||'-')}</span><button class="btn small danger" onclick="window.delPayment('${p.id}')">×</button></div>`).join('')}</div></div>`:`<div class="payment-history-empty"><span>${o.id?'暂无收款记录':'保存订单后可记录收款'}</span><span class="pay-risk ${paymentRisk(o).key}">${esc(paymentRisk(o).label)}</span></div>`}</div></div>
+</div><div class="payment-breakdown local-payment-breakdown"><div><b>定金</b><span>应收 <strong>${money(m.depositDue,o.currency)}</strong></span><span>已收 <strong>${money(m.depositPaid,o.currency)}</strong></span></div><div><b>尾款</b><span>应收 <strong>${money(m.balanceDue,o.currency)}</strong></span><span>已收 <strong>${money(m.balancePaid,o.currency)}</strong></span></div></div></div><div class="field local-payment-terms"><label>客户付款条款</label><textarea placeholder="留空则按定金比例自动生成付款条款" onchange="window.setOrderField('customerPaymentTerms',this.value)">${esc(o.customerPaymentTerms||'')}</textarea><div class="hint">用于 PI / CI / 销售合同。留空按定金比例生成；报价单转入时保留原文。</div></div></div>
+${payRows.length?`<div class="payment-history-block"><div class="row payment-history-head"><b>收款历史</b><span class="pay-risk ${paymentRisk(o).key}">${esc(paymentRisk(o).label)}</span></div><div class="payment-history"><div class="payment-row local-payment-history-labels"><span>日期</span><span>类型</span><span>金额</span><span>流水号 / 备注</span><span></span></div>${payRows.map(p=>`<div class="payment-row"><span>${esc(p.date)}</span><span>${p.type==='deposit'?'定金':p.type==='balance'?'尾款':'其他'}</span><span class="payment-amount">${money(p.amount,p.currency)}${p.currency!==o.currency?' <small class="muted">≈ '+money(paymentToOrderCurrency(o,p),o.currency)+'</small>':''}</span><span class="payment-ref" title="${esc(p.bankRef||p.note||'')}">${esc(p.bankRef||p.note||'-')}</span><button class="btn small danger" onclick="window.delPayment('${p.id}')">×</button></div>`).join('')}</div></div>`:`<div class="payment-history-empty"><span>${o.id?'暂无收款记录':'保存订单后可记录收款'}</span><span class="pay-risk ${paymentRisk(o).key}">${esc(paymentRisk(o).label)}</span></div>`}</div></div>
 
-<div class="card order-expense-card" style="margin-top:12px"><div class="section-head"><div><h3>订单费用</h3><p>按实际发生的费用分类录入，统一按 RMB 计入利润。</p></div><div class="expense-total"><span>附加费用合计 RMB</span><b>${moneyCny(m.extra)}</b></div></div><div class="card-pad"><div class="expense-grid">
+<div class="card order-expense-card order-local-panel" style="margin-top:12px"><div class="section-head"><div><h3>订单费用 <span class="local-heading-unit">RMB</span></h3></div><div class="expense-total"><span>费用合计</span><b>${moneyCny(m.extra)}</b></div></div><div class="card-pad"><div class="expense-grid">
 ${input('国内运费 RMB','soDomesticFreight',o.domesticFreightCost,'number',"window.setOrderNum('domesticFreightCost',this.value)")}
 ${input('国际运费 RMB','soInternationalFreight',o.internationalFreightCost,'number',"window.setOrderNum('internationalFreightCost',this.value)")}
 ${input('报关费 RMB','soCustoms',o.customsCost,'number',"window.setOrderNum('customsCost',this.value)")}
@@ -1200,9 +1284,9 @@ ${input('定制费 RMB','soCustomization',o.customizationCost,'number',"window.s
 ${input('其他费用 RMB','soOtherCost',o.otherCost,'number',"window.setOrderNum('otherCost',this.value)")}
 </div></div></div>
 
-<div class="card order-shipping-card" style="margin-top:12px"><div class="section-head"><div><h3>国际物流 / 客户出货</h3><p>商业快递与传统货运分开填写；需要时再添加国际运单。</p></div><div class="shipping-head-actions">${(o.internationalLogistics||[]).length?'<span class="shipment-count">'+(o.internationalLogistics||[]).length+' 条运单</span>':''}<button class="btn small primary" onclick="window.addInternationalLogistics()">＋ 添加国际物流</button></div></div><div class="card-pad">
+<div class="card order-shipping-card order-local-panel" style="margin-top:12px"><div class="section-head"><div><h3>国际物流 / 客户出货</h3></div><div class="shipping-head-actions">${(o.internationalLogistics||[]).length?'<span class="shipment-count">'+(o.internationalLogistics||[]).length+' 条运单</span>':''}<button class="btn small primary" onclick="window.addInternationalLogistics()">＋ 添加国际物流</button></div></div><div class="card-pad">
 ${shippingModeBlock(o)}
-${(o.internationalLogistics||[]).length?'<div class="shipment-list-title"><b>国际运单记录</b><span>支持多票 / 分批出货</span></div>'+internationalLogisticsRows(o):''}
+${(o.internationalLogistics||[]).length?'<div class="shipment-list-title"><b>国际运单记录</b></div>'+internationalLogisticsRows(o):''}
 <div class="field full shipping-note"><label>订单 / 物流备注</label><textarea placeholder="分批出货、客户指定货代、异常情况等" onchange="window.setOrderField('notes',this.value)">${esc(o.notes||'')}</textarea></div>
 </div></div></div>
 
