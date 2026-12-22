@@ -11,7 +11,7 @@ const state=new Map(),signed=new Map();
 const names={all:'全部档案',sample:'打样档案',bulk:'大货档案',comparison:'样品 / 大货对照',cards:'潘通色卡'};
 const scope=()=>{const owner=window.__supplyAuthUserId;const shop=window.__supplyCurrentStore?.()||'__legacy__';const store=shop==='__legacy__'?primary:shop;return owner&&store?{owner,store,key:owner+':'+store}:null};
 const same=s=>!!s&&scope()?.key===s.key;
-function get(s){if(!state.has(s.key))state.set(s.key,{rows:null,cards:[],loading:null,error:'',time:0,q:'',cardQ:'',status:'all',archived:false,tab:'all'});return state.get(s.key)}
+function get(s){if(!state.has(s.key))state.set(s.key,{rows:null,cards:[],loading:null,error:'',time:0,q:'',cardQ:'',status:'all',model:'',color:'',size:'',quality:'all',sort:'recent',archived:false,tab:'all'});return state.get(s.key)}
 async function auth(s){const res=await db()?.auth.getSession();if(!same(s)||res?.error||res?.data?.session?.user?.id!==s.owner)throw Error('账号或店铺已切换，请重新打开记录。');}
 const check=r=>{if(r.error)throw Error(r.error.message);return r.data};
 function num(x){if(x===null||x===undefined||clean(x)==='')return null;const n=Number(x);return Number.isFinite(n)?n:null;}
@@ -25,6 +25,9 @@ function style(){
  if($('specStyleV2'))return;
  const node=document.createElement('style');node.id='specStyleV2';node.textContent=
  '.spec-shell{color:#172b43}.spec-tabs{display:flex;gap:6px;overflow:auto;border-bottom:1px solid #dce4ef;padding:0 0 5px;margin:8px 0 16px}.spec-tab{border:0;background:transparent;color:#63748c;padding:10px 14px;white-space:nowrap;cursor:pointer;border-radius:7px;font-weight:600}.spec-tab.on{background:#e7efff;color:#235acf}.spec-tab small{margin-left:5px;font-weight:400}.spec-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}.spec-tools .field{min-height:38px}.spec-search{flex:1;min-width:180px}.spec-table table{min-width:780px}.spec-table th{font-size:13px!important}.spec-table td{font-size:13px!important;vertical-align:middle}.spec-sub{color:#64748b;font-size:12px;margin-top:5px;overflow-wrap:anywhere}.spec-kind{display:inline-flex;align-items:center;border-radius:6px;padding:4px 8px;background:#f1f5f9;color:#52637a;font-size:12px}.spec-kind.sample{background:#eef2ff;color:#5146a5}.spec-kind.bulk{background:#e5f4ef;color:#207657}.spec-kind.comparison{background:#e6efff;color:#2857b8}.spec-swatch{display:inline-flex;align-items:center;gap:7px;font-size:12px;vertical-align:middle}.spec-swatch-dot{flex-shrink:0;width:24px;height:24px;border:1px solid #cbd5e1;border-radius:5px;background:#f1f5f9}.spec-color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}.spec-palette-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}.spec-palette-image{height:140px;background:#f1f5f9;position:relative;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:12px;overflow:hidden}.spec-palette-image img{width:100%;height:100%;object-fit:contain;background:#f8fafc}.spec-palette-info{padding:14px;flex:1}.spec-palette-info h3{font-size:16px;margin:0 0 5px}.spec-palette-info .actions{justify-content:flex-start;margin-top:12px}.modal:has(#specForm),.modal:has(#pantoneForm){width:min(1100px,96vw)}#specForm,#pantoneForm{display:block}.spec-mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}.spec-mode{border:1px solid #dce4ef;border-radius:10px;display:block;padding:13px;background:#fff;cursor:pointer;font-size:13px!important}.spec-mode input{width:auto!important;margin:0 6px 0 0!important;accent-color:#235acf}.spec-mode strong{color:#243953;font-size:15px}.spec-mode span{display:block;margin:6px 0 0 20px;color:#64748b;font-size:12px;line-height:1.5}.spec-mode.on{border-color:#7ba4f6;background:#f2f7ff;box-shadow:0 0 0 1px #d9e7ff}.spec-section{border:1px solid #dce4ef;border-radius:12px;padding:16px;margin-bottom:14px;background:#fff}.spec-section h3{font-size:16px;margin:0 0 13px;color:#1e3553}.spec-section-title{font-size:16px;font-weight:700;margin-bottom:12px;color:#1e3553}.spec-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.spec-fields label,.spec-color-fields label{font-size:13px!important;display:block;color:#475569}.spec-fields label.wide{grid-column:span 2}.spec-color-fields{display:grid;gap:12px}.spec-side-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.spec-side-grid.single{grid-template-columns:1fr}.spec-side-grid.single .spec-color-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.spec-side-grid.single [data-side="sample"] .spec-color-fields label:first-child,.spec-side-grid.single .spec-inline-picture{grid-column:1/-1}.spec-side{border:1px solid #e2e8f0;border-radius:10px;padding:14px;background:#fafcff;min-width:0}.spec-side h4{font-size:15px;margin:0 0 12px;color:#203a58}.spec-side[hidden]{display:none!important}.spec-pantone-row{display:flex;align-items:center;gap:8px}.spec-pantone-row .field{flex:1}.spec-hex-picker{width:42px!important;height:40px;padding:4px;margin:5px 0 0!important;cursor:pointer;border:1px solid #dce4ef;border-radius:6px;background:#fff}.spec-inline-picture{display:flex;align-items:center;gap:8px;margin-top:6px}.spec-inline-picture img{width:68px;height:68px;object-fit:contain;border:1px solid #dbe3ed;border-radius:7px}.spec-measure-wrap{overflow:auto;border:1px solid #dce4ef;border-radius:9px}.spec-dims{width:100%;border-collapse:collapse;min-width:560px}.spec-dims th{background:#f8fafc;font-size:12px;color:#475569;padding:10px 6px}.spec-dims td{padding:5px;border-top:1px solid #edf1f5;min-width:85px}.spec-dims td:first-child{min-width:132px;width:24%}.spec-dims .field{margin:0!important;padding:8px 7px}.spec-dims [hidden]{display:none!important}.spec-mode-note{padding:10px 12px;background:#f7f9fc;border:1px solid #e5ebf3;border-radius:8px;color:#52637a;line-height:1.6;font-size:12px;margin:0 0 14px}.spec-form-actions{position:sticky;bottom:0;background:#fff;padding:12px 0;margin-top:5px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px;z-index:2}.spec-photo-drop{border:1px dashed #9db2d2;border-radius:10px;background:#f8fafc;padding:18px;text-align:center;cursor:pointer}.spec-photo-drop img{width:100%;max-height:230px;object-fit:contain;margin-bottom:8px}.spec-photo-drop.drag{background:#e8f0ff;border-color:#235acf}@media(max-width:800px){.spec-mode-grid{grid-template-columns:1fr}.spec-mode{padding:10px}.spec-fields{grid-template-columns:1fr 1fr}.spec-fields label.wide{grid-column:span 2}.spec-side-grid{grid-template-columns:1fr}.spec-section{padding:12px}.spec-form-actions{bottom:0}.spec-side-grid.single .spec-color-fields{grid-template-columns:1fr}.spec-dims{min-width:530px}}@media(max-width:480px){.spec-fields{grid-template-columns:1fr}.spec-fields label.wide{grid-column:auto}.spec-color-grid{grid-template-columns:1fr 1fr;gap:8px}.spec-palette-image{height:105px}.spec-palette-info{padding:9px}.spec-tab{padding:9px 11px}}';
+ node.textContent+=`
+.spec-tools{background:#fff;border:1px solid #dce4ef;border-radius:10px;padding:13px;margin-bottom:14px}.spec-tools .field{width:auto;min-width:0}.spec-tools .spec-search{flex:1 1 320px}.spec-filter-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}.spec-filter-bar .field{flex:1 1 120px;max-width:220px}.spec-list-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 8px;color:#64748b;font-size:13px}.spec-table th{position:sticky;top:0;background:#f5f7fa;z-index:1}.spec-table td{padding:12px 10px}.spec-record-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.spec-record-info div{border:1px solid #e1e7ef;border-radius:8px;padding:10px;overflow-wrap:anywhere}.spec-record-info span{display:block;font-size:12px;color:#64748b;margin-bottom:6px}.spec-record-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:15px}.spec-record-dims{width:100%;border-collapse:collapse;font-size:13px}.spec-record-dims th,.spec-record-dims td{text-align:center;border:1px solid #e1e7ef;padding:9px 5px}.spec-record-dims th{background:#f5f7fa}.spec-record-dims th:first-child,.spec-record-dims td:first-child{text-align:left}.spec-record-notes{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fa;border-radius:8px;padding:12px;line-height:1.7}.spec-record h3{font-size:16px;margin:18px 0 10px}.spec-record .spec-meta{color:#64748b;font-size:12px}.spec-actions-cell{white-space:nowrap}.spec-actions-cell .link{padding:5px 6px}.spec-record .good{color:#047857}.spec-record .bad{color:#b91c1c}@media(max-width:600px){.spec-tools{padding:10px}.spec-filter-bar .field{max-width:none;flex:1 1 42%}.spec-record-info{grid-template-columns:repeat(2,minmax(0,1fr))}.spec-record-dims{min-width:430px}.spec-list-meta{flex-wrap:wrap}}
+`;
  document.head.appendChild(node);
 }
 function view(){
@@ -48,7 +51,7 @@ function mark(row){
  for(const d of row.dimensions||[]){const t=num(d.target),a=num(d.actual),tol=num(d.tolerance);
  if(num(d.sample)!==null)sample++;if(a!==null)actual++;if(t!==null)target++;
  if(t===null&&a===null&&tol===null)continue;
- if(t===null||a===null||tol===null){waiting++;continue;}
+ if(t===null||a===null||tol===null||tol<0){waiting++;continue;}
  if(Math.abs(a-t)>tol+1e-8)fail++;else pass++;
  }return {pass,fail,waiting,sample,actual,target};
 }
@@ -60,7 +63,23 @@ function resultHtml(r){
  if(t.waiting)return '<span class="status warn">部分待核对</span>';
  return t.pass?'<span class="status ok">'+t.pass+' 项在公差内</span>':'<span class="muted">未录入尺寸</span>';
 }
-function selected(st){const q=clean(st.q).toLowerCase();return (st.rows||[]).filter(r=>(st.archived||!r.archived_at)&&(st.tab==='all'||kind(r)===st.tab)&&(st.status==='all'||r.status===st.status)&&(!q||[r.model,r.color,r.size,r.sku,r.supplier_name,r.batch_no,r.sample_no,r.sample_color_code,r.bulk_color_code,r.sample_pantone_code,r.bulk_pantone_code].join(' ').toLowerCase().includes(q)));}
+function quality(r){
+ const m=mark(r);if(!m.sample&&!m.target&&!m.actual)return 'empty';
+ if(kind(r)==='sample')return 'sample';
+ if(m.fail)return 'fail';if(m.waiting||!m.pass)return 'waiting';return 'pass';
+}
+const qualityNames={empty:'未录入尺寸',sample:'已有打样尺寸',fail:'存在超差',waiting:'待核对',pass:'已测项目在公差内'};
+function selected(st){const terms=clean(st.q).toLowerCase().split(/\s+/).filter(Boolean);
+ const list=(st.rows||[]).filter(r=>(st.archived||!r.archived_at)&&(st.tab==='all'||kind(r)===st.tab)&&(st.status==='all'||r.status===st.status)&&(!st.model||clean(r.model)===st.model)&&(!st.color||clean(r.color)===st.color)&&(!st.size||clean(r.size)===st.size)&&(st.quality==='all'||quality(r)===st.quality)&&terms.every(q=>[r.model,r.color,r.size,r.sku,r.supplier_name,r.batch_no,r.sample_no,r.sample_color_code,r.bulk_color_code,r.sample_pantone_code,r.bulk_pantone_code].join(' ').toLowerCase().includes(q)));
+ const recent=(a,b)=>String(b.updated_at||b.record_date||'').localeCompare(String(a.updated_at||a.record_date||''));
+ const cmp=(a,b)=>clean(a).localeCompare(clean(b),'zh-CN',{numeric:true});
+ const rank=x=>{const i=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'].indexOf(clean(x).toUpperCase());return i<0?99:i};
+ return list.sort(st.sort==='product'?(a,b)=>cmp(a.model,b.model)||cmp(a.color,b.color)||rank(a.size)-rank(b.size)||cmp(a.size,b.size)||recent(a,b):st.sort==='record'?(a,b)=>String(b.record_date||'').localeCompare(String(a.record_date||''))||recent(a,b):recent);
+}
+function filterOptions(rows,key,label,current){
+ const vals=[...new Set(rows.map(x=>clean(x[key])).filter(Boolean))];if(current&&!vals.includes(current))vals.push(current);vals.sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}));
+ return '<select class="field" aria-label="'+label+'" data-filter="'+key+'"><option value="">全部'+label+'</option>'+vals.map(v=>'<option value="'+E(v)+'" '+(current===v?'selected':'')+'>'+E(v)+'</option>').join('')+'</select>';
+}
 function selectedCards(st){const q=clean(st.cardQ).toLowerCase();return st.cards.filter(x=>(st.archived||!x.archived_at)&&(!q||[x.code,x.color_name,x.hex,x.notes].join(' ').toLowerCase().includes(q)));}
 function swatch(code,hex,extra=''){
  return isHex(hex)||clean(code)?'<span class="spec-swatch">'+(isHex(hex)?'<span class="spec-swatch-dot" style="background:'+E(hex)+'" title="用户设置的屏幕参考色"></span>':'')+'<span>'+E(code||'参考色')+'</span></span>'+extra:'';
@@ -71,7 +90,7 @@ function colorCell(r,side){const factory=r[side+'_color_code'],pantone=r[side+'_
 }
 function draw(s){
  if(!same(s)||route!=='productionSpecs'||!$('specBody'))return;
- const st=get(s),active=(st.rows||[]).filter(r=>!r.archived_at),cardsActive=st.cards.filter(x=>!x.archived_at),isCards=st.tab==='cards';
+ const st=get(s),active=(st.rows||[]).filter(r=>!r.archived_at),filterRows=st.archived?(st.rows||[]):active,cardsActive=st.cards.filter(x=>!x.archived_at),isCards=st.tab==='cards';
  $('specSync').disabled=!!st.loading;$('specSync').textContent=st.loading?'同步中…':'同步记录';
  $('specAdd').disabled=st.rows===null||!!st.loading||!!st.error;$('specAdd').textContent=isCards?'＋ 添加潘通色卡':'＋ 新建档案';
  $('specBody').innerHTML=(st.error?'<div class="panel" style="padding:14px;color:#b91c1c">同步失败：'+E(st.error)+'。已有记录仅供查看，请同步后重试。</div>':'')+
@@ -79,11 +98,15 @@ function draw(s){
  (isCards?'<div class="spec-mode-note">保存工厂使用的真实潘通编号（含 TCX、TPG、C、U 等系列），可上传色卡实拍照片，再在打样或大货档案中引用。自设颜色仅用于屏幕参考。</div>':'')+
  '<div class="spec-tools"><input id="specSearch" aria-label="'+(isCards?'搜索色卡':'搜索档案')+'" class="field spec-search" placeholder="'+(isCards?'搜索潘通编号、色名、备注…':'搜索型号 / 颜色 / 尺码 / 色号 / 批次…')+'" value="'+E(isCards?st.cardQ:st.q)+'">'+
  (isCards?'':'<select id="specStatus" aria-label="档案状态" class="field"><option value="all">全部状态</option><option>草稿</option><option>已确认</option></select>')+
+ (isCards?'':'<div class="spec-filter-bar">'+filterOptions(filterRows,'model','型号',st.model)+filterOptions(filterRows,'color','颜色',st.color)+filterOptions(filterRows,'size','尺码',st.size)+'<select class="field" data-filter="quality" aria-label="尺寸状态"><option value="all">全部尺寸状态</option>'+Object.entries(qualityNames).map(([k,v])=>'<option value="'+k+'" '+(st.quality===k?'selected':'')+'>'+v+'</option>').join('')+'</select><select class="field" data-filter="sort" aria-label="排序"><option value="recent">最近更新</option><option value="product" '+(st.sort==='product'?'selected':'')+'>按型号 / 颜色 / 尺码</option><option value="record" '+(st.sort==='record'?'selected':'')+'>登记日期</option></select><button class="btn" id="specReset">清除筛选</button><button class="btn" id="specExport" '+(st.rows===null||st.loading||st.error?'disabled':'')+'>导出 CSV</button></div>')+
  '<label class="small muted"><input id="specArchived" type="checkbox" '+(st.archived?'checked':'')+'> 显示归档</label><span class="small muted">'+(st.time?'云端读取 '+E(new Date(st.time).toLocaleString('zh-CN')):'尚未读取')+'</span></div><div id="specList"></div>';
  $('specBody').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{st.tab=b.dataset.tab;draw(s)});
  if($('specStatus')){$('specStatus').value=st.status;$('specStatus').onchange=e=>{st.status=e.target.value;drawRows(s)}}
+ $('specBody').querySelectorAll('[data-filter]').forEach(el=>el.onchange=()=>{st[el.dataset.filter]=el.value;drawRows(s)});
+ if($('specReset'))$('specReset').onclick=()=>{Object.assign(st,{q:'',model:'',color:'',size:'',quality:'all',status:'all',sort:'recent'});draw(s)};
+ if($('specExport'))$('specExport').onclick=()=>exportRows(s);
  $('specSearch').oninput=e=>{if(isCards)st.cardQ=e.target.value;else st.q=e.target.value;drawRows(s)};
- $('specArchived').onchange=e=>{st.archived=e.target.checked;drawRows(s)};
+ $('specArchived').onchange=e=>{st.archived=e.target.checked;draw(s)};
  drawRows(s);
 }
 function drawRows(s){
@@ -92,7 +115,7 @@ function drawRows(s){
  if(st.tab==='cards'){renderCards(s);return;}
  const rows=selected(st),showSample=st.tab!=='bulk',showBulk=st.tab!=='sample';
  if(!rows.length){$('specList').innerHTML='<div class="panel"><div class="empty">'+(st.rows.length?'没有符合条件的档案。':'暂无档案。点击右上角「新建档案」，选择打样或大货。')+'</div></div>';return;}
- $('specList').innerHTML='<div class="panel table spec-table"><table><thead><tr><th>产品 / 颜色 / 尺码</th><th>档案类型</th>'+(showSample?'<th>样品色号 / 潘通</th>':'')+(showBulk?'<th>大货色号 / 潘通</th>':'')+'<th>工厂 / 批次</th><th>尺寸 / 状态</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b style="font-size:15px">'+E(r.model)+'</b> · '+E(r.color)+' · '+E(r.size)+'<div class="spec-sub">'+E(r.sku||'未关联 SKU')+'</div></td><td><span class="spec-kind '+kind(r)+'">'+names[kind(r)]+'</span>'+(r.archived_at?'<div class="spec-sub">已归档</div>':'')+'</td>'+(showSample?'<td>'+colorCell(r,'sample')+'</td>':'')+(showBulk?'<td>'+colorCell(r,'bulk')+'</td>':'')+'<td>'+E(r.supplier_name||'—')+'<div class="spec-sub">'+E(r.batch_no||'未填批次')+' · '+E(r.record_date||'')+'</div></td><td>'+resultHtml(r)+'<div class="spec-sub"><span class="status '+(r.status==='已确认'?'ok':'warn')+'">'+E(r.status)+'</span></div></td><td style="white-space:nowrap"><button class="link" data-id="'+E(r.id)+'" onclick="supplySpecs.edit(this.dataset.id)">查看 / 编辑</button><button class="link" data-id="'+E(r.id)+'" onclick="supplySpecs.edit(this.dataset.id,true)" '+(st.error?'disabled':'')+'>复制</button><button class="link '+(r.archived_at?'':'red')+'" data-id="'+E(r.id)+'" onclick="supplySpecs.archive(this)" '+(st.error?'disabled':'')+'>'+ (r.archived_at?'恢复':'归档')+'</button></td></tr>').join('')+'</tbody></table></div>';
+ $('specList').innerHTML='<div class="spec-list-meta"><span>共 '+rows.length+' 条符合条件的档案</span><span>点击「查看规格」可核对和打印</span></div><div class="panel table spec-table"><table><thead><tr><th>产品 / 颜色 / 尺码</th><th>档案类型</th>'+(showSample?'<th>样品色号 / 潘通</th>':'')+(showBulk?'<th>大货色号 / 潘通</th>':'')+'<th>工厂 / 批次</th><th>尺寸 / 状态</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b style="font-size:15px">'+E(r.model)+'</b> · '+E(r.color)+' · '+E(r.size)+'<div class="spec-sub">'+E(r.sku||'未关联 SKU')+'</div></td><td><span class="spec-kind '+kind(r)+'">'+names[kind(r)]+'</span>'+(r.archived_at?'<div class="spec-sub">已归档</div>':'')+'</td>'+(showSample?'<td>'+colorCell(r,'sample')+'</td>':'')+(showBulk?'<td>'+colorCell(r,'bulk')+'</td>':'')+'<td>'+E(r.supplier_name||'—')+'<div class="spec-sub">'+E(r.batch_no||'未填批次')+' · '+E(r.record_date||'')+'</div></td><td>'+resultHtml(r)+'<div class="spec-sub"><span class="status '+(r.status==='已确认'?'ok':'warn')+'">'+E(r.status)+'</span></div></td><td style="white-space:nowrap"><button class="link" data-id="'+E(r.id)+'" onclick="supplySpecs.viewRecord(this.dataset.id)">查看规格</button><button class="link" data-id="'+E(r.id)+'" onclick="supplySpecs.edit(this.dataset.id)" '+(st.error?'disabled':'')+'>编辑</button><button class="link '+(r.archived_at?'':'red')+'" data-id="'+E(r.id)+'" onclick="supplySpecs.archive(this)" '+(st.error?'disabled':'')+'>'+ (r.archived_at?'恢复':'归档')+'</button></td></tr>').join('')+'</tbody></table></div>';
 }
 async function hydratePhotos(s,container){
  if(!container||!same(s))return;const nodes=[...container.querySelectorAll('[data-pantone-photo]')],prefix=s.owner+'/'+s.store+'/',valid=nodes.filter(x=>x.dataset.pantonePhoto.startsWith(prefix));
@@ -138,19 +161,19 @@ function sideFields(side,r,cards){
  ftext('潘通编号',side+'_pantone_code',r[side+'_pantone_code'],'maxlength="100" placeholder="例如 15-1213 TCX（填写实际编号）"')+
  '<label>屏幕参考色（选填）<div class="spec-pantone-row"><input name="'+side+'_pantone_hex" class="field" placeholder="#RRGGBB，可不填" maxlength="7" value="'+E(r[side+'_pantone_hex'])+'" pattern="#[0-9A-Fa-f]{6}"><input type="color" class="spec-hex-picker" data-picker="'+side+'" value="'+(isHex(r[side+'_pantone_hex'])?E(r[side+'_pantone_hex']):'#ffffff')+'" aria-label="选择'+title+'参考色"><button class="btn" type="button" data-clearhex="'+side+'" style="margin-top:5px">清空</button></div></label><div class="spec-inline-picture" id="specPic_'+side+'"></div></div></section>';
 }
-function edit(id,copy=false,initialKind='sample'){
+function edit(id,copy=false,initialKind='sample',sourceSample=null){
  const s=scope();if(!s)return;const st=get(s);
  if(st.rows===null||st.loading){toastMsg('请先同步生产规格');return;}
  const original=id?st.rows.find(x=>x.id===id):null;if(id&&!original)return;
- const r=original?{...original}:{};const readonly=!!st.error;
- if(copy){if(readonly)return;r.id=undefined;r.archived_at=null;r.batch_no='';r.status='草稿';r.record_date=sampleToday();r.dimensions=(r.dimensions||[]).map(x=>({...x,actual:null}));}
+ const r=original?{...original}:sourceSample?{model:sourceSample.model,color:sourceSample.color,size:sourceSample.size,supplier_id:sourceSample.supplier_id,supplier_name:sourceSample.supplier_name||sampleSupplierName(sourceSample),sample_id:sourceSample.id,sample_no:sourceSample.sample_no||sampleNumberFor(sourceSample,sourceSample.id),measure_type:sampleMeasurementType(sourceSample),dimensions:defaults(sampleMeasurementType(sourceSample)).map(d=>({...d,sample:num(sourceSample[d.key])})),status:'草稿',record_date:sampleToday()}:{};const readonly=!!st.error;
+ if(copy){if(readonly)return;r.id=undefined;r.archived_at=null;r.batch_no='';r.status='草稿';r.record_date=sampleToday();r.dimensions=(r.dimensions||[]).map(x=>({...x,actual:null}));if(copy==='size'){Object.assign(r,{size:'',product_id:null,sku:'',sample_id:null,sample_no:''});r.dimensions=r.dimensions.map(x=>({...x,sample:null,target:null,actual:null,tolerance:null}));}}
  const isNew=!id||copy,draftId=isNew?crypto.randomUUID():id;
  const products=cache.products.filter(p=>!Number(p.archived)).slice().sort((a,b)=>String(a.internal_code).localeCompare(String(b.internal_code),'zh-CN',{numeric:true}));
  const suppliers=cache.suppliers||[],samples=(cache.samples||[]).filter(x=>!x.archived_at),cards=st.cards;
  let type=r.measure_type||'tube',mode=original?kind(r):initialKind;
  const modeInfo=[['sample','打样档案','仅记录打样参数、色号及样品实测'],['bulk','大货档案','直接登记大货，不要求已有样品'],['comparison','样品与大货对照','保留两阶段数据，便于核对差异']];
- openModal(copy?'复制新档案':isNew?'新建生产档案':'查看 / 编辑生产档案',
- '<form id="specForm" class="form"><div class="spec-mode-grid" role="radiogroup" aria-label="档案类型">'+modeInfo.map(([k,title,desc])=>'<label class="spec-mode '+(mode===k?'on':'')+'"><input name="record_kind" type="radio" value="'+k+'" '+(mode===k?'checked':'')+'><strong>'+title+'</strong><span>'+desc+'</span></label>').join('')+'</div>'+
+ openModal(copy==='size'?'复制新尺码（重新填写尺寸）':copy?'复制新批次':isNew?'新建生产档案':'查看 / 编辑生产档案',
+ '<form id="specForm" class="form">'+(copy==='size'?'<div class="spec-mode-note">已保留型号、颜色、工厂与色号；新尺码的样品、标准、大货尺寸和公差均已清空，请重新填写。</div>':sourceSample?'<div class="spec-mode-note">已带入样品基础信息与实测尺寸。生产标准、色号和大货尺寸需按实际情况确认。</div>':'')+'<div class="spec-mode-grid" role="radiogroup" aria-label="档案类型">'+modeInfo.map(([k,title,desc])=>'<label class="spec-mode '+(mode===k?'on':'')+'"><input name="record_kind" type="radio" value="'+k+'" '+(mode===k?'checked':'')+'><strong>'+title+'</strong><span>'+desc+'</span></label>').join('')+'</div>'+
  '<div class="spec-section"><h3>产品信息</h3><div class="spec-fields"><label class="wide">关联已有商品 / SKU（可选）<select class="field" name="product_id"><option value="">手动填写 / 未上架</option>'+linkedOption(products,r.product_id,r.sku||'已归档商品')+options(products,r.product_id,p=>model(p)+' · '+p.color+' · '+p.size+' | '+p.sku)+'</select></label><label>档案状态<select class="field" name="status"><option>草稿</option><option>已确认</option></select></label>'+
  ftext('型号','model',r.model,'required maxlength="100" placeholder="如 3036"')+ftext('产品颜色','color',r.color,'required maxlength="100" placeholder="如 Natural Beige"')+ftext('尺码','size',r.size,'maxlength="100" placeholder="选填，如 M"')+
  '<label>供应商 / 工厂（可选）<select class="field" name="supplier_id"><option value="">未选择</option>'+linkedOption(suppliers,r.supplier_id,r.supplier_name)+options(suppliers,r.supplier_id,x=>x.company_name)+'</select></label>'+
@@ -331,5 +354,48 @@ async function archiveCard(btn){
  try{await auth(s);const saved=check(await db().from(cardTable).update({archived_at:r.archived_at?null:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',r.id).eq('owner_id',s.owner).eq('store_id',s.store).eq('updated_at',r.updated_at).select('*').maybeSingle());if(!saved)throw Error('色卡已变更，请同步后重试');st.cards=st.cards.map(x=>x.id===saved.id?saved:x);st.time=Date.now();if(same(s)){draw(s);toastMsg(r.archived_at?'色卡已恢复':'色卡已归档');}}
  catch(e){toastMsg('操作失败：'+e.message);btn.disabled=false;}
 }
-window.supplySpecs={view,mount,refresh,add,edit,archive,editCard,archiveCard};
+
+function record(s,id){return s?get(s).rows?.find(x=>x.id===id):null}
+function dimState(d){const t=num(d.target),a=num(d.actual),tol=num(d.tolerance);
+ const diff=t===null||a===null?null:Number((a-t).toFixed(4));if(t===null&&a===null&&tol===null)return {diff,status:'—',tone:''};
+ if(diff===null||tol===null||tol<0)return {diff,status:'待核对',tone:''};
+ const pass=Math.abs(a-t)<=tol+1e-8;return {diff,status:pass?'公差内':'超差',tone:pass?'good':'bad'};
+}
+const dimDisplay=x=>num(x)===null?'—':String(num(x));
+const diffDisplay=x=>x===null?'—':(x>0?'+':'')+String(x);
+function detailHtml(r){
+ const k=kind(r),sample=k!=='bulk',bulk=k!=='sample',cols=2+(sample?1:0)+(bulk?4:0);
+ const typeNames={tube:'两端开口（小腿套 / 护臂）',sock:'有脚及膝压力袜（薄款 / 长筒袜）',other:'其他 / 自定义尺寸'};
+ const fields=[['型号',r.model],['产品颜色',r.color],['尺码',r.size],['SKU',r.sku],['供应商 / 工厂',r.supplier_name],['批次 / 纱线批号',r.batch_no],['登记日期',r.record_date],['档案类型',names[k]],['状态',(r.status||'草稿')+(r.archived_at?' · 已归档':'')],['测量类型',typeNames[r.measure_type]||'未指定']];
+ if(sample)fields.push(['关联样品编号',r.sample_no],['样品工厂色号',r.sample_color_code],['样品潘通色号',r.sample_pantone_code]);
+ if(bulk)fields.push(['大货工厂色号',r.bulk_color_code],['大货潘通色号',r.bulk_pantone_code]);
+ const dims=(r.dimensions||[]).filter(d=>[...(sample?['sample']:[]),'target',...(bulk?['actual','tolerance']:[])].some(key=>num(d[key])!==null));
+ return '<div class="spec-record"><div class="spec-record-info">'+fields.map(([label,value])=>'<div><span>'+E(label)+'</span><b>'+E(value||'—')+'</b></div>').join('')+'</div>'+
+ '<h3>尺寸参数（cm）</h3><div style="overflow:auto"><table class="spec-record-dims"><thead><tr><th>测量部位</th>'+(sample?'<th>样品实测</th>':'')+'<th>'+(sample&&!bulk?'打样目标':'生产标准')+'</th>'+(bulk?'<th>大货实测</th><th>公差 ±</th><th>偏差</th><th>结果</th>':'')+'</tr></thead><tbody>'+
+ (dims.length?dims.map(d=>{const out=dimState(d);return '<tr><td>'+E(d.label||d.key)+'</td>'+(sample?'<td>'+dimDisplay(d.sample)+'</td>':'')+'<td>'+dimDisplay(d.target)+'</td>'+(bulk?'<td>'+dimDisplay(d.actual)+'</td><td>'+dimDisplay(d.tolerance)+'</td><td>'+diffDisplay(out.diff)+'</td><td class="'+out.tone+'">'+out.status+'</td>':'')+'</tr>'}).join(''):'<tr><td colspan="'+cols+'">暂无尺寸数据</td></tr>')+'</tbody></table></div>'+
+ '<p class="spec-meta">自然平铺测量，不拉伸；宽度为横向平铺宽。空白代表未填写，不代表 0。'+(bulk?'仅在生产标准、大货实测和公差均已填写时判定尺寸结果。':'')+' 潘通色号以实体色卡为准。</p>'+
+ (r.notes?'<h3>备注与工艺要求</h3><div class="spec-record-notes">'+E(r.notes)+'</div>':'')+'</div>';
+}
+function viewRecord(id){const s=scope(),r=record(s,id);if(!r)return;const st=get(s);
+ const button=(label,act)=>'<button class="btn" type="button" data-id="'+E(id)+'" onclick="'+act+'" '+(st.error&&act!=='supplySpecs.printRecord(this.dataset.id)'?'disabled':'')+'>'+label+'</button>';
+ openModal('生产规格详情 · '+[r.model,r.color,r.size].filter(Boolean).join(' / '),detailHtml(r)+'<div class="spec-record-actions">'+
+ button('复制新批次','supplySpecs.edit(this.dataset.id,true)')+button('复制新尺码',"supplySpecs.edit(this.dataset.id,'size')")+button('打印 / 保存 PDF','supplySpecs.printRecord(this.dataset.id)')+button('编辑档案','supplySpecs.edit(this.dataset.id)')+'<button class="btn primary" onclick="closeModal()">关闭</button></div>');
+}
+function printRecord(id){const s=scope(),r=record(s,id);if(!r)return;const w=window.open('','_blank');if(!w)return toastMsg('浏览器阻止了打印窗口，请允许弹出窗口。');
+ try{w.opener=null;w.document.open();w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>生产规格单</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:14px/1.5 Arial,"Microsoft YaHei",sans-serif;color:#172b43;margin:24px auto;max-width:820px;padding:0 12px}h1{font-size:24px;margin:12px 0 8px}h3{font-size:16px;margin:16px 0 8px}.spec-record-info{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.spec-record-info div{border:1px solid #ccc;padding:8px;overflow-wrap:anywhere;break-inside:avoid}.spec-record-info span{display:block;color:#555;font-size:12px}.spec-record-dims{width:100%;border-collapse:collapse;font-size:13px}.spec-record-dims td,.spec-record-dims th{border:1px solid #bbb;padding:7px 5px;text-align:center}.spec-record-dims td:first-child,.spec-record-dims th:first-child{text-align:left}.spec-record-dims th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}.spec-record-notes{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #ccc;padding:10px}.spec-meta{font-size:11px;color:#555}.good{color:#047857}.bad{color:#b91c1c}button{padding:10px 22px;cursor:pointer}@media print{body{max-width:none;margin:0;padding:0}.no-print{display:none}}</style></head><body><button class="no-print" id="print">打印 / 保存 PDF</button><h1>生产规格单</h1><p>'+E(r.model)+' · '+E(r.color)+' · '+E(r.size)+'</p>'+detailHtml(r)+'</body></html>');w.document.close();w.document.getElementById('print').onclick=()=>w.print();}
+ catch(e){w.close();toastMsg('无法打开打印预览。');}
+}
+function csvCell(v){let t=String(v??'');if(typeof v!=='number'&&/^[\s\uFEFF]*[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'}
+function exportRows(s){if(!same(s))return;const st=get(s);if(st.loading||st.error)return toastMsg('请先完成同步');const rows=selected(st);if(!rows.length)return toastMsg('没有可导出的档案');
+ const matrix=[['型号','颜色','尺码','SKU','档案类型','状态','是否归档','登记日期','供应商','批次','样品编号','样品色号','样品潘通','大货色号','大货潘通','测量部位','样品实测(cm)','目标标准(cm)','大货实测(cm)','公差±(cm)','偏差(cm)','尺寸结果','备注']];
+ for(const r of rows){const k=kind(r),sample=k!=='bulk',bulk=k!=='sample';const base=[r.model,r.color,r.size,r.sku,names[k],r.status,r.archived_at?'是':'否',r.record_date,r.supplier_name,r.batch_no,sample?r.sample_no:'',sample?r.sample_color_code:'',sample?r.sample_pantone_code:'',bulk?r.bulk_color_code:'',bulk?r.bulk_pantone_code:''];const dims=r.dimensions?.length?r.dimensions:[{}];for(const d of dims){const out=dimState(d);matrix.push([...base,d.label||d.key,sample?num(d.sample):null,num(d.target),bulk?num(d.actual):null,bulk?num(d.tolerance):null,bulk?out.diff:null,bulk?out.status:'',r.notes]);}}
+ const blob=new Blob(['\uFEFF'+matrix.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='生产规格_'+sampleToday()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);toastMsg('已导出 '+rows.length+' 条档案');
+}
+async function fromSample(id){const s=scope();if(!s)return toastMsg('请先选择店铺');const samp=(cache.samples||[]).find(x=>x.id===id&&!x.archived_at);if(!samp)return toastMsg('找不到该样品');const st=get(s);st.tab='sample';go('productionSpecs');
+ if(st.rows===null||st.error||st.loading)await refresh();
+ if(!same(s)||route!=='productionSpecs')return;if(st.rows===null||st.error)return toastMsg('生产规格未能同步，请重试');
+ if(st.rows.some(r=>r.sample_id===id&&!r.archived_at)&&!confirm('该样品已有生产档案，仍要创建新的打样档案吗？'))return;
+ edit(undefined,false,'sample',samp);
+}
+window.supplySpecs={view,mount,refresh,add,edit,archive,editCard,archiveCard,viewRecord,printRecord,fromSample};
 })();
