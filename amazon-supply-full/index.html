@@ -554,6 +554,109 @@ body{background:#f4f7fb}
 /* PRODUCT_DELETE_FAST_V1 */
 .product-action-result{margin:4px 0 14px;padding:10px 13px;border-radius:9px;border:1px solid #d1e4fb;background:#f0f6ff;color:#214c85;font-size:12px;line-height:1.6}
 .product-action-busy{opacity:.65;cursor:wait!important}
+
+/* DASHBOARD_UI_V3 — presentation only, existing route and data actions remain unchanged. */
+:root{--dash-ink:#142643;--dash-line:#e3e9f2;--dash-surface:#fff;--dash-soft:#f3f6fb;--dash-accent:#2861cd;--dash-muted:#61738b}
+body{background:#f0f4f9}
+.app .side{background:linear-gradient(180deg,#101c30 0%,#101a2c 48%,#0b1424 100%);border-right:1px solid #25344a;box-shadow:3px 0 18px #13243d12;padding:19px 13px}
+.app .side .brand{padding:4px 7px 21px;border-bottom:1px solid #2a3a50;gap:10px}
+.app .side .brandmark{width:42px;height:42px;border-radius:12px;flex-shrink:0;background:linear-gradient(145deg,#548cfc,#2f5cc9);box-shadow:0 5px 14px #0a173a55;font-size:17px;letter-spacing:-.6px}
+.app .side .brand b{font-size:16px;letter-spacing:-.25px}.app .side .brand span{font-size:11px;color:#a1b2ca}
+.app .navsec{font-size:17px;font-weight:800;margin:17px 9px 8px;padding-top:15px;line-height:1.45;color:#f1f5fb;border-color:#27384f;letter-spacing:.02em}
+.app .nav button{font-size:14px;font-weight:500;min-height:43px;padding:10px 12px;color:#bccbe0;gap:11px;border-radius:9px;margin:3px 0}
+.app .nav button .ico{font-size:15px;opacity:.86;flex:0 0 19px;line-height:1}
+.app .nav button:hover{background:#1e304a;color:#fff}
+.app .nav button.on{background:linear-gradient(100deg,#2856b6,#254681);box-shadow:inset 3px 0 #8bb7ff,0 4px 10px #0002;color:#fff;font-weight:650}
+.app .main>header{background:#fffffff7;box-shadow:0 2px 12px #283f5e07;border-color:#e2e8f0}
+.app .main .crumb b{font-size:18px;letter-spacing:-.35px;color:#142643;line-height:1.3}
+.app .main .crumb>span{font-size:12px;line-height:1.45;color:#64748b}
+.app .main>header .btn{min-height:37px;font-size:13px;padding:8px 15px;border-radius:8px}
+.app .content[data-page="dashboard"]{max-width:1760px;padding:26px clamp(20px,2.5vw,44px) 42px}
+.app .content[data-page="dashboard"]>.panel:has(#supplyStoreSelect){border:1px solid #dce5f0!important;border-radius:13px;background:#fff!important;box-shadow:0 2px 8px #293c5707;margin-bottom:18px!important;padding:12px 16px!important}
+.app .content[data-page="dashboard"]>.panel:has(#supplyStoreSelect)>.row{align-items:center!important;gap:10px!important}
+.app .content[data-page="dashboard"]>.panel:has(#supplyStoreSelect) label{display:flex;align-items:center;gap:13px;min-width:240px!important;flex:1;font-size:14px;color:#33455f;white-space:nowrap}
+.app .content[data-page="dashboard"] #supplyStoreSelect{margin:0!important;min-height:39px;max-width:500px;color:#182b48;font-weight:650;border-color:#dbe4f0;background:#f9fbfe}
+.app .content[data-page="dashboard"]>.panel:has(#supplyStoreSelect) .btn{font-size:13px;padding:9px 13px}
+.dashboard{gap:23px}
+.dashboard-hero{position:relative;isolation:isolate;overflow:hidden;min-height:164px;align-items:center;gap:24px;padding:28px 32px;border:0;border-radius:17px;color:#fff;background:linear-gradient(112deg,#152d51 0%,#254a82 61%,#3266b1 100%);box-shadow:0 9px 22px #253e6422}
+.dashboard-hero::after{content:"";position:absolute;z-index:-1;pointer-events:none;right:-38px;top:-175px;width:460px;height:460px;border-radius:50%;border:1px solid #ffffff20;box-shadow:0 0 0 44px #ffffff08,0 0 0 88px #ffffff07}
+.dashboard-hero h1{font-size:clamp(25px,2.15vw,33px);line-height:1.25;margin:0 0 10px;color:#fff;letter-spacing:-.055em;font-weight:760}
+.dashboard-hero p{font-size:14px;line-height:1.65;color:#d8e4f4;max-width:620px}
+.dashboard-hero-actions{gap:10px;flex:0 1 auto}
+.dashboard-hero-actions .btn{white-space:nowrap;min-height:41px;font-size:14px;font-weight:600;border:1px solid #ffffff45;background:#ffffff12;color:#f8fbff;box-shadow:none;padding:10px 15px}
+.dashboard-hero-actions .btn:hover{background:#ffffff25;border-color:#ffffff80}
+.dashboard-hero-actions .btn.primary{background:#fff;border-color:#fff;color:#1f4e9a;box-shadow:0 3px 8px #10234120}
+.dashboard-hero-actions .btn.primary:hover{background:#e9f1ff;color:#173e83}
+.dashboard-sync{color:#d6e5fc;font-size:12px;margin-top:13px;gap:7px}
+.dashboard-sync-dot{background:#64d8a8;box-shadow:0 0 0 3px #6be2ab24}.dashboard-sync-dot.wait{background:#ffc977;box-shadow:0 0 0 3px #ffc97724}
+.dashboard-section-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 12px}
+.dashboard-section-head h2{font-size:19px;line-height:1.3;letter-spacing:-.4px;color:#172b48;margin:0;font-weight:740}
+.dashboard-section-head .dashboard-note{font-size:12px;color:#5f718a}
+.dashboard-metrics{gap:14px}
+.dashboard-metric{position:relative;isolation:isolate;padding:19px 20px 16px;min-height:145px;border:1px solid #dfe7f1;border-radius:14px;box-shadow:0 3px 9px #20385808;background:#fff;display:flex;flex-direction:column;align-items:stretch}
+.dashboard-metric:hover{border-color:#b3c9ec;box-shadow:0 8px 20px #213f6f10;transform:translateY(-1px)}
+.dashboard-metric-head{color:#42546d;font-size:14px;line-height:1.35;font-weight:650;align-items:center}
+.dashboard-metric-icon{height:37px;width:37px;flex:0 0 37px;border-radius:10px;font-weight:650;font-size:18px;background:#eaf2ff;color:#2a60c5}
+.dashboard-metric:nth-child(3) .dashboard-metric-icon,.dashboard-metric:nth-child(5) .dashboard-metric-icon{background:#e8f7f4;color:#087e77}
+.dashboard-metric:nth-child(4) .dashboard-metric-icon{background:#f0edff;color:#6a50c8}
+.dashboard-metric:nth-child(6) .dashboard-metric-icon{background:#fdf2df;color:#a4640c}
+.dashboard-metric-value{font-size:clamp(27px,2.1vw,34px);line-height:1.13;letter-spacing:-1.15px;margin:12px 0 8px;color:#172d4d;font-weight:760}
+.dashboard-metric-value small{font-size:12px;letter-spacing:0;color:#697b91;margin-left:6px}
+.dashboard-metric-foot{font-size:12px;color:#697b91;line-height:1.45;margin-top:auto}
+.dashboard-metric.alert{background:#fff9f8;border-color:#f3d3ce}
+.dashboard-metric.alert .dashboard-metric-icon{background:#fce9e6;color:#c4463d}
+.dashboard-metric.alert .dashboard-metric-value{color:#ba4239}
+.dashboard-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:17px;align-items:stretch}
+.dashboard-panel{border:1px solid #dfe7f1;border-radius:15px;box-shadow:0 3px 12px #23395008}
+.dashboard-panel-head{padding:19px 22px 15px;border-bottom:1px solid #eaf0f6;align-items:center}
+.dashboard-panel-head h2{font-size:18px;font-weight:750;margin:0 0 5px;color:#172d4c;letter-spacing:-.35px}
+.dashboard-panel-head p{font-size:12px;line-height:1.5;color:#63758d}
+.dashboard-panel-link{font-size:13px;font-weight:600;padding:7px 0;color:#2860bc}
+.dashboard-task{padding:13px 20px;gap:12px;border-bottom:1px solid #eef2f7;min-height:66px;transition:background .15s}
+.dashboard-task:hover{background:#f9fbfe}
+.dashboard-task-dot{height:30px;width:30px;display:grid;place-items:center;border-radius:9px;background:#edf2fa;font-weight:800;color:#3367b7;font-size:15px}
+.dashboard-task-dot.red{background:#fcebe9;color:#bc453e}.dashboard-task-dot.blue{background:#eaf1ff;color:#2e61bd}
+.dashboard-task-info b{font-size:14px;color:#1e3555;font-weight:660;line-height:1.4}
+.dashboard-task-info span{font-size:12px;margin-top:4px;color:#687b94;line-height:1.35}
+.dashboard-task button{min-height:33px;font-size:12px;font-weight:600;padding:6px 10px;background:#f6f9ff;border:1px solid #d9e5f6;color:#2b5bb0;border-radius:7px}
+.dashboard-task button:hover{background:#eaf2ff;border-color:#abc6ed}
+.dashboard-models{padding:16px 22px 20px}
+.dashboard-model-line{font-size:13px;line-height:1.5}
+.dashboard-model-line span{color:#536982}
+.dashboard-meter{height:9px;background:#edf2f7}
+.dashboard-grid>.dashboard-panel:has(.dashboard-stock-composition){display:flex;flex-direction:column}.dashboard-stock-composition{flex:1;min-height:235px;display:grid;grid-template-columns:minmax(145px, .8fr) minmax(0,1.2fr);gap:20px;align-items:center;padding:24px 22px}
+.dashboard-ring{width:min(100%,190px);aspect-ratio:1;position:relative;border-radius:50%;display:grid;place-items:center;margin:auto;box-shadow:0 0 0 1px #e4ebf2}
+.dashboard-ring-center{position:absolute;inset:19%;border-radius:50%;background:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;box-shadow:0 0 5px #18385b0a;padding:4px}
+.dashboard-ring-center strong{font-size:clamp(18px,1.6vw,26px);letter-spacing:-.65px;line-height:1.12;color:#1b3254;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+.dashboard-ring-center span{font-size:11px;font-weight:600;color:#6d7b91;margin-top:5px}
+.dashboard-stock-legend{min-width:0;margin:0;padding:0;list-style:none}
+.dashboard-stock-legend li{display:grid;grid-template-columns:9px minmax(0,1fr) auto;align-items:center;column-gap:8px;padding:10px 0;border-bottom:1px solid #edf1f7;font-size:13px;font-variant-numeric:tabular-nums}
+.dashboard-stock-legend li:last-child{border-bottom:0}
+.dashboard-stock-legend i{width:9px;height:9px;border-radius:3px;background:var(--slice)}
+.dashboard-stock-legend b{font-size:14px;color:#263b59;overflow-wrap:anywhere;font-weight:660}
+.dashboard-stock-legend .units{display:block;color:#72839a;font-size:11px;margin-top:4px;white-space:normal}
+.dashboard-stock-legend .share{color:#314967;font-weight:700;white-space:nowrap}
+.dashboard-shortcuts{gap:13px}
+.dashboard-shortcut{display:grid;grid-template-columns:45px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:13px;align-items:center;border-radius:13px;min-height:96px;padding:17px;background:#fff;border:1px solid #dfe7f1;box-shadow:0 3px 8px #20385807}
+.dashboard-shortcut:hover{border-color:#abc4ea;box-shadow:0 5px 13px #315a9812}
+.dashboard-shortcut i{grid-row:1/3;width:43px;height:43px;margin:0;border-radius:11px;background:#eaf2ff;font-size:21px;color:#2e61bf;font-weight:600}
+.dashboard-shortcut:nth-child(2) i{background:#ecf6f2;color:#23806c}
+.dashboard-shortcut:nth-child(3) i{background:#f1edff;color:#7250bf}
+.dashboard-shortcut:nth-child(4) i{background:#fff4e5;color:#a96b16}
+.dashboard-shortcut b{font-size:15px;line-height:1.3;color:#203654;align-self:end}
+.dashboard-shortcut span{font-size:12px;line-height:1.5;align-self:start;color:#687b93;margin-top:4px}
+.dashboard-shortcut::after{content:"›";grid-row:1/3;grid-column:3;font-size:21px;color:#91a4bb;align-self:center}
+.dashboard-ledger{padding:0 22px}.dashboard-ledger-row{min-height:60px}.dashboard-ledger-row strong{font-size:13px}.dashboard-ledger-row small{font-size:11px;color:#687b93}.dashboard-ledger-change{font-size:15px}.dashboard-note{font-size:12px;color:#687a91}
+.dashboard-empty{font-size:13px;min-height:140px;display:flex;flex-direction:column;justify-content:center}.dashboard-empty strong{font-size:14px}
+@media(min-width:1900px){.dashboard-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}.dashboard-metric{min-height:154px;padding:17px 16px}.dashboard-metric-value{font-size:30px}.dashboard-metric-head{font-size:13px}.dashboard-metric-icon{width:32px;height:32px;flex-basis:32px}}
+@media(max-width:1370px){.dashboard-stock-composition{grid-template-columns:1fr;gap:15px}.dashboard-ring{max-width:162px}.dashboard-stock-legend{width:100%}.dashboard-shortcut{padding:14px;column-gap:10px;grid-template-columns:37px minmax(0,1fr) auto}.dashboard-shortcut i{width:36px;height:36px}}
+@media(max-width:1220px){.dashboard-grid{grid-template-columns:1fr}.dashboard-stock-composition{grid-template-columns:minmax(145px,.7fr) minmax(0,1.3fr)}.dashboard-hero{align-items:flex-start}.dashboard-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-metric-value{font-size:27px}}
+@media(max-width:800px){.app .content[data-page="dashboard"]{padding:16px}.app .main .crumb b{font-size:16px}.app .main .crumb>span{font-size:10px}.app .main>header .btn{font-size:12px;padding:8px 10px}.app .content[data-page="dashboard"]>.panel:has(#supplyStoreSelect) label{min-width:100%!important;white-space:nowrap}.app .content[data-page="dashboard"] #supplyStoreSelect{max-width:none}.dashboard{gap:18px}.dashboard-hero{display:block;padding:23px 20px;min-height:0}.dashboard-hero h1{font-size:26px}.dashboard-hero p{font-size:13px}.dashboard-hero-actions{justify-content:flex-start;margin-top:17px}.dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dashboard-metric{min-height:130px;padding:14px}.dashboard-metric-value{font-size:27px}.dashboard-metric-head{font-size:13px}.dashboard-metric-icon{width:30px;height:30px;flex-basis:30px;font-size:15px}.dashboard-section-head h2,.dashboard-panel-head h2{font-size:17px}.dashboard-panel-head{padding:17px}.dashboard-task{padding:12px 15px}.dashboard-task-info b{font-size:13px}.dashboard-task-info span{font-size:11px}.dashboard-models,.dashboard-ledger{padding-left:16px;padding-right:16px}}
+@media(max-width:520px){.app .content[data-page="dashboard"]{padding:12px}.app .content[data-page="dashboard"]>.panel:has(#supplyStoreSelect){padding:12px!important}.app .content[data-page="dashboard"]>.panel:has(#supplyStoreSelect) .btn{font-size:11px;padding:8px}.dashboard-hero-actions{gap:7px}.dashboard-hero-actions .btn{font-size:12px;min-height:36px;padding:8px 10px}.dashboard-metric-value{font-size:24px;letter-spacing:-.6px}.dashboard-metric-head{font-size:12px}.dashboard-metric-foot{font-size:11px}.dashboard-metric{padding:12px;min-height:126px}.dashboard-stock-composition{grid-template-columns:minmax(110px, .75fr) minmax(0,1.25fr);padding:18px 14px;gap:13px;min-height:0}.dashboard-stock-legend li{font-size:12px;gap:6px}.dashboard-stock-legend b{font-size:12px}.dashboard-ring-center strong{font-size:18px}.dashboard-ring-center span{font-size:10px}.dashboard-shortcut{display:grid;padding:13px;gap:7px;grid-template-columns:1fr auto;grid-template-rows:auto auto auto;min-height:120px}.dashboard-shortcut i{grid-row:1;grid-column:1}.dashboard-shortcut b,.dashboard-shortcut span{grid-column:1/-1}.dashboard-shortcut::after{grid-row:1;grid-column:2}.dashboard-shortcut span{font-size:11px}.dashboard-shortcut b{font-size:14px}.dashboard-task-dot{width:25px;height:25px;border-radius:7px;font-size:13px}.dashboard-task button{font-size:11px;padding:5px 8px}.dashboard-task{gap:7px}}
+@media(max-width:360px){.dashboard-stock-composition{grid-template-columns:1fr}.dashboard-hero-actions .btn{font-size:11px}.dashboard-metric-head{font-size:11px}.dashboard-metric-value{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.dashboard button,.app .nav button{transition:none!important}.dashboard button:hover{transform:none!important}}
+/* DASHBOARD_UI_V3_END */
+
 </style>
 
 
@@ -997,6 +1100,7 @@ function render(){
   }
   try{
     const fn=typeof views[route]==='function'?views[route]:views.dashboard;
+    root.dataset.page=route;
     const inner=fn();
     const shopBar=sharedPage?'':(window.__supplyWorkspaceTopbar?.()||window.__supplyStoreTopbar?.()||'');
     if(route==='restock'){
@@ -1014,7 +1118,7 @@ function render(){
     if(route==='productionSpecs')window.supplySpecs?.mount();
 
   }catch(e){
-    try{root.innerHTML=views.dashboard()}catch(_){
+    try{root.dataset.page='dashboard';root.innerHTML=views.dashboard()}catch(_){
       root.innerHTML='<div class="panel"><div class="empty">页面暂时无法显示，请点击右上角刷新。数据仍保存在云端。</div></div>'
     }
   }
@@ -1251,7 +1355,7 @@ function dashboardMetric(t,v,u,note,route,symbol,tone=''){
     '<span class="dashboard-metric-foot">'+esc(note)+'</span></button>';
 }
 function dashboardTask(x){
-  return '<div class="dashboard-task"><span class="dashboard-task-dot '+x.tone+'"></span><div class="dashboard-task-info">'+
+  return '<div class="dashboard-task"><span class="dashboard-task-dot '+x.tone+'" aria-hidden="true">'+(x.tone==='red'?'!':'›')+'</span><div class="dashboard-task-info">'+
     '<b>'+esc(x.title)+'</b><span>'+esc(x.description)+'</span></div>'+
     '<button type="button" onclick="go(\''+x.route+'\')">'+esc(x.action)+'</button></div>';
 }
@@ -1264,6 +1368,20 @@ function dashboardLedger(){
       '<span class="dashboard-ledger-middle dashboard-note">'+esc(x.business_type||'库存流水')+'</span>'+
       '<b class="dashboard-ledger-change '+(change<0?'minus':'')+'">'+(change>0?'+':'')+change.toLocaleString()+'</b></div>'
   }).join('')+'</div>':'<div class="dashboard-empty"><strong>暂无库存流水</strong>办理入库或出库后，这里会显示最近记录。</div>';
+}
+function dashboardStockChart(models,sum,bars){
+  // Chart proportion uses the same denominator as the existing inventory bars;
+  // do not show a complete ring when there is a mismatch between product and inventory totals.
+  const total=models.reduce((v,x)=>v+x[1],0);
+  if(!bars)return '<div class="dashboard-empty"><strong>暂无可用成品库存</strong>请到库存中心核对数据。</div>';
+  if(!Number.isFinite(sum)||sum<=0||Math.abs(total-sum)>1e-6)return '<div class="dashboard-models">'+bars+'</div>';
+  const segments=models.slice(0,6),rest=models.slice(6).reduce((v,x)=>v+x[1],0);
+  if(rest)segments.push(['其他型号',rest]);
+  const colors=['#376bd1','#17a197','#e9a44a','#805ecc','#6796c5','#d77d80','#a0acbb'];
+  let pos=0;
+  const stops=segments.map(([,q],i)=>{const from=pos;pos+=q/sum*100;return colors[i]+' '+Math.max(0,from).toFixed(5)+'% '+(i===segments.length-1?100:Math.min(pos,100)).toFixed(5)+'%'});
+  const legend=segments.map(([name,qty],i)=>'<li><i aria-hidden="true" style="--slice:'+colors[i]+'"></i><div><b>'+esc(name)+'</b><span class="units">'+qty.toLocaleString()+' 双</span></div><span class="share">'+(qty/sum*100).toFixed(1)+'%</span></li>').join('');
+  return '<div class="dashboard-stock-composition"><div class="dashboard-ring" aria-hidden="true" style="background:conic-gradient('+stops.join(',')+')"><div class="dashboard-ring-center"><strong>'+sum.toLocaleString()+'</strong><span>库存总双数</span></div></div><ul class="dashboard-stock-legend" aria-label="各型号库存及占比">'+legend+'</ul></div>';
 }
 function renderDashboardHome(){
   const sum=cache.inventory.reduce((v,x)=>v+Number(x.available_qty||0),0),low=lowStockRows();
@@ -1293,24 +1411,23 @@ function renderDashboardHome(){
     dashboardMetric('待跟进采购',po.length.toLocaleString(),'单','不含已入库及已取消','purchase','⌕')+
     dashboardMetric('生产任务',prod.length.toLocaleString(),'单','未关闭的生产任务','production','▣')+
     dashboardMetric('生产完成待入库',ready.length.toLocaleString(),'单','需要核对实际到货数量','production','⇣')+
-    dashboardMetric('库存货值（估算）',costKnown?money(inventoryValueTotal()):'—','','按已填写SKU不含税成本估算'+(costKnown<cache.products.length?' · 成本信息不完整':''),'inventory','¥');
+    dashboardMetric('库存货值（估算）',costKnown?'¥'+inventoryValueTotal().toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—','','按已填写SKU不含税成本估算'+(costKnown<cache.products.length?' · 成本信息不完整':''),'inventory','¥');
   return '<div class="dashboard">'+
-    '<section class="dashboard-hero"><div><div class="dashboard-eyebrow">AMAZON SUPPLY / OPERATIONS</div><h1>供应链运营总览</h1>'+
+    '<section class="dashboard-hero"><div><h1>供应链运营总览</h1>'+
     '<p>优先处理库存风险，再跟进采购与生产。所有库存数量来自云端数据库，下单不会自动入库。</p>'+
-    '<div class="dashboard-sync"><span class="dashboard-sync-dot"></span>最近云端同步：'+esc(synced)+'</div></div>'+
+    '<div class="dashboard-sync"><span class="dashboard-sync-dot '+(lastCloudSync?'':'wait')+'"></span>最近云端同步：'+esc(synced)+'</div></div>'+
     '<div class="dashboard-hero-actions"><button type="button" class="btn" onclick="go(\'inventory\')">库存明细</button>'+
     '<button type="button" class="btn" onclick="newMaterialPO()">＋ 包材采购</button>'+
     '<button type="button" class="btn primary" onclick="newPO()">＋ 成品采购</button></div></section>'+
-    '<section class="dashboard-metrics" aria-label="实时供应链指标">'+metrics+'</section>'+
+    '<section aria-label="实时供应链指标"><div class="dashboard-section-head"><h2>核心经营指标</h2></div><div class="dashboard-metrics">'+metrics+'</div></section>'+
     '<div class="dashboard-grid"><section class="dashboard-panel"><div class="dashboard-panel-head"><div><h2>待处理事项</h2>'+
     '<p>根据低库存、生产状态及成品采购单自动汇总</p></div><button type="button" class="dashboard-panel-link" onclick="go(\'purchase\')">采购中心 ›</button></div>'+
     (topTasks.length?topTasks.map(dashboardTask).join('')+(tasks.length>7?'<div class="dashboard-note" style="padding:12px 20px">仅展示前 7 项，完整情况请查看对应模块。</div>':''):
       '<div class="dashboard-empty"><strong>目前没有需要优先处理的事项</strong>成品采购、生产任务及低库存暂无预警。</div>')+
     '</section><section class="dashboard-panel"><div class="dashboard-panel-head"><div><h2>成品库存结构</h2><p>按型号汇总 · 单位：双</p></div>'+
     '<button type="button" class="dashboard-panel-link" onclick="go(\'inventory\')">库存明细 ›</button></div>'+
-    (bars?'<div class="dashboard-models">'+bars+'</div>':'<div class="dashboard-empty"><strong>暂无可用成品库存</strong>请到库存中心核对数据。</div>')+'</section></div>'+
-    '<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">'+
-    '<b style="font-size:15px;color:#223754">快捷操作</b><span class="dashboard-note">常用操作直达对应页面</span></div>'+
+    dashboardStockChart(models,sum,bars)+'</section></div>'+
+    '<section><div class="dashboard-section-head"><h2>快捷操作</h2></div>'+
     '<div class="dashboard-shortcuts">'+
     '<button type="button" class="dashboard-shortcut" onclick="newPO()"><i>＋</i><b>成品采购</b><span>选商品、供应商并创建采购单</span></button>'+
     '<button type="button" class="dashboard-shortcut" onclick="newMaterialPO()"><i>▤</i><b>包材采购</b><span>包装盒、标签和其他辅料</span></button>'+
