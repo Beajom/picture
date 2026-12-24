@@ -24,7 +24,7 @@ function outboundItemHTML(data={}){
   '<label>可用库存<div class="outmulti-stock">—</div></label>'+
   '<label>出库数量（双）<input class="field outmulti-quantity" type="number" min="1" step="1" value="'+e(data.quantity||1)+'"></label>'+
   '<label>每套双数<select class="field outmulti-per-set">'+
-    [1,2,3,4,5,6].map(v=>'<option value="'+v+'"'+(Number(data.pairs_per_sale_unit||1)===v?' selected':'')+'>'+v+' 双/套</option>').join('')+
+    Array.from({length:20},(_,i)=>i+1).map(v=>'<option value="'+v+'"'+(Number(data.pairs_per_sale_unit||1)===v?' selected':'')+'>'+v+' 双/套</option>').join('')+
   '</select></label>'+
   '<label>每箱装量（双）<input class="field outmulti-units" type="number" min="1" step="1" value="'+e(data.units_per_box||200)+'"></label>'+
   '<label>预计箱数<div class="outmulti-boxes">—</div></label></div>'+
@@ -166,7 +166,7 @@ function collect(){
   }
   return records
 }
-function setup(){
+function setup(prefill=[],reportRef=""){
   const form=$('#f'),holder=$('#outmulti-lines');
   $('#outmulti-add').onclick=()=>appendLine();
   $('#outmulti-import').onclick=pasteExcel;
@@ -192,7 +192,7 @@ function setup(){
     try{
       applyAmazonShipmentText();
       const d=Object.fromEntries(new FormData(form).entries());
-      d.items=collect();
+      d.items=collect();if(reportRef){d.restock_report_ref=reportRef;d.source="智能补货"}
       const manifest=$('#outxlsx-panel')?.dataset.manifest;
       d.forwarder_boxes=manifest?JSON.parse(manifest):[];
       d.packing_mode=$('#outmulti-mode').value;
@@ -210,9 +210,9 @@ function setup(){
       toastMsg('出库失败：'+err.message);btn.disabled=false;btn.textContent='确认整票出库'
     }
   });
-  appendLine()
+  if(prefill.length)prefill.forEach(x=>appendLine(x));else appendLine()
 }
-window.newOutbound=function(){
+window.newOutbound=function(prefill=[],reportRef=""){
   if(!products().length)return toastMsg('没有可用库存的SKU，请先检查库存中心');
   openModal('新建出库单 · 多SKU明细',
     '<form id="f" class="form outmulti-form">'+
@@ -244,7 +244,7 @@ window.newOutbound=function(){
     '<div id="outmulti-error" class="full outmulti-error" hidden></div>'+
     '<div class="actions full outmulti-actions"><button class="btn" type="button" onclick="closeModal()">取消</button>'+
     '<button class="btn primary" type="submit" id="outmulti-submit">确认整票出库</button></div></form>'
-  );setup()
+  );setup(Array.isArray(prefill)?prefill:[],reportRef)
 };
 const boxText=(o,i)=>o.packing_mode==='混装'?'混装':fmt(i.number_of_boxes??Math.ceil(n(i.quantity)/Math.max(1,n(i.units_per_box))));
 const dimensions=i=>[i.box_length_in,i.box_width_in,i.box_height_in].every(x=>x!==null&&x!==undefined&&x!=='')?

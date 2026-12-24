@@ -183,11 +183,15 @@ window.supplyArchive=async(id,archive)=>{
  try{let out=await sup.from("supply_v2_products").update({archived_at:archive?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("id",id).eq("store_id",active).select("id");if(out.error)throw out.error;if(!out.data?.length)throw Error("后台未确认成功");p.archived_at=archive?new Date().toISOString():null;render();notify(archive?"已归档，可恢复":"商品已恢复")}catch(e){notify("操作失败："+e.message)}
 };
 window.supplyDownloadTemplate=()=>{
- const cols=["店铺","父ASIN","父SKU","子ASIN","SKU","内部编码","商品名称","颜色","尺码","不含税价","税率%","安全库存","初始库存","图片网址"];
- const sample=["第二店铺 · 美国站","B0EXAMPLE01","PARENT-001","B0CHILD001","STORE2-BLK-M","3399-黑色-M","Compression Socks","Black","M","12.5","13","20","0",""];
- const csv="\ufeff"+[cols,sample].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const cols=["店铺","父ASIN","父SKU","子ASIN","SKU","内部编码","商品名称","颜色","尺码","不含税价","税率%","安全库存","初始库存","图片网址","当前国内库存（双）"];
+ const shopName=active===LEGACY?"Bsera·US":current()?.name||"";
+ const source=Array.isArray(cache?.products)?cache.products.filter(p=>!p.archived_at&&!Number(p.archived)):items.filter(p=>!p.archived_at);
+ const rows=source.map(p=>[shopName,p.parent_asin||"",p.parent_sku||"",p.child_asin||"",p.sku||"",p.internal_code||"",p.product_name||p.name||"",p.color||"",p.size||"",p.untaxed_price??"",p.tax_rate??"",p.safety_stock??"", "",p.image_url||"",cache.inventory.find(x=>x.product_id===p.id)?.available_qty??p.inventory??""]);
+ const safe=v=>{let x=String(v??"");if(/^[=+@\-]/.test(x)&&!/^[-+]?\d+(\.\d+)?$/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};
+ const csv="\ufeff"+[cols,...rows].map(row=>row.map(safe).join(",")).join("\r\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
- a.href=url;a.download="Amazon-Supply-多店铺-ASIN-导入模板.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ a.href=url;a.download="Amazon-Supply-"+(shopName||"当前店铺")+"-ASIN-批量导入模板.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ notify(rows.length?"已导出当前店铺 "+rows.length+" 条真实规格；初始库存留空，当前库存仅供参考":"当前店铺无商品，已下载空白模板");
 };
 function splitCSV(t){
  let first=(t.split(/\r?\n/)[0]||"");let sep=first.includes("\t")?"\t":",",rows=[],row=[],cell="",quoted=false;

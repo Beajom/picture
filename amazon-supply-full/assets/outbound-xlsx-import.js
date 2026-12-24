@@ -464,11 +464,11 @@ function extendForm(){
 }
 const originalNewOutbound=window.newOutbound;
 if(typeof originalNewOutbound!=='function')throw Error('多SKU出库功能尚未加载');
-window.newOutbound=function(){
+window.newOutbound=function(...args){
   importState={unmatched:[],warnings:[],active:false};
   stagedFiles={amazon:null,freight:null};
   isStaging=false;
-  originalNewOutbound();
-  extendForm();
+  originalNewOutbound(...args);
+  if($('#outmulti-lines'))extendForm();
 };
 })();

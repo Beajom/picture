@@ -356,43 +356,69 @@ async function productMutate(path,method,data){
 function knownSupplier(id){return cache.suppliers.find(s=>s.id===id);}
 function knownProduct(id){return cache.products.find(p=>p.id===id);}
 async function handlePostOrder(d){
- const p=knownProduct(d.product_id);
- if(!p)throw Error("商品不属于当前店铺");
- const vendor=knownSupplier(d.supplier_id);
- if(!vendor)throw Error("请先为当前店铺新增供应商");
- // Validate the two referenced records only; do not reload the entire store to create one PO.
- const store=physicalStore(),[productCheck,supplierCheck]=await Promise.all([
-   db.from("supply_v2_products").select("id,sku,internal_code,name,color,size,archived_at")
-     .eq("store_id",store).eq("id",p.id).is("archived_at",null).single(),
-   db.from("supply_v2_business_records").select("id,data")
-     .eq("owner_id",(await user()).id).eq("section","suppliers").eq("id",vendor.id).single()
+ const selectedShop=current(),store=physicalStore(selectedShop),uid=(await user()).id;
+ const raw=Array.isArray(d.items)?d.items:[d];
+ if(!raw.length||raw.length>120)throw Error("采购明细必须为1至120行");
+ const ids=new Set(), input=raw.map((line,i)=>{
+   const id=String(line.product_id||"");
+   if(!id||ids.has(id))throw Error("第"+(i+1)+"行商品缺失或重复，请合并同一SKU");
+   ids.add(id);
+   const qty=Number(line.quantity),price=Number(line.unit_price);
+   if(!Number.isSafeInteger(qty)||qty<1||qty>1000000)throw Error("第"+(i+1)+"行数量必须为1至1000000整数双");
+   if(line.unit_price===""||line.unit_price==null||!Number.isFinite(price)||price<0||price>10000000)throw Error("第"+(i+1)+"行未税单价无效");
+   return {product_id:id,quantity:qty,unit_price:price};
+ });
+ const vendor=knownSupplier(d.supplier_id);if(!vendor)throw Error("请选择供应商");
+ if(current()!==selectedShop)throw Error("店铺已切换，取消保存");
+ const [productsResult,supplierResult]=await Promise.all([
+   db.from("supply_v2_products").select("id,sku,child_asin,internal_code,name,color,size,image_url,parent_asin,parent_sku,untaxed_price,tax_rate")
+     .eq("store_id",store).eq("owner_id",uid).in("id",[...ids]).is("archived_at",null),
+   db.from("supply_v2_business_records").select("id,data").eq("owner_id",uid).eq("section","suppliers").eq("id",vendor.id).single()
  ]);
- const authoritativeProduct=check(productCheck),authoritativeSupplier=check(supplierCheck).data;
- const nowVendor={...vendor,...authoritativeSupplier};
- const qty=moneyValue(d.quantity);if(!Number.isInteger(qty)||qty<1)throw Error("数量必须为正整数");
- const price=moneyValue(d.unit_price),shipping=moneyValue(d.shipping_fee||0);
- const now=new Date().toISOString();
+ const found=new Map((check(productsResult)||[]).map(p=>[String(p.id),p])),nowVendor={...vendor,...check(supplierResult).data};
+ if(found.size!==input.length)throw Error("部分商品已归档或不属于当前店铺，取消整单保存");
+ if(current()!==selectedShop)throw Error("店铺已切换，取消保存");
+ const items=input.map(x=>{const p=found.get(x.product_id);return {...p,...x,product_name:p.name}});
+ const shipping=moneyValue(d.shipping_fee||0),qty=items.reduce((sum,x)=>sum+x.quantity,0),now=new Date().toISOString();
+ if(!Number.isSafeInteger(qty)||qty>10000000)throw Error("采购总数量过大");
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const poid=uuid.test(String(d.request_id||""))?d.request_id:crypto.randomUUID();
+ const prodid=uuid.test(String(d.production_request_id||""))?d.production_request_id:crypto.randomUUID();
+ if(poid===prodid)throw Error("单据编号无效");
  const body={
-  ...d,order_no:d.order_no||"PO-"+Date.now(),supplier_name:nowVendor.company_name,
-  supplier_contact:nowVendor.contact_name||"",supplier_phone:nowVendor.phone||"",
+  id:poid,order_no:String(d.order_no||"PO-"+Date.now()),supplier_id:vendor.id,
+  supplier_name:nowVendor.company_name,supplier_contact:nowVendor.contact_name||"",supplier_phone:nowVendor.phone||"",
   company_address:nowVendor.company_address||"",total_qty:qty,order_date:d.order_date||now.slice(0,10),
-  shipping_fee:shipping,status:"待生产",
-  items:[{...p,...authoritativeProduct,product_id:p.id,quantity:qty,unit_price:price,product_name:authoritativeProduct.name}]
+  expected_date:d.expected_date||"",payment_terms:d.payment_terms||"",shipping_fee:shipping,
+  status:"待生产",created_at:now,items,source:d.source==="restock"?"智能补货":"手工采购",
+  product_id:items.length===1?items[0].product_id:null,quantity:qty,unit_price:items.length===1?items[0].unit_price:null
  };
- const saved=await saveDoc("purchase_orders",body);
- // Create the related production task, without changing inventory until a validated receipt.
- try{
-  await saveDoc("production_orders",{
-    production_no:"PROD-"+Date.now().toString().slice(-8),purchase_order_id:saved.id,
-        supplier_name:nowVendor.company_name,product_id:p.id,quantity:qty,planned_qty:qty,
-    status:"待生产",created_at:now,expected_date:d.expected_date||"",
-    product_name:p.product_name,internal_code:p.internal_code,color:p.color,size:p.size
-  });
- }catch(err){
-  await removeDoc("purchase_orders",saved.id);
-  throw err;
- }
- return {...saved,material_requirements:[]};
+ const estimated=[];const byModel=new Map();
+ for(const x of items){const m=String(x.internal_code||"").split("-")[0];byModel.set(m,(byModel.get(m)||0)+x.quantity)}
+ for(const mat of cache.materials||[]){const n=byModel.get(String(mat.applicable_model||""));if(!n)continue;
+   const ratio=Number(mat.finished_units_per_material||2);if(!Number.isFinite(ratio)||ratio<=0)continue;
+   const consumed=Math.ceil(n/ratio),stock=Number(mat.current_stock||0);estimated.push({name:mat.name||mat.material_code,unit:mat.unit||"个",consumed,stock,shortage:Math.max(0,consumed-stock)})}
+ const production={id:prodid,production_no:"PROD-"+Date.now().toString().slice(-8),purchase_order_id:poid,purchase_order_no:body.order_no,
+   supplier_name:nowVendor.company_name,product_id:items.length===1?items[0].product_id:null,quantity:qty,total_qty:qty,planned_qty:qty,
+   status:"待生产",created_at:now,expected_date:body.expected_date,planned_finish_date:body.expected_date,
+   product_name:items.length===1?items[0].product_name:"多规格成品",items,estimated_material_requirements:estimated};
+ // Single database statement: order and ONE production task are either both created or neither is created.
+ // Existing receipt RPC locks the purchase order and receives ALL items once.
+ const result=await db.from("supply_v2_business_records").insert([
+   {id:poid,owner_id:uid,store_id:store,section:"purchase_orders",data:body},
+   {id:prodid,owner_id:uid,store_id:store,section:"production_orders",data:production}
+ ]).select("id,section,data");
+ let saved=body,task=production;
+ if(result.error){
+   if(result.error.code!=="23505")throw result.error;
+   const prior=check(await db.from("supply_v2_business_records").select("id,section,data").eq("owner_id",uid).eq("store_id",store).in("id",[poid,prodid]))||[];
+   const p=prior.find(x=>x.id===poid&&x.section==="purchase_orders"),q=prior.find(x=>x.id===prodid&&x.section==="production_orders");
+   if(!p||!q||q.data.purchase_order_id!==poid||p.data.order_no!==body.order_no||JSON.stringify((p.data.items||[]).map(x=>[x.product_id,x.quantity,x.unit_price]))!==JSON.stringify(items.map(x=>[x.product_id,x.quantity,x.unit_price])))throw result.error;
+   saved=p.data;task=q.data;
+ }else if(result.data?.length!==2)throw Error("采购保存结果未确认，请刷新采购列表核对后再试");
+ applyConfirmedDoc("purchase_orders",saved,selectedShop);
+ applyConfirmedDoc("production_orders",task,selectedShop);
+ return {...saved,material_requirements:estimated};
 }
 async function docHandler(path,method,d){
  const parts=path.split("/").filter(Boolean),section=parts[0],id=parts[1];
