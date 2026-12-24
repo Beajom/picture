@@ -196,6 +196,8 @@ async function loadContract(id,windowHandle){
   const storedFields=contract.fields||{};
   const vendor=order.supplier_id?await getJSON('/api/suppliers/'+encodeURIComponent(order.supplier_id)).catch(()=>({})):{};
   const fieldsValue=Object.assign(defaults(order,profile,vendor),storedFields);
+  // Apply a recorded purchase payment plan only to an unsaved contract; never silently overwrite a saved agreement.
+  if(!contract.saved&&!String(fieldsValue.deposit_percent??'').trim()){try{const p=await window.__supplyDB.from('supply_po_payment_plans').select('deposit_rate').eq('order_id',id).maybeSingle();if(!p.error&&p.data)fieldsValue.deposit_percent=String(p.data.deposit_rate)}catch(_){}}
   // Earlier saved drafts always defaulted to 'no stamp'. Show an authorized saved stamp
   // unless the user explicitly opts out in the upgraded editor.
   if(profile.has_stamp && storedFields.show_buyer_stamp===false && storedFields.stamp_choice_confirmed!==true)
