@@ -83,7 +83,7 @@ function topBar(){
  '<div class="row" style="gap:8px;flex-wrap:wrap">'+
  '<button class="btn" onclick="supplyCreateStore()">＋ 新增店铺</button>'+
  '<button class="btn" onclick="supplyOpenImport()">⬆ Excel / CSV 批量导入</button>'+
- '<button class="btn" onclick="supplyDownloadTemplate()">下载导入模板</button>'+
+ '<button class="btn" onclick="supplyDownloadTemplate()">下载商品资料模板</button>'+
  ''+
  '</div></div></div>';
 }

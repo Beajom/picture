@@ -355,7 +355,7 @@ async function productMutate(path,method,data){
 }
 function knownSupplier(id){return cache.suppliers.find(s=>s.id===id);}
 function knownProduct(id){return cache.products.find(p=>p.id===id);}
-async function handlePostOrder(d){
+async function handlePostOrder(d,editId=null){
  const selectedShop=current(),store=physicalStore(selectedShop),uid=(await user()).id;
  const raw=Array.isArray(d.items)?d.items:[d];
  if(!raw.length||raw.length>120)throw Error("采购明细必须为1至120行");
@@ -378,7 +378,7 @@ async function handlePostOrder(d){
  const found=new Map((check(productsResult)||[]).map(p=>[String(p.id),p])),nowVendor={...vendor,...check(supplierResult).data};
  if(found.size!==input.length)throw Error("部分商品已归档或不属于当前店铺，取消整单保存");
  if(current()!==selectedShop)throw Error("店铺已切换，取消保存");
- const items=input.map(x=>{const p=found.get(x.product_id);return {...p,...x,product_name:p.name}});
+ const items=input.map(x=>{const p=found.get(x.product_id);return {...p,...x,product_name:p.name,price_unit:'双'}});
  const shipping=moneyValue(d.shipping_fee||0),qty=items.reduce((sum,x)=>sum+x.quantity,0),now=new Date().toISOString();
  if(!Number.isSafeInteger(qty)||qty>10000000)throw Error("采购总数量过大");
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -402,6 +402,7 @@ async function handlePostOrder(d){
    supplier_name:nowVendor.company_name,product_id:items.length===1?items[0].product_id:null,quantity:qty,total_qty:qty,planned_qty:qty,
    status:"待生产",created_at:now,expected_date:body.expected_date,planned_finish_date:body.expected_date,
    product_name:items.length===1?items[0].product_name:"多规格成品",items,estimated_material_requirements:estimated};
+ if(editId){const result=check(await db.rpc('supply_v2_edit_pending_purchase',{p_store:store,p_order:editId,p_revision:d.revision||'',p_payload:body,p_estimated:estimated}));if(!result?.order||!result?.production)throw Error('未确认采购单修改');applyConfirmedDoc('purchase_orders',result.order,selectedShop);applyConfirmedDoc('production_orders',result.production,selectedShop);return result.order;}
  // Single database statement: order and ONE production task are either both created or neither is created.
  // Existing receipt RPC locks the purchase order and receives ALL items once.
  const result=await db.from("supply_v2_business_records").insert([
@@ -434,7 +435,7 @@ async function docHandler(path,method,d){
  }
  if(method==="POST"||method==="PUT"){
   if(section==="purchase_orders"&&method==="POST")return handlePostOrder(d);
-  if(section==="purchase_orders"&&method==="PUT")throw Error("采购单修改需专门审核，暂不支持");
+  if(section==="purchase_orders"&&method==="PUT"&&id)return handlePostOrder(d,id);
   if(section==="outbound_orders"&&method==="POST"){
     const r=await db.rpc("supply_v2_create_outbound",{p_store:physicalStore(),p_payload:d});
     return check(r);
@@ -468,7 +469,7 @@ window.__supplyCanWriteWithoutBootstrap=function(path,method){
    /^\/(suppliers|materials|samples)(\/|$)/.test(route)||
    /^\/products(\/|$)/.test(route)||
    (route==="/purchase-orders"&&verb==="POST")||
-   (route.startsWith("/purchase-orders/")&&verb==="DELETE")||
+   (route.startsWith("/purchase-orders/")&&(verb==="DELETE"||verb==="PUT"&&!route.endsWith("/contract")))||
    (route==="/outbound-orders"&&verb==="POST")||
    (route.startsWith("/outbound-orders/")&&verb==="DELETE")||
    (route.startsWith("/production-orders/")&&route.endsWith("/advance")&&verb==="POST")||

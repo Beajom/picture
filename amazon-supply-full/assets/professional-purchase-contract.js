@@ -134,7 +134,7 @@ function renderContract(order,profile,f){
     '<div><strong>采购单号：</strong><span>'+escapeText(order.order_no||'')+'</span></div></div></div>'+
     '<h3 class="contract-section-title">一、品名、规格、数量、金额、交货日期</h3>'+
     '<table class="contract-line-table"><colgroup><col style="width:6%"><col style="width:10%"><col style="width:15%"><col style="width:19%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:12%"></colgroup>'+
-    '<thead><tr><th>序号</th><th>图片</th><th>型号 / SKU</th><th>产品品名</th><th>颜色 / 尺码</th><th>数量</th><th>未税单价</th><th>未税金额</th></tr></thead>'+
+    '<thead><tr><th>序号</th><th>图片</th><th>型号 / SKU</th><th>产品品名</th><th>颜色 / 尺码</th><th>数量（双）</th><th>未税单价（元/双）</th><th>未税金额</th></tr></thead>'+
     '<tbody>'+items+'</tbody></table>'+
     '<div class="contract-total-row"><span>预计交货日期：'+escapeText(dateCN(order.expected_date)||'待双方确认')+'　　货款小计：'+cleanCurrency(subtotal)+'　　运费：'+cleanCurrency(freight)+'</span><strong>合计：'+cleanCurrency(total)+'</strong></div>'+
     '<div class="contract-uppercase-row"><span>金额合计（人民币大写）：<strong>'+escapeText(currencyUpper(total))+'</strong></span><span>小写：<strong>'+cleanCurrency(total)+'</strong></span></div>'+

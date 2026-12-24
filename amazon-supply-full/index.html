@@ -1169,22 +1169,25 @@ function render(){
 }
 function parentGroups(productsPageOnly=false){const m=new Map();cache.products.filter(p=>!Number(p.archived)||(productsPageOnly&&showArchivedProducts)).forEach(p=>{const k=p.parent_asin||'未设置父ASIN';if(!m.has(k))m.set(k,[]);m.get(k).push(p)});return [...m].map(([parent,rows])=>({parent,rows:rows.sort((a,b)=>(a.color||'').localeCompare(b.color||'','zh-CN')||sizeRank(a.size)-sizeRank(b.size)),model:model(rows[0]),name:rows[0]?.product_name||''}))}
 function inventoryQty(pid){return Number(cache.inventory.find(x=>x.product_id===pid)?.available_qty||0)}
+// Product master prices are per Amazon retail pack for these two-pair models.
+function supplyPairsPerSet(p){return ['3036','3037','1697'].includes(String(model(p)))?2:1}
+function supplyPairPrice(p){return Math.round(Number(p?.untaxed_price||0)/supplyPairsPerSet(p)*10000)/10000}
 function inventoryValueTotal(){
-  return cache.products.reduce((sum,p)=>sum+inventoryQty(p.id)*Number(p.untaxed_price||0),0)
+  return cache.products.reduce((sum,p)=>sum+inventoryQty(p.id)*supplyPairPrice(p),0)
 }
 function inventoryValueCardHTML(){
   const v=inventoryValueTotal();
-  return '<div class="card kpi-link" onclick="showInventoryValueBreakdown()"><span>国内库存总金额 / 库存货值</span><b style="font-size:22px">'+money(v)+'</b><div class="small muted" style="margin-top:6px">按当前SKU不含税采购价估算</div></div>'
+  return '<div class="card kpi-link" onclick="showInventoryValueBreakdown()"><span>国内库存总金额 / 库存货值</span><b style="font-size:22px">'+money(v)+'</b><div class="small muted" style="margin-top:6px">按国内双数 × 换算后的未税双价估算</div></div>'
 }
 function showInventoryValueBreakdown(){
   const groups={};
   cache.products.forEach(p=>{
-    const m=model(p)||'未设置型号',qty=inventoryQty(p.id),value=qty*Number(p.untaxed_price||0);
+    const m=model(p)||'未设置型号',qty=inventoryQty(p.id),value=qty*supplyPairPrice(p);
     if(!groups[m])groups[m]={qty:0,value:0};
     groups[m].qty+=qty;groups[m].value+=value
   });
   const rows=Object.entries(groups).sort((a,b)=>b[1].value-a[1].value).map(([m,x])=>'<tr><td><b>'+esc(m)+'</b></td><td>'+Number(x.qty).toLocaleString()+' 双</td><td><b>'+money(x.value)+'</b></td></tr>').join('');
-  openModal('国内库存货值','<div style="margin-bottom:10px;padding:10px 12px;background:#f8fafc;border-radius:9px;color:#475467;font-size:12px">库存货值 = 当前可用库存 × SKU不含税采购价。只计算国内现有可用库存，不含待入库数量。</div><div class="table"><table><thead><tr><th>型号</th><th>库存数量</th><th>库存货值</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td><b>合计</b></td><td><b>'+cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0).toLocaleString()+' 双</b></td><td><b>'+money(inventoryValueTotal())+'</b></td></tr></tfoot></table></div>')
+  openModal('国内库存货值','<div style="margin-bottom:10px;padding:10px 12px;background:#f8fafc;border-radius:9px;color:#475467;font-size:12px">库存货值 = 当前可用库存（双） × 未税双价（3036/3037/1697 套价÷2）。只计算国内现有可用库存，不含待入库数量。</div><div class="table"><table><thead><tr><th>型号</th><th>库存数量</th><th>库存货值</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td><b>合计</b></td><td><b>'+cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0).toLocaleString()+' 双</b></td><td><b>'+money(inventoryValueTotal())+'</b></td></tr></tfoot></table></div>')
 }
 function inventoryRecord(pid){return cache.inventory.find(x=>x.product_id===pid)||{}}
 function inventorySafety(pid){return Math.max(0,Number(inventoryRecord(pid).safety_stock||0))}
@@ -1503,7 +1506,7 @@ products(){return '<div class="title"><div><h1>商品 / ASIN</h1><p>默认只展
 suppliers(){return '<div class="title"><div><h1>供应商</h1><p>所有店铺共用 · 供应商资料、联系人、付款与收款账户</p></div><button class="btn primary" onclick="editSupplier()">＋ 新增供应商</button></div>'+table(cache.suppliers,['company_name','contact_name','phone','payment_method','bank_type'],['公司名称','联系人','电话','付款方式','账户类型'],s=>'<button class="link" onclick="editSupplier(\''+s.id+'\')">编辑</button>')},
 samples(){return samplePageHTML()},
 productionSpecs(){return window.supplySpecs?.view()||'<div class="panel"><div class="empty">生产规格组件加载失败，请强制刷新页面。</div></div>'},
-purchase(){return '<div class="title"><div><h1>采购中心</h1><p>成品、辅料 / 包材均可采购，合同与库存独立管理；下方为成品采购单</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" onclick="go(\'materialPurchase\')">查看包材采购单</button><button class="btn" onclick="newMaterialPO()">＋ 新建辅料采购单</button><button class="btn" onclick="exportSupplyFinanceSnapshot()">导出财务核对数据</button><button class="btn primary" onclick="openBatchPurchase()">＋ 多规格批量下单</button></div></div>'+table(cache.purchase_orders.map(o=>({...o,line_count:(o.items||[]).length||1,source_label:o.source||'历史/手工采购',total_amount:money((o.items||[]).reduce((n,i)=>n+Number(i.quantity||0)*Number(i.unit_price||0),0)+Number(o.shipping_fee||0))})),['order_no','order_date','supplier_name','source_label','line_count','total_qty','total_amount','status'],['采购单号','日期','供应商','来源','SKU数','总双数','采购总额','状态'],o=>'<button class="link" onclick="viewPO(\''+o.id+'\')">查看</button><button class="btn primary" style="padding:6px 10px;margin:0 6px" onclick="openProfessionalPurchaseContract(\''+o.id+'\')">正式购货合同 / PDF</button><button class="btn" style="padding:6px 10px;margin-right:6px" onclick="previewSimplePOPDF(\''+o.id+'\')">采购清单</button><button class="link red" onclick="delPO(\''+o.id+'\')">删除</button>')},
+purchase(){return '<div class="title"><div><h1>采购中心</h1><p>成品、辅料 / 包材均可采购，合同与库存独立管理；下方为成品采购单</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" onclick="go(\'materialPurchase\')">查看包材采购单</button><button class="btn" onclick="newMaterialPO()">＋ 新建辅料采购单</button><button class="btn" onclick="exportSupplyFinanceSnapshot()">导出财务核对数据</button><button class="btn primary" onclick="openBatchPurchase()">＋ 多规格批量下单</button></div></div>'+table(cache.purchase_orders.map(o=>({...o,line_count:(o.items||[]).length||1,source_label:o.source||'历史/手工采购',total_amount:money((o.items||[]).reduce((n,i)=>n+Number(i.quantity||0)*Number(i.unit_price||0),0)+Number(o.shipping_fee||0))})),['order_no','order_date','supplier_name','source_label','line_count','total_qty','total_amount','status'],['采购单号','日期','供应商','来源','SKU数','总双数','采购总额','状态'],o=>'<button class="link" onclick="viewPO(\''+o.id+'\')">查看</button>'+(o.status==='待生产'?'<button class="link" onclick="editPO(\''+o.id+'\')">编辑</button>':'')+'<button class="btn primary" style="padding:6px 10px;margin:0 6px" onclick="openProfessionalPurchaseContract(\''+o.id+'\')">正式购货合同 / PDF</button><button class="btn" style="padding:6px 10px;margin-right:6px" onclick="previewSimplePOPDF(\''+o.id+'\')">采购清单</button><button class="link red" onclick="delPO(\''+o.id+'\')">删除</button>')},
 materials(){return '<div class="title"><div><h1>辅料 / 包材</h1><p>包装规则：2双 = 1套，每套消耗1个对应包材；采购时只检查需求，成品实际入库时才扣减包材库存</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" onclick="go(\'materialPurchase\')">查看包装采购单</button><button class="btn primary" onclick="newMaterialPO()">＋ 新建包材采购单</button><button class="btn" onclick="editMaterial()">＋ 新增辅料</button></div></div><div class="grid2">'+cache.materials.map(m=>{const pairs=Math.max(Number(m.finished_units_per_material||2),0.0001),setsPerMat=pairs/2;return '<div class="card"><div class="row">'+smartImg(m.resolved_image_url||m.image_url||'','thumb','width:52px;height:52px;object-fit:contain','eager')+'<div><b>'+esc(m.material_code||m.name)+'</b><div>'+esc(m.name)+'</div><div class="small muted">适用 '+esc(m.applicable_model||'未关联')+'</div></div></div>'+
     '<div class="material-detail-pills"><span><b>材质</b> '+esc(m.material_grade||'待填写')+'</span><span><b>规格</b> '+esc(m.material_spec||'待填写')+'</span></div>'+
     '<div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><span>库存</span><b>'+Number(m.current_stock||0)+' '+esc(m.unit||'个')+'</b></div><div><span>采购价</span><b>'+money(m.purchase_price)+'</b></div><div><span>消耗规则</span><b>'+ (setsPerMat===1?'1个 / 套':('1个 / '+setsPerMat.toFixed(2)+'套')) +'</b><div class="small muted">'+pairs+'双成品消耗1个</div></div><div><span>可支持成品</span><b>'+Math.floor(Number(m.current_stock||0)*pairs).toLocaleString()+' 双</b><div class="small muted">'+Math.floor(Number(m.current_stock||0)*setsPerMat).toLocaleString()+' 套</div></div></div><div class="small muted" style="margin-top:12px">建议采购：<b style="color:#1d4ed8">'+Math.max(0,Number(m.target_stock||m.safety_stock*2||0)-Number(m.current_stock||0)).toLocaleString()+' '+esc(m.unit||'个')+'</b></div><div class="actions"><button class="btn primary" onclick="newMaterialPO(\''+m.id+'\')">采购此包材</button><button class="btn" onclick="editMaterial(\''+m.id+'\')">编辑</button></div></div>'}).join('')+'</div>'},
@@ -2362,7 +2365,7 @@ function switchProcurementType(kind){
   if(kind==='material')window.newMaterialPO();
   else if(kind==='finished')openBatchPurchase();
 }
-function openBatchPurchase(prefill=[]){
+function openBatchPurchase(prefill=[],existing=null){
 const moneyFmt=n=>Number(n||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const validProducts=()=>cache.products.filter(p=>!Number(p.archived)&&!p.archived_at);
 function csvDownload(name,rows){
@@ -2384,30 +2387,31 @@ function parseCSV(raw){
  const initial=Array.isArray(prefill)?prefill:[],scope=restockScope(),data=new Map();
  const models=[...new Set(products.map(model).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}));
  let requestId=crypto.randomUUID(),productionId=crypto.randomUUID();
- for(const line of initial){const p=byId.get(String(line.product_id));if(p&&Number.isSafeInteger(line.quantity)&&line.quantity>0)data.set(String(p.id),{qty:String(line.quantity),price:String(p.untaxed_price??'')})}
- const orderNo='PO-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+requestId.slice(0,6).toUpperCase();
+ for(const line of initial){const p=byId.get(String(line.product_id));if(p&&Number.isSafeInteger(line.quantity)&&line.quantity>0)data.set(String(p.id),{qty:String(line.quantity),price:String(supplyPairPrice(p))})}
+ if(existing){for(const line of existing.items||[]){const p=byId.get(String(line.product_id));if(!p)return toastMsg('原采购明细存在已归档或未匹配商品，无法安全编辑');data.set(String(p.id),{qty:String(line.quantity),price:String(line.unit_price)})}}
+ const orderNo=existing?.order_no||'PO-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+requestId.slice(0,6).toUpperCase();
  const opts=arr=>arr.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
- openModal('新建成品采购单 · 多颜色 / 多尺码',
- '<form id="f" class="form batch-po">'+procurementTypeSwitch('finished')+
- '<label>采购单号<input class="field" name="order_no" value="'+esc(orderNo)+'" required></label>'+
+ openModal(existing?'编辑采购单 '+esc(existing.order_no):'新建成品采购单 · 多颜色 / 多尺码',
+ '<form id="f" class="form batch-po">'+(existing?'':procurementTypeSwitch('finished'))+
+ '<label>采购单号<input class="field" name="order_no" value="'+esc(orderNo)+'" '+(existing?'readonly':'')+' required></label>'+
  '<label>供应商<select class="field" name="supplier_id" required><option value="">选择供应商</option>'+cache.suppliers.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.company_name)+'</option>').join('')+'</select></label>'+
  '<label>下单日期<input class="field" type="date" name="order_date" value="'+new Date().toLocaleDateString('sv-SE')+'" required></label>'+
  '<label>预计交期<input class="field" type="date" name="expected_date"></label>'+
  '<label>付款条件<input class="field" name="payment_terms" placeholder="30%定金，70%尾款"></label>'+
  '<label>运费（整单）<input class="field" name="shipping_fee" type="number" min="0" step="0.01" value="0"></label>'+
- '<section class="full batch-po-details"><div class="batch-po-bar"><strong>采购明细（双）</strong><select id="bpoModel" class="field"><option value="">全部型号</option>'+opts(models)+'</select><input id="bpoSearch" class="field" type="search" placeholder="颜色、尺码、SKU"><label class="batch-po-check"><input id="bpoSelected" type="checkbox">仅已录入</label><button class="btn" type="button" id="bpoTemplate">下载采购模板</button></div>'+
- '<div class="small muted">在同一张采购单直接填写多个颜色、尺码的数量；未填数量的商品不下单，单价按商品档案带入，可修改。切换型号不会丢失已填写明细。'+(initial.length?' 已带入智能补货的工厂缺口，请核对后保存。':'')+'</div>'+
- '<div class="batch-po-scroll"><table><thead><tr><th>型号</th><th>颜色</th><th>尺码</th><th>SKU / ASIN</th><th>仓库可用（双）</th><th>采购双数</th><th>未税单价</th><th>小计</th></tr></thead><tbody id="bpoRows"></tbody></table></div>'+
- '<details><summary>从 Excel / WPS 批量录入</summary><div class="small muted">下载模板后填数量；可上传CSV，或复制带表头的 SKU、数量（双）、未税单价三列。只导入非空数量，其他行保留。</div><textarea class="field" id="bpoPaste" rows="3" placeholder="粘贴含表头的表格"></textarea><div class="batch-po-bar"><button type="button" class="btn" id="bpoImport">识别并填入</button><label class="btn">选择CSV<input id="bpoFile" type="file" accept=".csv,.tsv,.txt" hidden></label></div></details></section>'+
+ '<section class="full batch-po-details"><div class="batch-po-bar"><strong>采购明细（双）</strong><select id="bpoModel" class="field"><option value="">全部型号</option>'+opts(models)+'</select><input id="bpoSearch" class="field" type="search" placeholder="颜色、尺码、SKU"><label class="batch-po-check"><input id="bpoSelected" type="checkbox">仅已录入</label><button class="btn" type="button" id="bpoTemplate">下载所选型号模板</button><button class="btn" type="button" id="bpoReprice">按档案换算双价</button></div>'+
+ '<div class="small muted">选择型号，填写需要采购的颜色/尺码双数。3036、3037、1697 默认 2双/套，套价自动除以2得到采购双价；双价可修改。未填数量不下单；清空或填0可移除该规格，切换型号保留已填明细。'+(initial.length?' 已带入智能补货的工厂缺口，请核对后保存。':'')+'</div>'+
+ '<div class="batch-po-scroll"><table><thead><tr><th>型号</th><th>颜色</th><th>尺码</th><th>仓库可用（双）</th><th>档案套价</th><th>采购双数</th><th>未税双价（元/双）</th><th>小计</th></tr></thead><tbody id="bpoRows"></tbody></table></div>'+
+ '<details><summary>从 Excel / WPS 批量录入</summary><div class="small muted">下载所选型号的五列表格，只填数量（双），双价可改；上传CSV或直接粘贴包含表头的表格。非空数量覆盖对应明细，其他行保留。</div><textarea class="field" id="bpoPaste" rows="3" placeholder="粘贴含表头的表格"></textarea><div class="batch-po-bar"><button type="button" class="btn" id="bpoImport">识别并填入</button><label class="btn">选择CSV<input id="bpoFile" type="file" accept=".csv,.tsv,.txt" hidden></label></div></details></section>'+
  '<div class="full"><b>包材需求预估</b><div id="bpoMaterials" class="small muted"></div><div class="small muted">按型号汇总；这里只做需求提示，不自动扣减包材。实际收货前核对包材库存。</div></div>'+
  '<div class="full batch-po-summary"><div id="bpoSummary"></div><div class="actions"><button type="button" class="btn" onclick="closeModal()">取消</button><button type="submit" id="bpoSave" class="btn primary">保存整张采购单</button></div></div></form>');
  const el=id=>document.getElementById(id),form=el('f');
- if(initial.length){el('bpoSelected').checked=true;el('bpoModel').value=''}else el('bpoModel').value=models.includes('3037')?'3037':models[0]||'';
- function rec(p){return data.get(String(p.id))||{qty:'',price:String(p.untaxed_price??'')}}
+ if(existing){for(const k of ['supplier_id','order_date','expected_date','payment_terms','shipping_fee'])form.elements[k].value=existing[k]??'';el('bpoSelected').checked=true;el('bpoModel').value=''}else if(initial.length){el('bpoSelected').checked=true;el('bpoModel').value=''}else el('bpoModel').value=models.includes('3037')?'3037':models[0]||'';
+ function rec(p){return data.get(String(p.id))||{qty:'',price:String(supplyPairPrice(p))}}
  function selected(){return [...data.entries()].filter(([,v])=>v.qty!==''&&Number(v.qty)!==0).map(([id,v])=>({product_id:id,quantity:Number(v.qty),unit_price:v.price===''?null:Number(v.price)}))}
  function visible(){const m=el('bpoModel').value,q=el('bpoSearch').value.trim().toLowerCase(),only=el('bpoSelected').checked;return products.filter(p=>(!m||model(p)===m)&&(!only||!!rec(p).qty)&&(!q||[model(p),p.color,p.size,p.sku,p.child_asin].join(' ').toLowerCase().includes(q))).sort((a,b)=>model(a).localeCompare(model(b),'zh-CN',{numeric:true})||String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size))}
  function renderRows(){
-  const list=visible();el('bpoRows').innerHTML=list.length?list.map(p=>{const v=rec(p);return '<tr data-pid="'+esc(p.id)+'"><td><b>'+esc(model(p))+'</b></td><td>'+esc(p.color)+'</td><td>'+esc(p.size)+'</td><td class="small">'+esc(p.sku||'')+'<br>'+esc(p.child_asin||'')+'</td><td>'+Number(inventoryQty(p.id)).toLocaleString()+'</td><td><input class="field bpo-qty" aria-label="'+esc([model(p),p.color,p.size].join(' ')+' 数量')+'" type="number" min="0" step="1" value="'+esc(v.qty)+'" placeholder="0"></td><td><input class="field bpo-price" type="number" min="0" step="0.01" value="'+esc(v.price)+'"></td><td class="bpo-amount">'+moneyFmt(Number(v.qty||0)*Number(v.price||0))+'</td></tr>'}).join(''):'<tr><td colspan="8" class="muted">没有符合筛选的商品</td></tr>';summary()
+  const list=visible();el('bpoRows').innerHTML=list.length?list.map(p=>{const v=rec(p);return '<tr data-pid="'+esc(p.id)+'"><td><b>'+esc(model(p))+'</b></td><td>'+esc(p.color)+'</td><td>'+esc(p.size)+'</td><td>'+Number(inventoryQty(p.id)).toLocaleString()+'</td><td>'+moneyFmt(p.untaxed_price)+'<br><span class="small muted">'+supplyPairsPerSet(p)+'双/套</span></td><td><input class="field bpo-qty" aria-label="'+esc([model(p),p.color,p.size].join(' ')+' 数量')+'" type="number" min="0" step="1" value="'+esc(v.qty)+'" placeholder="0"></td><td><input class="field bpo-price" type="number" min="0" step="0.01" value="'+esc(v.price)+'"></td><td class="bpo-amount">'+moneyFmt(Number(v.qty||0)*Number(v.price||0))+'</td></tr>'}).join(''):'<tr><td colspan="8" class="muted">没有符合筛选的商品</td></tr>';summary()
  }
  function summary(){
    const sel=selected(),qty=sel.reduce((a,x)=>a+x.quantity,0),amount=sel.reduce((a,x)=>a+x.quantity*(x.unit_price||0),0);
@@ -2417,18 +2421,19 @@ function parseCSV(raw){
    el('bpoMaterials').innerHTML=mats.join('')||'暂无关联包材需求'
  }
  el('bpoRows').addEventListener('input',ev=>{const tr=ev.target.closest('tr[data-pid]');if(!tr)return;const id=tr.dataset.pid,v={qty:tr.querySelector('.bpo-qty').value,price:tr.querySelector('.bpo-price').value};data.set(id,v);tr.querySelector('.bpo-amount').textContent=moneyFmt(Number(v.qty||0)*Number(v.price||0));summary()});
- for(const id of ['bpoModel','bpoSearch','bpoSelected'])el(id).addEventListener(id==='bpoSearch'?'input':'change',renderRows);
+ for(const id of ['bpoModel','bpoSearch','bpoSelected'])el(id).addEventListener(id==='bpoSearch'?'input':'change',()=>{if(id==='bpoModel')el('bpoSelected').checked=false;renderRows()});
  form.elements.shipping_fee.addEventListener('input',summary);
- el('bpoTemplate').onclick=()=>csvDownload('成品采购批量模板.csv',[['型号','颜色','尺码','子ASIN','SKU','国内可用库存（双）','数量（双）','未税单价'],...visible().map(p=>[model(p),p.color,p.size,p.child_asin,p.sku,inventoryQty(p.id),rec(p).qty,rec(p).price])]);
+ el('bpoTemplate').onclick=()=>{const m=el('bpoModel').value;if(!m)return toastMsg('请先选择要下载的型号');const pp=products.filter(p=>model(p)===m).sort((a,b)=>String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size));csvDownload(m+'-采购下单模板.csv',[['型号','颜色','尺码','数量（双）','未税单价（元/双）'],...pp.map(p=>[model(p),p.color,p.size,rec(p).qty,rec(p).price])])};
+ el('bpoReprice').onclick=()=>{const m=el('bpoModel').value;const list=products.filter(p=>(!m||model(p)===m)&&data.has(String(p.id)));if(!list.length)return toastMsg('尚未录入采购数量');if(!confirm('将'+list.length+'行单价重置为商品档案换算后的双价？'))return;for(const p of list)data.set(String(p.id),{...rec(p),price:String(supplyPairPrice(p))});renderRows()};
  function importRaw(raw){
    const rows=parseCSV(raw);if(rows.length<2)throw Error('需要表头和商品明细');
    const head=rows.shift().map(v=>v.trim().toLowerCase().replace(/\s/g,''));
-   const sku=head.indexOf('sku'),qty=head.findIndex(x=>['数量（双）','数量(双)','采购数量（双）','数量','quantity','采购双数'].includes(x)),price=head.findIndex(x=>['未税单价','不含税价','unit_price'].includes(x));
-   if(sku<0||qty<0)throw Error('缺少 SKU 或数量（双）列');
+   const sku=head.indexOf('sku'),qty=head.findIndex(x=>['数量（双）','数量(双)','采购数量（双）','数量','quantity','采购双数'].includes(x)),price=head.findIndex(x=>['未税单价（元/双）','未税单价(元/双)','未税双价','未税单价','不含税价','unit_price'].includes(x));
+   const mi=head.indexOf('型号'),ci=head.indexOf('颜色'),si=head.indexOf('尺码');if(qty<0||(sku<0&&[mi,ci,si].some(x=>x<0)))throw Error('缺少型号/颜色/尺码或数量（双）列');
    const index=new Map(products.map(p=>[String(p.sku||'').trim().toLowerCase(),p])),next=new Map(),seen=new Set();
-   for(let i=0;i<rows.length;i++){const r=rows[i],q=String(r[qty]??'').trim();if(!q||q==='0')continue;const p=index.get(String(r[sku]??'').trim().toLowerCase());
-    if(!p||seen.has(p.id))throw Error('第'+(i+2)+'行SKU不存在或重复');
-    const n=Number(q),v=price>=0&&String(r[price]??'').trim()!==''?Number(r[price]):Number(p.untaxed_price);
+   for(let i=0;i<rows.length;i++){const r=rows[i],q=String(r[qty]??'').trim();if(!q||q==='0')continue;const hits=sku>=0?[index.get(String(r[sku]??'').trim().toLowerCase())].filter(Boolean):products.filter(p=>[model(p),p.color,p.size].every((v,j)=>String(v??'').trim().toLowerCase()===String(r[[mi,ci,si][j]]??'').trim().toLowerCase()));const p=hits.length===1?hits[0]:null;
+    if(!p||seen.has(p.id))throw Error('第'+(i+2)+'行规格不存在、不唯一或重复');
+    const n=Number(q),v=price>=0&&String(r[price]??'').trim()!==''?Number(r[price]):supplyPairPrice(p);
     if(!Number.isSafeInteger(n)||n<1||n>1000000||!Number.isFinite(v)||v<0)throw Error('第'+(i+2)+'行数量或价格错误');
     seen.add(p.id);next.set(String(p.id),{qty:String(n),price:String(v)})
    }
@@ -2441,16 +2446,17 @@ function parseCSV(raw){
   try{if(restockScope()!==scope)throw Error('店铺已切换，请重新新建');
     const items=selected();if(!items.length||items.length>120)throw Error('请填写1至120个SKU的采购数量');
     for(const x of items)if(!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>1000000||x.unit_price===null||!Number.isFinite(x.unit_price)||x.unit_price<0)throw Error('请核对所有行的数量及未税单价');
-    const d={...Object.fromEntries(new FormData(form).entries()),items,request_id:requestId,production_request_id:productionId,source:initial.length?'restock':'manual'};
+    const d={...Object.fromEntries(new FormData(form).entries()),items,request_id:requestId,production_request_id:productionId,source:initial.length?'restock':'manual',revision:existing?.updated_at||''};
     if(!d.supplier_id)throw Error('请选择供应商');
-    if(!confirm('确认生成1张采购单，包含 '+items.length+' 个SKU、'+items.reduce((n,x)=>n+x.quantity,0)+' 双？将创建生产任务但不会立即增加库存。'))return;
+    if(!confirm((existing?'确认修改原采购单及关联生产任务，':'确认生成1张采购单，')+items.length+' 个SKU、'+items.reduce((n,x)=>n+x.quantity,0)+' 双？不会立即增加库存。'+(existing?'已导出的合同请重新生成并与工厂确认。':'')))return;
     button.disabled=true;button.textContent='正在保存…';
-    const result=await api('/purchase-orders',{method:'POST',body:JSON.stringify(d)});
+    const result=await api('/purchase-orders'+(existing?'/'+existing.id:''),{method:existing?'PUT':'POST',body:JSON.stringify(d)});
     if(restockScope()===scope){closeModal();render();toastMsg('采购单 '+result.order_no+' 已保存 · '+items.length+' 个SKU')}
   }catch(err){toastMsg('保存失败：'+err.message);button.disabled=false;button.textContent='保存整张采购单'}
  };
  renderRows();
 }
+async function editPO(id){try{const o=await api('/purchase-orders/'+id);if(o.status!=='待生产')return toastMsg('仅待生产采购单可修改');openBatchPurchase([],o)}catch(e){toastMsg(e.message)}}
 // Compatibility entry for earlier shortcuts; both always open the multi-SKU form.
 function newPO(...args){return openBatchPurchase(...args)}
 async function viewPO(id){
@@ -2473,13 +2479,13 @@ async function viewPO(id){
         '<div><span class="muted small">供应商地址</span><div>'+esc(o.company_address||'—')+'</div></div>'+
         '<div><span class="muted small">收款账户</span><div>'+esc(o.account_name||'—')+' · '+esc(o.bank_name||'')+'</div></div>'+
       '</div></div>'+
-      '<div class="table"><table><thead><tr><th>序号</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量</th><th>未税单价</th><th>金额</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<div class="table"><table><thead><tr><th>序号</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量（双）</th><th>未税单价（元/双）</th><th>金额</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<div class="cards" style="grid-template-columns:repeat(3,1fr);margin-top:14px">'+
         '<div class="card"><span>货款小计</span><b>'+money(subtotal)+'</b></div>'+
         '<div class="card"><span>运费</span><b>'+money(shipping)+'</b></div>'+
         '<div class="card"><span>采购总额</span><b>'+money(total)+'</b></div>'+
       '</div>'+
-      '<div class="actions" style="margin-top:16px"><button class="btn" onclick="closeModal()">关闭</button><button class="btn" onclick="previewSimplePOPDF(\''+o.id+'\')">采购清单</button><button class="btn primary" onclick="openProfessionalPurchaseContract(\''+o.id+'\')">正式购货合同 / PDF</button></div>'+
+      '<div class="actions" style="margin-top:16px"><button class="btn" onclick="closeModal()">关闭</button>'+(o.status==='待生产'?'<button class="btn" onclick="editPO(\''+o.id+'\')">编辑采购单</button>':'')+'<button class="btn" onclick="previewSimplePOPDF(\''+o.id+'\')">采购清单</button><button class="btn primary" onclick="openProfessionalPurchaseContract(\''+o.id+'\')">正式购货合同 / PDF</button></div>'+
     '</div>'
   )
 }
@@ -2507,7 +2513,7 @@ function previewSimplePOPDF(id){
         '<div class="head"><div><div class="brand">Amazon Supply</div><h1>采购单</h1></div><div>单号：<b>'+esc(o.order_no||'')+'</b></div></div>'+
         '<div class="meta"><div><span>下单日期</span><b>'+esc(o.order_date||'')+'</b></div><div><span>预计交期</span><b>'+esc(o.expected_date||'—')+'</b></div><div><span>状态</span><b>'+esc(o.status||'')+'</b></div><div><span>付款条件</span><b>'+esc(o.payment_terms||'—')+'</b></div></div>'+
         '<div class="supplier"><h3>供应商信息</h3><div class="supplier-grid"><div>供应商：<b>'+esc(o.supplier_name||'—')+'</b></div><div>联系人：'+esc(o.supplier_contact||'—')+' '+esc(o.supplier_phone||'')+'</div><div>地址：'+esc(o.company_address||'—')+'</div><div>网址：'+esc(o.supplier_website||'—')+'</div><div>收款人：'+esc(o.account_name||'—')+'</div><div>开户行：'+esc(o.bank_name||'—')+'</div><div>银行账户：'+esc(o.bank_account||'—')+'</div><div>账户类型：'+esc(o.bank_type||'—')+'</div></div></div>'+
-        '<table><thead><tr><th>序号</th><th>图片</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量</th><th>未税单价</th><th>金额</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+        '<table><thead><tr><th>序号</th><th>图片</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量（双）</th><th>未税单价（元/双）</th><th>金额</th></tr></thead><tbody>'+rows+'</tbody></table>'+
         '<div class="summary"><div>总数量<b>'+totalQty.toLocaleString()+'</b></div><div>货款小计<b>'+money(subtotal)+'</b></div><div>运费<b>'+money(shipping)+'</b></div><div>采购总额<b>'+money(total)+'</b></div></div>'+
         '<div class="terms"><b>付款条件：</b>'+esc(o.payment_terms||'—')+'</div>'+
         '<div class="foot"><div class="sign">采购方确认：</div><div class="sign">供应商确认：</div></div>'+
@@ -3479,7 +3485,7 @@ async function exportSupplyFinanceSnapshot(){
   await load(true);
   if(!supplyCloudFresh||window.__supplyAuthUserId!==user||window.__supplyCurrentStore?.()!==store)throw Error('云端数据未确认或已切换店铺');
   const amount=n=>n===null||n===undefined||n===''?null:Number.isFinite(Number(n))?Number(n):null;
-  const snapshot={format:'bsera-supply-finance-v1',store:String(store),capturedAt:new Date().toISOString(),orders:cache.purchase_orders.map(o=>({id:String(o.id||''),orderNo:String(o.order_no||''),date:String(o.order_date||''),supplier:String(o.supplier_name||''),quantity:amount(o.total_qty),status:String(o.status||''),contractAmount:amount(o.total_amount),expectedDate:String(o.expected_date||'')})),inventory:cache.products.map(p=>({id:String(p.id||''),sku:String(p.sku||p.msku||p.internal_code||''),model:model(p),color:String(p.color||''),size:String(p.size||''),quantity:inventoryQty(p.id),unitPrice:amount(p.untaxed_price)}))};
+  const snapshot={format:'bsera-supply-finance-v1',store:String(store),capturedAt:new Date().toISOString(),orders:cache.purchase_orders.map(o=>({id:String(o.id||''),orderNo:String(o.order_no||''),date:String(o.order_date||''),supplier:String(o.supplier_name||''),quantity:amount(o.total_qty),status:String(o.status||''),contractAmount:amount(o.total_amount),expectedDate:String(o.expected_date||'')})),inventory:cache.products.map(p=>({id:String(p.id||''),sku:String(p.sku||p.msku||p.internal_code||''),model:model(p),color:String(p.color||''),size:String(p.size||''),quantity:inventoryQty(p.id),unitPrice:amount(supplyPairPrice(p))}))};
   if(businessSend){const reduced={format:snapshot.format,store:snapshot.store,capturedAt:snapshot.capturedAt,orders:snapshot.orders.map(({id,orderNo,date,quantity,status,expectedDate})=>({id,orderNo,date,quantity,status,expectedDate})),inventory:snapshot.inventory.map(({id,sku,model,color,size,quantity})=>({id,sku,model,color,size,quantity}))};window.opener.postMessage({type:'business-os-supply',nonce:businessNonce,snapshot:reduced},location.origin);toastMsg('已发送经营核对资料，请返回经营指挥中心');return;}
   if(send){window.opener.postMessage({type:'bsera-supply-finance-v1',nonce,snapshot},location.origin);toastMsg('已发送核对资料，请回财务系统确认');return;}
   const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='BSERA-采购库存财务核对-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toastMsg('已导出财务核对资料');
@@ -3489,14 +3495,14 @@ async function exportSupplyFinanceSnapshot(){
 window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/production-specs-v2.js?v=20261222-workbench"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261224-batchpo1"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261224-batchpo1"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261224-pairprice2"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261224-pairprice2"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi.css?v=20261207-edit-v6">
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261224-batchpo1"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-xlsx-import.js?v=20261224-plan1"></script>
 <!-- PURCHASE_CONTRACT_DEFAULT_ENTRY_V2: primary PDF actions open formal contracts; procurement list remains separate. -->
-<script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261207-unified3"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261224-pairprice2"></script>
 
 </body>
 </html>
