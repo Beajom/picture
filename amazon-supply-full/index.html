@@ -659,6 +659,8 @@ body{background:#f0f4f9}
 
 
 .modal:has(.batch-po){width:min(1180px,96vw);max-width:1180px}.batch-po-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.batch-po-bar .field{width:auto;max-width:220px}.batch-po-check{display:flex!important;align-items:center;gap:4px}.batch-po-scroll{max-height:48vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;margin:10px 0}.batch-po-scroll table{width:100%;border-collapse:collapse;white-space:nowrap;min-width:760px}.batch-po-scroll th{position:sticky;top:0;background:#f1f5f9;z-index:1}.batch-po-scroll th,.batch-po-scroll td{padding:8px;border-bottom:1px solid #e5e7eb;text-align:left}.batch-po-scroll input{width:88px;padding:7px}.batch-po-summary{position:sticky;bottom:-16px;z-index:2;background:white;border-top:1px solid #e2e8f0;padding:12px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.batch-po-summary #bpoSummary{display:grid;gap:3px}.bpo-material{padding:6px 0;border-bottom:1px solid #eee}.batch-po details{margin-top:8px}.batch-po details textarea{width:100%;margin-top:8px}
+ 
+#supplyPaymentPage{padding:0;background:transparent;border:0;box-shadow:none}.sp-work{color:#14243a}.sp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 18px}.sp-kpi{background:white;border:1px solid #e0e6ef;border-radius:12px;padding:19px 20px;display:flex;flex-direction:column;gap:9px;min-width:0}.sp-kpi span{color:#526378;font-size:13px;font-weight:600}.sp-kpi strong{font-size:clamp(19px,2vw,28px);font-variant-numeric:tabular-nums;letter-spacing:-.6px}.sp-kpi small,.sp-toolbar small{color:#697a90;font-size:12px}.sp-kpi-1 strong{color:#137553}.sp-kpi-2 strong{color:#a55c15}.sp-kpi-3 strong{color:#8d651f}.sp-sheet{background:white;border:1px solid #e0e6ef;border-radius:12px;overflow:hidden}.sp-toolbar,.sp-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;flex-wrap:wrap}.sp-toolbar h3{font-size:17px;margin:0 0 5px;color:#14243a}.sp-actions{display:flex;gap:8px}.sp-filters{justify-content:flex-start;border-top:1px solid #edf1f6;padding:12px 20px}.sp-filters input{width:230px}.sp-filters select{width:auto;min-width:126px}.sp-count{margin-left:auto;color:#697a90;font-size:12px}.sp-scroll{overflow:auto}.sp-pay-table{width:100%;min-width:1020px;border-collapse:collapse;table-layout:auto;font-size:13px;font-variant-numeric:tabular-nums}.sp-pay-table th{background:#f2f5fa;color:#506178;font-size:12px;font-weight:650;text-align:right;padding:13px 14px;white-space:nowrap}.sp-pay-table td{border-top:1px solid #edf1f6;padding:16px 14px;text-align:right;vertical-align:middle;white-space:nowrap}.sp-pay-table th:first-child,.sp-pay-table td:first-child{text-align:left;min-width:175px;white-space:normal}.sp-pay-table th:nth-last-child(-n+2),.sp-pay-table td:nth-last-child(-n+2){text-align:center}.sp-pay-table td small{display:block;color:#738297;font-size:11px;line-height:1.5;margin-top:4px}.sp-pay-table tbody tr:hover{background:#f8faff}.sp-paid{color:#137553;font-weight:600}.sp-tag{display:inline-block;font-size:11px;padding:5px 8px;border-radius:6px;background:#eff3f8;color:#536377}.sp-tag.warn{background:#fff2dc;color:#986019}.sp-tag.done{background:#e4f5ed;color:#19734d}.sp-tag.progress{background:#e8efff;color:#2856a3}.sp-foot{padding:14px 20px;color:#6b7c8f;background:#fafbfd;font-size:12px;border-top:1px solid #edf1f6}@media(max-width:850px){.sp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-kpi{padding:14px}.sp-toolbar,.sp-filters{padding:12px}} 
 </style>
 
 
@@ -885,7 +887,7 @@ function toggleMobileMenu(){const next=!document.body.classList.contains('mobile
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileMenu()});
 window.addEventListener('resize',()=>{if(window.innerWidth>800)closeMobileMenu()});
 function go(r){closeMobileMenu();route=normalizeRoute(r);location.hash=route;render()}
-window.onhashchange=()=>{route=normalizeRoute(location.hash.slice(1)||'dashboard');render()}
+window.onhashchange=()=>{const next=normalizeRoute(location.hash.slice(1)||'dashboard');if(next===route&&next==="payments")return;route=next;render()}
 let lastCloudSync=0;
 function setCloudSyncStatus(ok,message=''){
   const badge=document.getElementById('cloudDataStatus');
@@ -3547,6 +3549,6 @@ window.__supplyStartBoot=()=>supplyFastBoot();
 <!-- PURCHASE_CONTRACT_DEFAULT_ENTRY_V2: primary PDF actions open formal contracts; procurement list remains separate. -->
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261224-payments1"></script>
 
-<script src="https://beajom.github.io/picture/amazon-supply-full/assets/purchase-payments.js?v=20261224-payments1"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/assets/purchase-payments.js?v=20261224-pay-bidir2"></script>
 </body>
 </html>

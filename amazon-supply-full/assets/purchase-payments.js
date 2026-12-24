@@ -20,6 +20,7 @@ async function all(table,columns,store,sections=false){
  }
 }
 function orderTotal(o){
+ if(Object.hasOwn(o,"total_cents"))return o.total_cents==null?null:Number(o.total_cents);
  const d=o.data||{},it=d.items;
  if(!Array.isArray(it)||!it.length||it.some(x=>x.quantity==null||x.unit_price==null||!Number.isFinite(+x.quantity)||+x.quantity<=0||!Number.isFinite(+x.unit_price)||+x.unit_price<0))return null;
  if(d.currency&&!["CNY","RMB"].includes(d.currency))return null;
@@ -27,7 +28,7 @@ function orderTotal(o){
  return Number.isFinite(n)&&n>=0?cents(n):null;
 }
 function summary(o){
- const total=orderTotal(o),plan=plans.find(p=>p.order_id===o.id),rate=Number(plan?.deposit_rate??((o.data.contract_fields?.deposit_percent!==undefined&&o.data.contract_fields?.deposit_percent!==""&&Number.isFinite(Number(o.data.contract_fields.deposit_percent))&&Number(o.data.contract_fields.deposit_percent)>=0&&Number(o.data.contract_fields.deposit_percent)<=100)?o.data.contract_fields.deposit_percent:30)),pay=events.filter(p=>p.order_id===o.id);
+ const total=orderTotal(o),plan=plans.find(p=>p.order_id===o.id),rate=Number(plan?.deposit_rate??((o.data.contract_fields?.deposit_percent!=null&&o.data.contract_fields?.deposit_percent!==""&&Number.isFinite(Number(o.data.contract_fields.deposit_percent))&&Number(o.data.contract_fields.deposit_percent)>=0&&Number(o.data.contract_fields.deposit_percent)<=100)?o.data.contract_fields.deposit_percent:30)),pay=events.filter(p=>p.order_id===o.id);
  const paid=pay.reduce((a,b)=>a+cents(b.amount),0),deposit=total==null?null:Math.round(total*rate/100);
  const paidDeposit=pay.reduce((a,b)=>a+(b.kind==="定金"?cents(b.amount):(b.kind==="冲销"&&pay.find(x=>x.id===b.reversal_of)?.kind==="定金"?cents(b.amount):0)),0);
  return {total,rate,plan,pay,paid,deposit,paidDeposit,tail:total==null?null:total-deposit,remaining:total==null?null:total-paid};
@@ -40,14 +41,20 @@ function paintChips(){
   const s=summary(o);el.textContent="已登记 "+moneyC(s.paid)+" / 剩余 "+moneyC(s.remaining)+(s.plan?.verified?"":"（待核对）");
  });
 }
+let lastRead=0,ownerScope="",lastSync=0,syncFlight=null;
+const scopeKey=()=>String(window.__supplyAuthUserId||"")+":"+selectStore();
+function restore(){const k=scopeKey();if(!window.__supplyAuthUserId)return false;if(ownerScope===k&&scope===selectStore())return true;try{const c=JSON.parse(sessionStorage.getItem("sp-cache-v2:"+k)||"null");if(c){[rows,plans,events]=[c.rows,c.plans,c.events];scope=selectStore();ownerScope=k;lastRead=0;return true}}catch{}return false}
 async function readAll(force=false){
- const store=selectStore();if(!force&&loading?.store===store)return loading.promise;
+ const store=selectStore(),key=scopeKey();if(!window.__supplyAuthUserId)return false;
+ if(loading?.key===key)return loading.promise;
+ if(!force&&ownerScope===key&&Date.now()-lastRead<20000)return true;
  const serial=++request;
- const promise=(async()=>{const a=await Promise.all([all("supply_v2_business_records","id,section,data,store_id",store,true),all("supply_po_payment_plans","*",store),all("supply_po_payment_events","*",store)]);
- if(serial!==request||store!==selectStore())return false;
- [rows,plans,events]=a;scope=store;paintChips();return true;})();
- loading={store,promise};try{return await promise}finally{if(loading?.promise===promise)loading=null}
+ const promise=(async()=>{const a=check(await db.rpc("supply_payment_dashboard",{p_store:store}));if(serial!==request||key!==scopeKey())return false;
+ const changed=JSON.stringify([rows,plans,events])!==JSON.stringify([a.rows,a.plans,a.events])||ownerScope!==key;
+ rows=a.rows||[];plans=a.plans||[];events=a.events||[];scope=store;ownerScope=key;lastRead=Date.now();try{sessionStorage.setItem("sp-cache-v2:"+key,JSON.stringify({rows,plans,events}))}catch{}paintChips();return changed||true})();
+ loading={key,promise};try{return await promise}finally{if(loading?.promise===promise)loading=null}
 }
+async function refreshSync(force=false){if(syncFlight)return syncFlight;if(!force&&Date.now()-lastSync<30000)return;syncFlight=sync().then(()=>{lastSync=Date.now()}).catch(err=>{syncMessage="同步待重试："+err.message}).finally(()=>{syncFlight=null;const el=$("spPaySyncMsg");if(el)el.textContent=syncMessage});return syncFlight}
 async function sync(){
  const session=(await db.auth.getSession()).data.session;
  if(!session)throw Error("请先登录采购系统");
@@ -55,16 +62,16 @@ async function sync(){
  const d=await r.json();if(!r.ok)throw Error(d.error||"同步失败");
  confirmations=new Map((d.confirmations||[]).map(x=>[x.payment_id,x]));syncMessage="财务已接收 "+d.synced+" 笔付款/冲销记录（未自动入账）";return d;
 }
-function statusEvent(p){const x=confirmations.get(p.id);return x?.linked_tx_id?"财务已核销":(p.kind==="冲销"&&x?.reviewed_at)?"财务已复核":x?"财务待核销":"待同步/待确认";}
+function statusEvent(p){const x=confirmations.get(p.id);return x?.linked_tx_id?"财务已核销":p.finance_tx_id?"来自财务 · 已关联":(p.kind==="冲销"&&x?.reviewed_at)?"财务已复核":x?"财务待核销":"待同步/待确认";}
 function renderList(){
- const el=$("supplyPaymentPage");if(!el||scope!==selectStore())return;
- const filter=$("spPayFilter")?.value||"",type=$("spPayType")?.value||"";
- const table=rows.filter(o=>(!type||o.section===type)&&(!filter||[o.data.order_no,o.data.supplier_name].some(x=>String(x||"").toLowerCase().includes(filter.toLowerCase()))));
+ const el=$("supplyPaymentPage");if(!el||scope!==selectStore()||ownerScope!==scopeKey())return;
+ const filter=$("spPayFilter")?.value||"",type=$("spPayType")?.value||"",status=$("spPayStatus")?.value||"";
+ const table=rows.filter(o=>(!type||o.section===type)&&(!status||tag(summary(o))===status)&&(!filter||[o.data.order_no,o.data.supplier_name].some(x=>String(x||"").toLowerCase().includes(filter.toLowerCase())))).sort((a,b)=>String(b.data.order_date||"").localeCompare(String(a.data.order_date||"")));
  const summaries=rows.map(summary),known=summaries.filter(s=>s.plan?.verified&&s.total!=null);
  const total=summaries.reduce((a,s)=>a+(s.total||0),0),paid=summaries.reduce((a,s)=>a+s.paid,0),remaining=known.reduce((a,s)=>a+s.remaining,0);
- el.innerHTML='<div class="grid3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0"><div class="panel" style="padding:16px">采购合同金额<h2>'+moneyC(total)+'</h2></div><div class="panel" style="padding:16px">已登记净付款<h2>'+moneyC(paid)+'</h2></div><div class="panel" style="padding:16px">已核对剩余未付<h2>'+moneyC(remaining)+'</h2><small>另有 '+(summaries.length-known.length)+' 单历史付款待核对</small></div></div><div class="panel" style="padding:15px"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="spPayFilter" class="field" value="'+e(filter)+'" placeholder="搜索采购单、供应商" style="max-width:250px"><select id="spPayType" class="field" style="max-width:160px"><option value="">全部采购</option><option value="purchase_orders">成品采购</option><option value="material_purchase_orders">包材采购</option></select><button class="btn" id="spPaySearch">查询</button><button class="btn" id="spPaySync">同步财务 / 刷新状态</button><a class="btn" href="https://beajom.github.io/picture/amazon-finance-cloud/?v=20261224-payments#supplypayments" target="_blank" rel="noopener">打开财务系统</a></div><p class="small muted" id="spPaySyncMsg">'+e(syncMessage||"登记真实付款后同步；已接收不等于已记账。")+'</p><div style="overflow:auto"><table><thead><tr><th>采购单 / 供应商</th><th>合同金额</th><th>定金计划</th><th>尾款计划</th><th>累计已付</th><th>剩余未付*</th><th>付款状态</th><th>操作</th></tr></thead><tbody>'+table.map(o=>{const s=summary(o);return '<tr><td><b>'+e(o.data.order_no)+'</b><br><small>'+e(o.data.supplier_name||"待核对供应商")+' · '+(o.section==="purchase_orders"?"成品":"包材")+'</small></td><td>'+moneyC(s.total)+'</td><td>'+moneyC(s.deposit)+' <small>('+s.rate+'%)</small></td><td>'+moneyC(s.tail)+'</td><td>'+moneyC(s.paid)+'</td><td><b>'+moneyC(s.remaining)+'</b></td><td>'+e(tag(s))+'</td><td><button class="btn primary" data-open-pay="'+e(o.id)+'">付款管理</button></td></tr>'}).join("")+'</tbody></table></div><p class="small muted">* 未核对历史付款的订单，剩余金额仅按系统内已登记记录计算，不代表真实欠款。初始定金比例30%，可逐单修改。款项以人民币合同含运费金额计算。</p></div>';
- $("spPayType").value=type;$("spPaySearch").onclick=renderList;$("spPayType").onchange=renderList;$("spPayFilter").onkeydown=ev=>{if(ev.key==="Enter")renderList()};
- $("spPaySync").onclick=async()=>{const b=$("spPaySync");b.disabled=true;try{await readAll(true);await sync()}catch(err){syncMessage=err.message}finally{renderList()}};
+ el.innerHTML='<div class="sp-work"><div class="sp-kpis">'+[["采购合同总额",moneyC(total),rows.length+" 张采购单"],["累计已登记付款",moneyC(paid),"实际付款 · 含冲销净额"],["已核对未付",known.length?moneyC(remaining):"待核对",known.length+" 张已核对订单"],["历史待核对",String(summaries.length-known.length)+" 单","避免误把历史付款当欠款"]].map((x,i)=>'<div class="sp-kpi sp-kpi-'+i+'"><span>'+x[0]+'</span><strong>'+x[1]+'</strong><small>'+x[2]+'</small></div>').join("")+'</div><div class="sp-sheet"><div class="sp-toolbar"><div><h3>付款明细</h3><small id="spPaySyncMsg">'+e(syncMessage||"后台自动同步 · 不阻塞页面")+'</small></div><div class="sp-actions"><button class="btn" id="spPaySync">刷新同步</button><a class="btn" href="https://beajom.github.io/picture/amazon-finance-cloud/?v=pay-bidir2#supplypayments" target="_blank" rel="noopener">财务系统 ↗</a></div></div><div class="sp-filters"><input id="spPayFilter" class="field" value="'+e(filter)+'" placeholder="搜索采购单、供应商"><select id="spPayType" class="field"><option value="">全部采购</option><option value="purchase_orders">成品采购</option><option value="material_purchase_orders">包材采购</option></select><select id="spPayStatus" class="field"><option value="">全部状态</option>'+["历史付款待核对","合同金额待核对","待支付","部分付款","定金已付 · 尾款待付","已结清"].map(x=>'<option>'+x+'</option>').join("")+'</select><button class="btn" id="spPaySearch">查询</button><span class="sp-count">'+table.length+' 张订单</span></div><div class="sp-scroll"><table class="sp-pay-table"><thead><tr><th>采购单 / 供应商</th><th>合同金额</th><th>定金计划</th><th>尾款计划</th><th>累计已付</th><th>剩余未付</th><th>付款状态</th><th>操作</th></tr></thead><tbody>'+table.map(o=>{const s=summary(o),t=tag(s),cls=!s.plan?.verified?"warn":s.remaining===0?"done":s.paid>0?"progress":"neutral";return '<tr><td><b>'+e(o.data.order_no)+'</b><small>'+e(o.data.supplier_name||"待核对供应商")+' · '+(o.section==="purchase_orders"?"成品":"包材")+'</small></td><td>'+moneyC(s.total)+'</td><td>'+moneyC(s.deposit)+'<small>'+s.rate+'%</small></td><td>'+moneyC(s.tail)+'</td><td class="sp-paid">'+moneyC(s.paid)+'</td><td><b>'+ (s.plan?.verified?moneyC(s.remaining):"待核对")+'</b></td><td><span class="sp-tag '+cls+'">'+e(t)+'</span></td><td><button class="btn primary" data-open-pay="'+e(o.id)+'">管理付款</button></td></tr>'}).join("")+(table.length?"":'<tr><td colspan="8" style="text-align:center;padding:32px">没有符合条件的采购单</td></tr>')+'</tbody></table></div><div class="sp-foot">未核对历史付款的订单不计入确认欠款。定金默认为 30%，可逐单调整；金额为人民币含运费合同金额。</div></div></div>';
+ $("spPayType").value=type;$("spPayStatus").value=status;$("spPaySearch").onclick=renderList;$("spPayType").onchange=renderList;$("spPayStatus").onchange=renderList;$("spPayFilter").onkeydown=ev=>{if(ev.key==="Enter")renderList()};
+ $("spPaySync").onclick=async()=>{const b=$("spPaySync");b.disabled=true;try{await readAll(true);renderList();await refreshSync(true)}catch(err){syncMessage=err.message;const m=$("spPaySyncMsg");if(m)m.textContent=syncMessage}finally{b.disabled=false}};
  el.querySelectorAll("[data-open-pay]").forEach(b=>b.onclick=()=>open(b.dataset.openPay));
 }
 async function proof(id){
@@ -99,9 +106,12 @@ function open(id){
 }
 window.supplyPaymentsPage=async function(){
  const el=$("supplyPaymentPage");if(!el)return;
- try{if(!await readAll(true))return;renderList();if(selected){const id=selected;selected="";open(id)}try{await sync();renderList()}catch(err){syncMessage=err.message;renderList()}}catch(err){if($("supplyPaymentPage"))$("supplyPaymentPage").textContent="付款记录加载失败："+err.message;}
+ if(restore()){renderList();if(selected){const id=selected;selected="";open(id)}}
+ const before=JSON.stringify([rows,plans,events]);try{if(!await readAll(true))return;if(!$("spPayFilter")||before!==JSON.stringify([rows,plans,events]))renderList();if(selected){const id=selected;selected="";open(id)}refreshSync()}catch(err){if($("spPaySyncMsg"))$("spPaySyncMsg").textContent="云端刷新失败，当前为上次数据："+err.message;else if($("supplyPaymentPage"))$("supplyPaymentPage").textContent="付款记录加载失败："+err.message;}
 };
+const auto=()=>{if(document.visibilityState==="visible"&&$("supplyPaymentPage")&&!$("spEvent")&&document.activeElement?.id!=="spPayFilter")window.supplyPaymentsPage()};
+setInterval(auto,30000);window.addEventListener("focus",auto);window.addEventListener("online",auto);
 window.supplyPaymentOpen=function(id){selected=id;go("payments")};
-window.supplyPaymentChips=function(){readAll().catch(()=>{})};
+window.supplyPaymentChips=function(){if(restore())paintChips();readAll().catch(()=>{})};
 if(document.querySelector("#supplyPaymentPage"))window.supplyPaymentsPage();
 })();
