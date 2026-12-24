@@ -268,6 +268,26 @@ async function saveDoc(section,data,id){
  applyConfirmedDoc(section,saved,selectedShop);
  return saved;
 }
+
+// Material PO records historically store the contract lines and total, not list summary fields.
+// Derive the quantities from the actual lines; preserve explicitly stored contract amounts.
+function materialPurchaseSummary(o){
+ const items=o.items;
+ const valid=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))&&Number(v)>=0;
+ const round=v=>Math.round((v+Number.EPSILON)*100)/100;
+ if(!Array.isArray(items)||!items.length||items.some(it=>!valid(it.quantity)||!valid(it.unit_price))){
+   throw Error("包材采购单 "+(o.order_no||o.id||"")+" 明细缺失或数量/单价格式异常，请核对原始合同");
+ }
+ const total_qty=items.reduce((sum,it)=>sum+Number(it.quantity),0);
+ const received_qty=items.reduce((sum,it)=>{
+   if(it.received_qty!=null&&it.received_qty!==""&&!valid(it.received_qty))throw Error("包材采购单 "+(o.order_no||o.id||"")+" 入库数量异常");
+   return sum+Number(it.received_qty||0);
+ },0);
+ const subtotal=valid(o.subtotal)?Number(o.subtotal):round(items.reduce((sum,it)=>sum+Number(it.quantity)*Number(it.unit_price),0));
+ const shipping_fee=valid(o.shipping_fee)?Number(o.shipping_fee):0;
+ const total=valid(o.total)?Number(o.total):round(subtotal+shipping_fee);
+ return {...o,line_count:items.length,total_qty,received_qty,subtotal,shipping_fee,total,total_amount:total};
+}
 async function readDoc(section,id){
  let q=db.from("supply_v2_business_records").select("id,data").eq("section",section).eq("id",id);
  q=sharedSection(section)?q.eq("owner_id",(await user()).id):q.eq("store_id",physicalStore());
@@ -559,7 +579,7 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
 
  if(route==="/material-purchase-orders"&&method==="GET"){
    const orders=await fetchSection(store,"material_purchase_orders");
-   return {orders:orders.map(o=>({...o,line_count:o.items?.length||0}))};
+   return {orders:orders.map(materialPurchaseSummary)};
  }
  if(route==="/material-purchase-orders"&&method==="POST"){
    if(!Array.isArray(d.items)||!d.items.length)throw Error('包材采购单必须有明细');
@@ -576,7 +596,7 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
      return {files:all.filter(x=>x.order_id===id)};
    }
    if(parts.length>2)throw Error('回传合同文件内容尚未完成 Supabase 存储迁移，请在迁移验收后操作');
-   if(method==="GET")return {order:await readDoc("material_purchase_orders",id)};
+   if(method==="GET")return {order:materialPurchaseSummary(await readDoc("material_purchase_orders",id))};
    if(method==="PUT")return {order:await saveDoc("material_purchase_orders",d,id)};
    if(method==="DELETE"){
      const old=await readDoc("material_purchase_orders",id);
