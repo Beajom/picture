@@ -1,7 +1,8 @@
 /* Professional purchase contract, attached to existing Amazon Supply finished-goods POs. */
 (function(){
 'use strict';
-const VERSION='20261124-product-image-v4';
+const VERSION='20261224-a4document3';
+const CONTRACT_CSS="\n*{box-sizing:border-box}\nhtml,body{margin:0;padding:0;color:#172332;font-family:\"Microsoft YaHei\",\"PingFang SC\",\"Noto Sans CJK SC\",Arial,sans-serif;background:#edf1f6}\nbutton,input,textarea{font:inherit}\n.contract-toolbar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #dce3eb;display:flex;align-items:center;justify-content:space-between;padding:12px 20px;gap:12px;flex-wrap:wrap}\n.contract-toolbar-title strong{display:block;font-size:15px}.contract-toolbar-title small{display:block;font-size:11px;color:#64748b;margin-top:3px}\n.contract-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.contract-btn{padding:8px 11px;background:#fff;color:#263449;border:1px solid #cfd8e3;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600}.contract-btn.primary{background:#2158bd;border-color:#2158bd;color:#fff}.contract-btn:disabled{opacity:.55;cursor:wait}.contract-save-state,.contract-page-check{font-size:12px;color:#64748b}.contract-save-state.saved{color:#16764c}.contract-save-state.error,.contract-page-check.warn{color:#b42318}\n.contract-layout{display:grid;grid-template-columns:minmax(310px,380px) minmax(0,1fr);align-items:start;gap:20px;padding:20px}\n.contract-editor{background:#fff;border:1px solid #dde4ed;border-radius:8px;padding:16px;max-height:calc(100vh - 100px);position:sticky;top:80px;overflow:auto}\n.contract-editor h2{font-size:16px;margin:0 0 6px}.contract-editor p{font-size:12px;line-height:1.65;color:#64748b;margin:0 0 12px}.contract-editor h3{margin:16px 0 8px;font-size:13px;padding-top:12px;border-top:1px solid #e2e8f0}\n.contract-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.contract-edit-fields label{min-width:0;font-size:12px;color:#43536a;display:block}.contract-edit-fields .wide{grid-column:1/-1}.contract-edit-fields input:not([type=checkbox]),.contract-edit-fields textarea{display:block;width:100%;border:1px solid #cfd8e3;border-radius:4px;padding:7px;margin-top:4px;color:#162337;background:white;font-size:12px;line-height:1.5;resize:vertical}.contract-checkbox{display:flex!important;align-items:center;gap:7px}.contract-editor-note{margin-top:10px!important}\n.contract-document-wrap{min-width:0;overflow:auto;padding:0 0 24px}.contract-paper{width:210mm;min-height:297mm;background:white;color:#111;padding:11mm 12mm;margin:0 auto;box-shadow:0 3px 16px #17233220;font-family:\"Microsoft YaHei\",\"SimSun\",\"Noto Sans CJK SC\",Arial,sans-serif;font-size:10pt;line-height:1.42;overflow-wrap:anywhere}\n.contract-paper header{text-align:center;border-bottom:1.4px solid #222;padding-bottom:2.5mm;margin-bottom:3mm}.contract-company{font-size:10pt;letter-spacing:.3px}.contract-document-title{font-size:19pt;font-weight:750;letter-spacing:1.3px;margin:1.5mm 0 0;line-height:1.25}\n.contract-head{margin-bottom:2.5mm}.contract-opening{font-size:9.5pt;text-indent:2em;line-height:1.5;margin-bottom:2mm}.contract-head-meta{display:grid;grid-template-columns:1fr 1fr;gap:1mm 5mm;font-size:9.5pt}.contract-head-meta>div{display:flex;gap:1mm;min-width:0}.contract-head-meta strong{flex-shrink:0}.contract-head-meta span{min-width:0;overflow-wrap:anywhere}\n.contract-section-title{font-size:10.5pt;margin:2.5mm 0 1.5mm;line-height:1.3;break-after:avoid;page-break-after:avoid}\n.contract-line-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt;line-height:1.3;border:1px solid #555}.contract-line-table th,.contract-line-table td{border:1px solid #777;padding:1.15mm 1mm;vertical-align:middle;overflow-wrap:anywhere}.contract-line-table th{background:#f2f4f6;font-weight:700;text-align:center;font-size:8.5pt}.contract-line-table td.center{text-align:center}.contract-line-table .money{text-align:right;font-variant-numeric:tabular-nums}.contract-line-table .sku{font-size:7pt;color:#444;margin-top:.6mm;overflow-wrap:anywhere}.contract-product-image{width:12mm;height:12mm;object-fit:contain;display:block;margin:auto}.contract-product-image-missing{font-size:7.5pt;color:#555}.contract-line-table tfoot{font-weight:bold}.contract-line-table tr{break-inside:avoid;page-break-inside:avoid}\n.contract-total-row{display:flex;align-items:baseline;justify-content:space-between;gap:2mm;flex-wrap:wrap;border:1px solid #777;border-top:0;padding:1.6mm 2mm;font-size:9pt}.contract-total-row strong{font-size:10pt}.contract-uppercase-row{display:flex;justify-content:space-between;gap:2mm;flex-wrap:wrap;padding:1.6mm 0;font-size:9.5pt;border-bottom:1px solid #aaa;margin-bottom:2mm}\n.contract-clauses{font-size:9.5pt;line-height:1.44}.contract-clause{margin:0 0 1mm;break-inside:avoid;page-break-inside:avoid;white-space:pre-wrap;overflow-wrap:anywhere}.contract-clause strong{margin-right:1.2mm;font-weight:700}\n.contract-signatures{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-top:2.5mm;break-inside:avoid;page-break-inside:avoid}.party{position:relative;min-width:0;border:1px solid #777;padding:2.5mm;min-height:29mm;font-size:9pt;line-height:1.45}.party h4{font-size:10pt;margin:0 0 1.5mm;padding-bottom:1mm;border-bottom:1px solid #bbb}.contract-party-detail{display:flex;gap:1mm;margin:0 0 .6mm;min-width:0}.contract-party-detail label{flex-shrink:0;white-space:nowrap;font-weight:600}.contract-party-detail span{min-width:0;overflow-wrap:anywhere}.contract-signature-bottom{margin-top:3.5mm;min-height:9mm}.contract-stamp{position:absolute;bottom:1.5mm;right:2mm;width:29mm;height:29mm;object-fit:contain;pointer-events:none}.contract-print-note{font-size:8pt;color:#444;margin:2mm 0 0;line-height:1.4}.preview-only .contract-editor{display:none}.preview-only .contract-layout{grid-template-columns:1fr}\n@media(max-width:1050px){.contract-layout{grid-template-columns:1fr}.contract-editor{position:static;max-height:50vh}.contract-toolbar{position:relative}.contract-document-wrap{overflow:auto}.contract-paper{margin:0 auto}}\n@page{size:A4 portrait;margin:11mm 12mm}\n@media print{\n html,body{background:white!important;margin:0!important;padding:0!important;height:auto!important;overflow:visible!important}\n .contract-toolbar,.contract-editor,.contract-print-frame{display:none!important}\n .contract-layout,.contract-document-wrap{display:block!important;padding:0!important;margin:0!important;width:auto!important;overflow:visible!important}\n .contract-paper{width:auto!important;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;box-shadow:none!important;overflow:visible!important;color:#000!important}\n .contract-line-table thead{display:table-header-group}.contract-line-table tfoot{display:table-row-group}\n .contract-line-table th{background:#f2f4f6!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}\n .contract-head,.contract-total-row,.contract-uppercase-row{break-inside:avoid;page-break-inside:avoid}\n}\n";
 const fields=[
   ['contract_no','合同编号'],['contract_title','合同名称'],['sign_date','签约日期'],['sign_location','签约地点'],
   ['buyer_company','需方公司'],['buyer_address','需方地址'],['buyer_phone','需方电话'],['buyer_representative','需方代表'],
@@ -28,19 +29,24 @@ const cleanCurrency=n=>'¥'+(Number(n)||0).toLocaleString('zh-CN',{minimumFracti
 const readDate=s=>String(s||'').slice(0,10);
 const dateCN=v=>{const m=readDate(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[1]+'年'+Number(m[2])+'月'+Number(m[3])+'日':String(v||'')};
 const currencyUpper=v=>{
-  const number=Math.round((Number(v)||0)*100)/100;
-  if(number<0||!Number.isFinite(number))return '待确认';
-  const d=['零','壹','贰','叁','肆','伍','陆','柒','捌','玖'],u=['','拾','佰','仟'],big=['','万','亿','兆'];
-  const group=num=>{let result='',zero=false;for(let i=3;i>=0;i--){const n=Math.floor(num/10**i)%10;if(n){if(zero&&result)result+='零';result+=d[n]+u[i];zero=false}else if(result)zero=true}return result};
-  let int=Math.floor(number),segments=[],index=0;
-  if(!int)segments=['零'];
-  while(int>0){const n=int%10000;segments.unshift(n?group(n)+(big[index]||''):'零');int=Math.floor(int/10000);index++}
-  let result=segments.join('').replace(/零+/g,'零').replace(/零$/,'')+'元';
-  const jiao=Math.floor(Math.round(number*100)%100/10),fen=Math.round(number*100)%10;
-  if(!jiao&&!fen)return result+'整';
-  if(jiao)result+=d[jiao]+'角';else if(fen)result+='零';
-  if(fen)result+=d[fen]+'分';
-  return result;
+ const n=Math.round(Number(v)*100);
+ if(!Number.isSafeInteger(n)||n<0)return '待确认';
+ const digits='零壹贰叁肆伍陆柒捌玖',small=['','拾','佰','仟'],large=['','万','亿','兆'];
+ let integer=Math.floor(n/100), result='', groups=[], gap=false;
+ do{groups.push(integer%10000);integer=Math.floor(integer/10000)}while(integer);
+ for(let k=groups.length-1;k>=0;k--){
+  const g=groups[k];if(!g){if(result)gap=true;continue}
+  if(result&&(gap||g<1000))result+='零';gap=false;
+  let part='',zero=false;
+  for(let j=3;j>=0;j--){const d=Math.floor(g/10**j)%10;if(d){if(zero&&part)part+='零';part+=digits[d]+small[j];zero=false}else if(part)zero=true}
+  result+=part+large[k];
+ }
+ const jiao=Math.floor(n%100/10),fen=n%10;
+ result=(result||'零')+'元';
+ if(!jiao&&!fen)return result+'整';
+ if(jiao)result+=digits[jiao]+'角';else if(fen)result+='零';
+ if(fen)result+=digits[fen]+'分';
+ return result;
 };
 async function getJSON(url,options){
   // Use the store-aware Supabase API for records, never fetch Cloudflare D1 directly.
@@ -85,8 +91,9 @@ function safeProductImage(value){
   return '';
 }
 function renderContract(order,profile,f){
-  const subtotal=(order.items||[]).reduce((sum,item)=>sum+Number(item.quantity||0)*Number(item.unit_price||0),0);
-  const freight=Number(order.shipping_fee)||0,total=subtotal+freight;
+  const cents=n=>Math.round((Number(n)||0)*100+1e-7);
+  const subtotal=(order.items||[]).reduce((sum,item)=>sum+cents(Number(item.quantity||0)*Number(item.unit_price||0)),0)/100;
+  const freight=cents(order.shipping_fee)/100,total=cents(subtotal+freight)/100,totalQty=(order.items||[]).reduce((s,x)=>s+Number(x.quantity||0),0);
   const colLabel=(label,text)=>'<div class="contract-party-detail"><label>'+escapeText(label)+'</label><span>'+escapeText(text||'')+'</span></div>';
   const pair=(title,name,address,rep,phone,date,bank,account,stamp)=>
     '<div class="party"><h4>'+title+'</h4>'+
@@ -122,7 +129,7 @@ function renderContract(order,profile,f){
       '<td>'+escapeText(spec||'—')+'</td>'+
       '<td class="center">'+Number(item.quantity||0).toLocaleString('zh-CN')+' 双</td>'+
       '<td class="money">'+cleanCurrency(item.unit_price)+'</td>'+
-      '<td class="money">'+cleanCurrency(Number(item.quantity||0)*Number(item.unit_price||0))+'</td></tr>'
+      '<td class="money">'+cleanCurrency(cents(Number(item.quantity||0)*Number(item.unit_price||0))/100)+'</td></tr>'
   }).join('');
   return '<header><div class="contract-company">'+escapeText(f.buyer_company||'需方单位')+'</div>'+
     '<h1 class="contract-document-title">'+escapeText(f.contract_title||'出口产品购货合同')+'</h1></header>'+
@@ -133,11 +140,11 @@ function renderContract(order,profile,f){
     '<div><strong>签约地点：</strong><span>'+escapeText(f.sign_location||'待双方确认')+'</span></div>'+
     '<div><strong>采购单号：</strong><span>'+escapeText(order.order_no||'')+'</span></div></div></div>'+
     '<h3 class="contract-section-title">一、品名、规格、数量、金额、交货日期</h3>'+
-    '<table class="contract-line-table"><colgroup><col style="width:6%"><col style="width:10%"><col style="width:15%"><col style="width:19%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:12%"></colgroup>'+
+    '<table class="contract-line-table"><colgroup><col style="width:5%"><col style="width:10%"><col style="width:16%"><col style="width:17%"><col style="width:13%"><col style="width:12%"><col style="width:13%"><col style="width:14%"></colgroup>'+
     '<thead><tr><th>序号</th><th>图片</th><th>型号 / SKU</th><th>产品品名</th><th>颜色 / 尺码</th><th>数量（双）</th><th>未税单价（元/双）</th><th>未税金额</th></tr></thead>'+
-    '<tbody>'+items+'</tbody></table>'+
+    '<tbody>'+items+'</tbody><tfoot><tr><td colspan="5">合计（未税）</td><td class="center">'+totalQty.toLocaleString('zh-CN')+' 双</td><td></td><td class="money">'+cleanCurrency(subtotal)+'</td></tr></tfoot></table>'+
     '<div class="contract-total-row"><span>预计交货日期：'+escapeText(dateCN(order.expected_date)||'待双方确认')+'　　货款小计：'+cleanCurrency(subtotal)+'　　运费：'+cleanCurrency(freight)+'</span><strong>合计：'+cleanCurrency(total)+'</strong></div>'+
-    '<div class="contract-uppercase-row"><span>金额合计（人民币大写）：<strong>'+escapeText(currencyUpper(total))+'</strong></span><span>小写：<strong>'+cleanCurrency(total)+'</strong></span></div>'+
+    '<div class="contract-uppercase-row"><span>采购总额（人民币大写，含运费）：<strong>'+escapeText(currencyUpper(total))+'</strong></span><span>小写：<strong>'+cleanCurrency(total)+'</strong></span></div>'+
     '<div class="contract-clauses">'+clauses.map(([name,value])=>
       '<div class="contract-clause"><strong>'+escapeText(name)+'</strong><span>'+escapeText(value)+'</span></div>'
     ).join('')+'</div>'+
@@ -179,14 +186,14 @@ async function loadContract(id,windowHandle){
   if(!profile.has_stamp)fieldsValue.show_buyer_stamp=false;
   const w=windowHandle;
   if(w.closed)return;
-  const stylesheet=new URL('/professional-purchase-contract.css?v='+VERSION,location.origin).href;
-  const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="'+location.origin+'/">'+
+  // Inline the document stylesheet; GitHub Pages is hosted under /picture/, not the domain root.
+  const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="'+escapeText(location.href)+'">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeText(fieldsValue.contract_no)+' 出口产品购货合同</title>'+
-    '<link rel="stylesheet" href="'+stylesheet+'"></head><body>'+
+    '<style>'+CONTRACT_CSS+'</style></head><body>'+
     '<div class="contract-toolbar"><div class="contract-toolbar-title"><strong>出口产品购货合同 · '+escapeText(order.order_no)+'</strong>'+
-    '<small>正式合同与普通采购单 PDF 独立保存</small></div>'+
+    '<small>编辑与打印独立 · 打印仅包含正式合同</small></div>'+
     '<div class="contract-actions"><span class="contract-save-state '+(contract.saved?'saved':'')+'" id="contractSaveStatus">'+(contract.saved?'已读取云端合同':'尚未保存合同')+'</span>'+
-    '<span class="contract-page-check" id="contractPageCheck">A4 单页排版检测中…</span>'+
+    '<span class="contract-page-check" id="contractPageCheck">A4 纵向 · 自动分页</span>'+
     '<button id="contractShowPreview" class="contract-btn" type="button">只看 A4</button>'+
     '<button id="contractSave" class="contract-btn" type="button">保存到云端</button>'+
     '<button id="contractPrint" class="contract-btn primary" type="button">A4 打印 / 保存 PDF</button>'+
@@ -196,63 +203,10 @@ async function loadContract(id,windowHandle){
     '</body></html>';
   w.document.open();w.document.write(html);w.document.close();
   const doc=w.document,saveStatus=doc.getElementById('contractSaveStatus');
-  const millimeterToPx=96/25.4;
-  const minimumPrintZoom=.72;
-  const measuredPrintHeight=(zoom)=>{
-    const paper=doc.getElementById('contractPaper');
-    if(!paper)return Number.POSITIVE_INFINITY;
-    // A hidden offscreen copy uses the exact print width and padding with no
-    // min-height. Never crop original legal clauses to force one page.
-    const probe=paper.cloneNode(true);
-    probe.removeAttribute('id');
-    probe.style.setProperty('position','absolute','important');
-    probe.style.setProperty('left','-20000px','important');
-    probe.style.setProperty('top','0','important');
-    probe.style.setProperty('display','block','important');
-    probe.style.setProperty('visibility','hidden','important');
-    probe.style.setProperty('min-height','0','important');
-    probe.style.setProperty('height','auto','important');
-    probe.style.setProperty('width',(210/zoom).toFixed(3)+'mm','important');
-    probe.style.setProperty('padding',(10/zoom).toFixed(3)+'mm '+(12/zoom).toFixed(3)+'mm','important');
-    probe.style.setProperty('margin','0','important');
-    probe.style.setProperty('box-shadow','none','important');
-    probe.style.setProperty('overflow','visible','important');
-    doc.body.appendChild(probe);
-    const height=probe.getBoundingClientRect().height;
-    probe.remove();
-    return height*zoom;
-  };
-  const measurePageFit=()=>{
-    const maxHeight=294*millimeterToPx; // reserve 3mm to avoid a blank second page
-    for(let step=0;step<=28;step++){
-      const zoom=Math.max(minimumPrintZoom,Math.round((1-step*.01)*100)/100);
-      if(measuredPrintHeight(zoom)<=maxHeight){
-        doc.documentElement.style.setProperty('--contract-print-zoom',String(zoom));
-        doc.documentElement.style.setProperty('--contract-print-width',(210/zoom).toFixed(3)+'mm');
-        doc.documentElement.style.setProperty('--contract-print-padding-y',(10/zoom).toFixed(3)+'mm');
-        doc.documentElement.style.setProperty('--contract-print-padding-x',(12/zoom).toFixed(3)+'mm');
-        return {fits:true,zoom};
-      }
-    }
-    doc.documentElement.style.setProperty('--contract-print-zoom',String(minimumPrintZoom));
-    doc.documentElement.style.setProperty('--contract-print-width',(210/minimumPrintZoom).toFixed(3)+'mm');
-    doc.documentElement.style.setProperty('--contract-print-padding-y',(10/minimumPrintZoom).toFixed(3)+'mm');
-    doc.documentElement.style.setProperty('--contract-print-padding-x',(12/minimumPrintZoom).toFixed(3)+'mm');
-    return {fits:false,zoom:minimumPrintZoom};
-  };
-  let fitCheckRequested=false;
   const schedulePageCheck=()=>{
-    if(fitCheckRequested)return;
-    fitCheckRequested=true;
-    w.requestAnimationFrame(()=>{
-      fitCheckRequested=false;
-      if(w.closed)return;
-      const fit=measurePageFit(),label=doc.getElementById('contractPageCheck');
-      if(label){
-        label.textContent=fit.fits?'A4 单页适配 · '+Math.round(fit.zoom*100)+'%':'内容超出 A4 单页，请精简条款';
-        label.className='contract-page-check'+(fit.fits?'':' warn');
-      }
-    });
+    const label=doc.getElementById('contractPageCheck');
+    if(!label)return;
+    label.textContent='A4 纵向 · 内容过长自动分页';
   };
   const refresh=()=>{
     doc.getElementById('contractPaper').innerHTML=renderContract(order,profile,fieldsValue);
@@ -286,26 +240,22 @@ async function loadContract(id,windowHandle){
     if(!(await persist())){
       if(!w.confirm('合同尚未保存到云端。仍要打印当前草稿吗？'))return;
     }
-    if(doc.fonts?.ready)await doc.fonts.ready;
-    await Promise.all([...doc.images].map(img=>img.complete?Promise.resolve():new Promise(resolve=>{
-      img.addEventListener('load',resolve,{once:true});
-      img.addEventListener('error',resolve,{once:true});
-    })));
-    const failed=doc.querySelectorAll('.contract-product-image:not([data-print-ok])');
-    let broken=0;
-    failed.forEach(img=>{if(!img.naturalWidth)broken++});
-    const missing=(order.items||[]).filter(item=>!(
-      safeProductImage(item.resolved_image_url)||safeProductImage(item.image_url)||
-      safeProductImage(item.resolved_parent_image_url)||safeProductImage(item.parent_image_url))).length;
-    if((broken||missing)&&!w.confirm('本采购单有 '+(broken+missing)+' 个商品图片尚未成功加载或未上传。\n继续打印会保留占位提示。是否仍要打印？'))return;
-    const fit=measurePageFit();
-    const label=doc.getElementById('contractPageCheck');
-    if(label){
-      label.textContent=fit.fits?'A4 单页适配 · '+Math.round(fit.zoom*100)+'%':'内容过多，无法不裁切地放进一页';
-      label.className='contract-page-check'+(fit.fits?'':' warn');
-    }
-    if(!fit.fits && !w.confirm('当前合同的商品行数或条款较多，无法在清晰可读的前提下完整放进一张 A4。\n继续打印将自动分页，不会裁切条款。是否继续？'))return;
-    w.focus();w.print();
+    // Print only the generated contract, never the editing interface.
+    const frame=doc.createElement('iframe');frame.className='contract-print-frame';
+    frame.setAttribute('title','A4 合同打印文档');
+    frame.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0;opacity:0;pointer-events:none';
+    doc.body.appendChild(frame);
+    const printDoc=frame.contentDocument,printWin=frame.contentWindow;
+    printDoc.open();printDoc.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="'+escapeText(location.href)+'"><title>'+escapeText(fieldsValue.contract_no)+' '+escapeText(fieldsValue.contract_title)+'</title><style>'+CONTRACT_CSS+'</style></head><body><article class="contract-paper">'+renderContract(order,profile,fieldsValue)+'</article></body></html>');printDoc.close();
+    const waitImages=()=>Promise.all([...printDoc.images].map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.addEventListener('load',resolve,{once:true});img.addEventListener('error',resolve,{once:true})})));
+    await Promise.race([Promise.all([printDoc.fonts?.ready||Promise.resolve(),waitImages()]),new Promise(resolve=>setTimeout(resolve,5000))]);
+    const broken=[...printDoc.querySelectorAll('.contract-product-image')].filter(img=>!img.complete||!img.naturalWidth);
+    broken.forEach(img=>{const span=printDoc.createElement('span');span.className='contract-product-image-missing';span.textContent='图片未加载';img.replaceWith(span)});
+    if(broken.length&&!w.confirm('有 '+broken.length+' 张商品图片未加载，继续打印将明确标记。是否继续？')){frame.remove();return}
+    const stamp=printDoc.querySelector('.contract-stamp');
+    if(stamp&&(!stamp.complete||!stamp.naturalWidth)){frame.remove();w.alert('公章未成功加载，请重新打开合同或取消显示公章后再打印。');return}
+    printWin.addEventListener('afterprint',()=>frame.remove(),{once:true});
+    printWin.focus();printWin.print();
   });
   doc.getElementById('contractShowPreview').addEventListener('click',()=>{
     const active=doc.body.classList.toggle('preview-only');

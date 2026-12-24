@@ -732,6 +732,30 @@ body{background:#f0f4f9}
   });
 })();
 </script>
+
+<style>
+.modal:has(.po-detail){width:min(960px,96vw);max-height:92vh;border-radius:12px}
+.modal:has(.po-detail) .modalhead{padding:13px 22px}
+.modal:has(.po-detail) .modalbody{padding:0}
+.po-detail{padding:20px 24px 0;color:#152337;font-size:13px}
+.po-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 15px;border-bottom:1px solid #dce3ed}
+.po-overline{font-size:12px;color:#64748b}.po-head h2{font-size:21px;letter-spacing:.1px;margin:3px 0 0;font-weight:650}
+.po-status{background:#e9f0fa;color:#31568c;font-size:13px;font-weight:600;padding:6px 12px;border-radius:5px}
+.po-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px;row-gap:0;padding:10px 0 12px}
+.po-field{min-width:0;display:grid;grid-template-columns:100px minmax(0,1fr);gap:8px;padding:6px 0;line-height:1.55;align-items:baseline}
+.po-field span{color:#64748b;font-size:12px}.po-field strong{font-weight:500;overflow-wrap:anywhere}.po-wide{grid-column:1/-1}
+.po-section-head{display:flex;align-items:center;justify-content:space-between;margin:9px 0;gap:8px}.po-section-head h3{font-size:15px;margin:0}.po-section-head span{color:#64748b;font-size:12px}
+.po-lines{border:1px solid #dce3ed;border-radius:6px;overflow:hidden}
+.po-lines table{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.po-lines th,.po-lines td{padding:10px 8px;border-bottom:1px solid #e7ecf2;overflow-wrap:anywhere;line-height:1.4;text-align:left;white-space:normal}
+.po-lines th{background:#f0f4f8;color:#42546c;font-size:12px;font-weight:600}
+.po-lines tbody tr:last-child td{border-bottom:0}.po-lines tfoot td{background:#f7f9fc;font-weight:650;border-top:1px solid #d9e1eb;border-bottom:0}
+.po-lines .num{text-align:right;font-variant-numeric:tabular-nums;white-space:normal}
+.po-totals{display:flex;justify-content:flex-end;gap:27px;align-items:center;padding:16px 0 18px}
+.po-totals>div{display:grid;gap:5px;text-align:right}.po-totals span{font-size:12px;color:#64748b}.po-totals b{font-size:15px;font-variant-numeric:tabular-nums}.po-totals .po-grand{padding-left:21px;border-left:1px solid #dce3ed}.po-grand b{color:#184eac;font-size:23px}
+.po-actions{position:sticky;bottom:0;background:#fff;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid #dce3ed;padding:13px 24px;margin:0 -24px}
+@media(max-width:650px){.po-detail{padding:14px 12px 0}.po-fields{grid-template-columns:1fr}.po-field{grid-template-columns:90px minmax(0,1fr)}.po-lines th,.po-lines td{padding:6px 3px;font-size:11px}.po-totals{gap:12px}.po-actions{margin:0 -12px;padding:12px}.po-grand b{font-size:18px}}
+</style>
 </head>
 <body>
 <div id="mobileNavBackdrop" onclick="closeMobileMenu()" aria-hidden="true"></div>
@@ -2459,62 +2483,52 @@ function parseCSV(raw){
 async function editPO(id){try{const o=await api('/purchase-orders/'+id);if(o.status!=='待生产')return toastMsg('仅待生产采购单可修改');openBatchPurchase([],o)}catch(e){toastMsg(e.message)}}
 // Compatibility entry for earlier shortcuts; both always open the multi-SKU form.
 function newPO(...args){return openBatchPurchase(...args)}
+
 async function viewPO(id){
-  const o=await api('/purchase-orders/'+id);
-  const shipping=Number(o.shipping_fee||0);
-  const subtotal=(o.items||[]).reduce((s,i)=>s+Number(i.quantity||0)*Number(i.unit_price||0),0);
-  const total=subtotal+shipping;
-  const rows=(o.items||[]).map((i,idx)=>'<tr><td>'+(idx+1)+'</td><td>'+esc(model(i))+'</td><td>'+esc(i.product_name||'')+'</td><td>'+esc(i.color||'')+'</td><td>'+esc(i.size||'')+'</td><td>'+Number(i.quantity||0).toLocaleString()+'</td><td>'+money(i.unit_price)+'</td><td>'+money(Number(i.quantity||0)*Number(i.unit_price||0))+'</td></tr>').join('');
-  openModal('采购单 '+esc(o.order_no),
-    '<div class="doc">'+
-      '<div class="cards" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px">'+
-        '<div class="card"><span>下单日期</span><b>'+esc(o.order_date||'')+'</b></div>'+
-        '<div class="card"><span>预计交期</span><b>'+esc(o.expected_date||'—')+'</b></div>'+
-        '<div class="card"><span>供应商</span><b>'+esc(o.supplier_name||'—')+'</b></div>'+
-        '<div class="card"><span>状态</span><b>'+esc(o.status||'')+'</b></div>'+
-      '</div>'+
-      '<div class="panel" style="padding:14px;margin-bottom:14px"><div class="grid2">'+
-        '<div><span class="muted small">付款条件</span><div><b>'+esc(o.payment_terms||'—')+'</b></div></div>'+
-        '<div><span class="muted small">供应商联系人</span><div>'+esc(o.supplier_contact||'—')+' '+esc(o.supplier_phone||'')+'</div></div>'+
-        '<div><span class="muted small">供应商地址</span><div>'+esc(o.company_address||'—')+'</div></div>'+
-        '<div><span class="muted small">收款账户</span><div>'+esc(o.account_name||'—')+' · '+esc(o.bank_name||'')+'</div></div>'+
-      '</div></div>'+
-      '<div class="table"><table><thead><tr><th>序号</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量（双）</th><th>未税单价（元/双）</th><th>金额</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-      '<div class="cards" style="grid-template-columns:repeat(3,1fr);margin-top:14px">'+
-        '<div class="card"><span>货款小计</span><b>'+money(subtotal)+'</b></div>'+
-        '<div class="card"><span>运费</span><b>'+money(shipping)+'</b></div>'+
-        '<div class="card"><span>采购总额</span><b>'+money(total)+'</b></div>'+
-      '</div>'+
-      '<div class="actions" style="margin-top:16px"><button class="btn" onclick="closeModal()">关闭</button>'+(o.status==='待生产'?'<button class="btn" onclick="editPO(\''+o.id+'\')">编辑采购单</button>':'')+'<button class="btn" onclick="previewSimplePOPDF(\''+o.id+'\')">采购清单</button><button class="btn primary" onclick="openProfessionalPurchaseContract(\''+o.id+'\')">正式购货合同 / PDF</button></div>'+
-    '</div>'
-  )
+ try{
+  const o=await api('/purchase-orders/'+id), items=Array.isArray(o.items)?o.items:[];
+  const val=x=>esc(String(x??'').trim()||'未填写'), fmt=n=>Number(n||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}),
+  qty=n=>Number(n||0).toLocaleString('zh-CN'), cents=n=>Math.round((Number(n)||0)*100+1e-7);
+  const shipping=cents(o.shipping_fee), subtotal=items.reduce((s,x)=>s+cents(Number(x.quantity)*Number(x.unit_price)),0), total=subtotal+shipping, totalQty=items.reduce((s,x)=>s+Number(x.quantity||0),0);
+  const kv=(label,v,wide=false)=>'<div class="po-field'+(wide?' po-wide':'')+'"><span>'+label+'</span><strong>'+val(v)+'</strong></div>';
+  const rows=items.map((x,idx)=>'<tr><td>'+(idx+1)+'</td><td><b>'+val(model(x))+'</b></td><td>'+val(x.product_name||x.name)+'</td><td>'+val(x.color)+'</td><td>'+val(x.size)+'</td><td class="num">'+qty(x.quantity)+'</td><td class="num">'+fmt(x.unit_price)+'</td><td class="num">'+fmt(cents(Number(x.quantity)*Number(x.unit_price))/100)+'</td></tr>').join('');
+  const status=val(o.status), bank=[o.account_name,o.bank_name,o.bank_account].filter(Boolean).join(' · ');
+  openModal('采购单详情',
+  '<article class="po-detail"><header class="po-head"><div><div class="po-overline">采购单号</div><h2>'+val(o.order_no)+'</h2></div><span class="po-status">'+status+'</span></header>'+
+  '<section class="po-fields">'+kv('供应商',o.supplier_name,true)+kv('下单日期',o.order_date)+kv('预计交期',o.expected_date)+kv('付款条件',o.payment_terms,true)+kv('供应商联系人',[o.supplier_contact,o.supplier_phone].filter(Boolean).join(' · '),true)+kv('供应商地址',o.company_address,true)+(bank?kv('收款账户',bank,true):'')+'</section>'+
+  '<div class="po-section-head"><h3>采购明细</h3><span>'+items.length+' 项 · '+qty(totalQty)+' 双 · 人民币 (CNY)</span></div>'+
+  '<div class="po-lines"><table><colgroup><col style="width:6%"><col style="width:10%"><col style="width:20%"><col style="width:10%"><col style="width:9%"><col style="width:14%"><col style="width:15%"><col style="width:16%"></colgroup><thead><tr><th>序号</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th class="num">数量 (双)</th><th class="num">未税双价</th><th class="num">未税金额</th></tr></thead><tbody>'+ (rows||'<tr><td colspan="8">无采购明细</td></tr>')+'</tbody><tfoot><tr><td colspan="5">合计</td><td class="num">'+qty(totalQty)+'</td><td></td><td class="num">'+fmt(subtotal/100)+'</td></tr></tfoot></table></div>'+
+  '<section class="po-totals"><div><span>货款小计（未税）</span><b>¥'+fmt(subtotal/100)+'</b></div><div><span>运费</span><b>¥'+fmt(shipping/100)+'</b></div><div class="po-grand"><span>采购总额</span><b>¥'+fmt(total/100)+'</b></div></section>'+
+  '<footer class="po-actions"><button class="btn" onclick="closeModal()">关闭</button>'+(o.status==='待生产'?'<button class="btn" onclick="editPO(\''+esc(o.id)+'\')">编辑采购单</button>':'')+'<button class="btn" onclick="previewSimplePOPDF(\''+esc(o.id)+'\')">打印采购清单</button><button class="btn primary" onclick="openProfessionalPurchaseContract(\''+esc(o.id)+'\')">正式购货合同 / PDF</button></footer></article>');
+ }catch(e){toastMsg('读取采购单失败：'+e.message)}
 }
 function previewSimplePOPDF(id){
   const w=window.open('','_blank','width=1180,height=900');
   if(!w){toastMsg('浏览器阻止了预览窗口，请允许弹窗');return}
   w.document.write('<p style="font-family:Arial;padding:24px">正在生成采购单 PDF 预览...</p>');
   api('/purchase-orders/'+id).then(o=>{
-    const shipping=Number(o.shipping_fee||0);
-    const subtotal=(o.items||[]).reduce((s,i)=>s+Number(i.quantity||0)*Number(i.unit_price||0),0);
-    const total=subtotal+shipping;
+    const cents=n=>Math.round((Number(n)||0)*100+1e-7);
+    const shipping=cents(o.shipping_fee)/100;
+    const subtotal=(o.items||[]).reduce((s,i)=>s+cents(Number(i.quantity||0)*Number(i.unit_price||0)),0)/100;
+    const total=cents(subtotal+shipping)/100;
     const totalQty=(o.items||[]).reduce((s,i)=>s+Number(i.quantity||0),0);
     const rows=(o.items||[]).map((i,idx)=>{
       let img='';
       try{img=(i.image_url||i.parent_image_url)?new URL(i.image_url||i.parent_image_url,location.origin).href:''}catch(e){img=''}
       const imgHtml=img?'<img src="'+esc(img)+'" alt="产品图片" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="img-fallback" style="display:none">无图</div>':'<div class="img-fallback">无图</div>';
-      const amount=Number(i.quantity||0)*Number(i.unit_price||0);
+      const amount=cents(Number(i.quantity||0)*Number(i.unit_price||0))/100;
       return '<tr><td class="seq">'+(idx+1)+'</td><td class="img-cell">'+imgHtml+'</td><td>'+esc(model(i))+'</td><td>'+esc(i.product_name||'')+'</td><td>'+esc(i.color||'')+'</td><td>'+esc(i.size||'')+'</td><td>'+Number(i.quantity||0).toLocaleString()+'</td><td>'+money(i.unit_price)+'</td><td><b>'+money(amount)+'</b></td></tr>'
     }).join('');
     const html='<!doctype html><html><head><meta charset="utf-8"><title>采购单 '+esc(o.order_no||'')+' - PDF预览</title><style>'+
-      '*{box-sizing:border-box}body{font-family:Arial,"Microsoft YaHei",sans-serif;color:#111827;margin:0;background:#eef1f5;font-size:12px}.toolbar{position:sticky;top:0;z-index:20;height:62px;background:#fff;border-bottom:1px solid #d1d5db;display:flex;align-items:center;justify-content:space-between;padding:0 22px;box-shadow:0 2px 10px rgba(0,0,0,.05)}.toolbar .title{font-size:16px;font-weight:700}.toolbar .hint{font-size:12px;color:#6b7280;margin-left:10px}.toolbar button{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:9px 16px;cursor:pointer;font-size:13px;margin-left:8px}.toolbar button.primary{background:#2563eb;color:#fff;border-color:#2563eb}.canvas{padding:28px;min-height:calc(100vh - 62px);display:flex;justify-content:center;align-items:flex-start}.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 8px 28px rgba(15,23,42,.18);padding:12mm}.head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111827;padding-bottom:12px;margin-bottom:16px}.head h1{margin:0;font-size:26px}.brand{font-weight:700;font-size:16px}.meta{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 28px;margin-bottom:14px}.meta div{display:flex;justify-content:space-between;border-bottom:1px solid #e5e7eb;padding:7px 0}.supplier{border:1px solid #d1d5db;padding:10px 12px;margin-bottom:14px}.supplier h3{margin:0 0 8px;font-size:14px}.supplier-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 24px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}.summary div{border:1px solid #d1d5db;padding:10px;text-align:center}.summary b{display:block;font-size:17px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #d1d5db;padding:6px;text-align:left;vertical-align:middle}th{background:#f3f4f6;white-space:nowrap}.seq{width:34px;text-align:center}.img-cell{width:58px;text-align:center}.img-cell img{width:46px;height:46px;object-fit:contain;border:1px solid #e5e7eb;border-radius:5px;background:#fff;display:block;margin:auto}.img-fallback{width:46px;height:46px;border:1px dashed #cbd5e1;border-radius:5px;display:flex;align-items:center;justify-content:center;color:#94a3b8;background:#f8fafc;margin:auto;font-size:10px}.terms{border:1px solid #d1d5db;margin-top:14px;padding:10px 12px}.foot{margin-top:34px;display:flex;justify-content:space-between}.sign{width:42%;border-top:1px solid #9ca3af;padding-top:8px;margin-top:30px}@page{size:A4;margin:0}@media print{body{background:#fff}.toolbar{display:none}.canvas{padding:0}.page{width:210mm;min-height:297mm;box-shadow:none;margin:0;padding:12mm}.img-cell img{print-color-adjust:exact;-webkit-print-color-adjust:exact}}'+
+      '*{box-sizing:border-box}body{font-family:Arial,"Microsoft YaHei",sans-serif;color:#111827;margin:0;background:#eef1f5;font-size:12px}.toolbar{position:sticky;top:0;z-index:20;height:62px;background:#fff;border-bottom:1px solid #d1d5db;display:flex;align-items:center;justify-content:space-between;padding:0 22px;box-shadow:0 2px 10px rgba(0,0,0,.05)}.toolbar .title{font-size:16px;font-weight:700}.toolbar .hint{font-size:12px;color:#6b7280;margin-left:10px}.toolbar button{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:9px 16px;cursor:pointer;font-size:13px;margin-left:8px}.toolbar button.primary{background:#2563eb;color:#fff;border-color:#2563eb}.canvas{padding:28px;min-height:calc(100vh - 62px);display:flex;justify-content:center;align-items:flex-start}.page{width:210mm;min-height:297mm;background:#fff;box-shadow:0 8px 28px rgba(15,23,42,.18);padding:12mm}.head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111827;padding-bottom:12px;margin-bottom:16px}.head h1{margin:0;font-size:26px}.brand{font-weight:700;font-size:16px}.meta{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 28px;margin-bottom:14px}.meta div{display:flex;justify-content:space-between;border-bottom:1px solid #e5e7eb;padding:7px 0}.supplier{border:1px solid #d1d5db;padding:10px 12px;margin-bottom:14px}.supplier h3{margin:0 0 8px;font-size:14px}.supplier-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 24px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}.summary div{border:1px solid #d1d5db;padding:10px;text-align:center}.summary b{display:block;font-size:17px;margin-top:4px}table{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:10px}th,td{border:1px solid #d1d5db;padding:6px;text-align:left;vertical-align:middle}th{background:#f3f4f6;white-space:normal}td{overflow-wrap:anywhere}td:nth-last-child(-n+3),th:nth-last-child(-n+3){text-align:right;font-variant-numeric:tabular-nums}.seq{width:34px;text-align:center}.img-cell{width:58px;text-align:center}.img-cell img{width:46px;height:46px;object-fit:contain;border:1px solid #e5e7eb;border-radius:5px;background:#fff;display:block;margin:auto}.img-fallback{width:46px;height:46px;border:1px dashed #cbd5e1;border-radius:5px;display:flex;align-items:center;justify-content:center;color:#94a3b8;background:#f8fafc;margin:auto;font-size:10px}.terms{border:1px solid #d1d5db;margin-top:14px;padding:10px 12px}.foot{margin-top:34px;display:flex;justify-content:space-between}.sign{width:42%;border-top:1px solid #9ca3af;padding-top:8px;margin-top:30px}@page{size:A4 portrait;margin:12mm}@media print{html,body{background:#fff;margin:0;padding:0}.toolbar{display:none!important}.canvas{display:block;padding:0;min-height:0}.page{width:auto;min-height:0;box-shadow:none;margin:0;padding:0}.page thead{display:table-header-group}.page tr,.summary,.terms,.foot,.supplier{break-inside:avoid;page-break-inside:avoid}.img-cell img{print-color-adjust:exact;-webkit-print-color-adjust:exact}}'+
       '</style></head><body>'+
       '<div class="toolbar"><div><span class="title">PDF 预览 · 采购单</span><span class="hint">确认内容后再打印或保存为 PDF</span></div><div><button onclick="window.close()">关闭</button><button class="primary" onclick="window.print()">打印 / 保存为 PDF</button></div></div>'+
       '<div class="canvas"><div class="page">'+
         '<div class="head"><div><div class="brand">Amazon Supply</div><h1>采购单</h1></div><div>单号：<b>'+esc(o.order_no||'')+'</b></div></div>'+
         '<div class="meta"><div><span>下单日期</span><b>'+esc(o.order_date||'')+'</b></div><div><span>预计交期</span><b>'+esc(o.expected_date||'—')+'</b></div><div><span>状态</span><b>'+esc(o.status||'')+'</b></div><div><span>付款条件</span><b>'+esc(o.payment_terms||'—')+'</b></div></div>'+
         '<div class="supplier"><h3>供应商信息</h3><div class="supplier-grid"><div>供应商：<b>'+esc(o.supplier_name||'—')+'</b></div><div>联系人：'+esc(o.supplier_contact||'—')+' '+esc(o.supplier_phone||'')+'</div><div>地址：'+esc(o.company_address||'—')+'</div><div>网址：'+esc(o.supplier_website||'—')+'</div><div>收款人：'+esc(o.account_name||'—')+'</div><div>开户行：'+esc(o.bank_name||'—')+'</div><div>银行账户：'+esc(o.bank_account||'—')+'</div><div>账户类型：'+esc(o.bank_type||'—')+'</div></div></div>'+
-        '<table><thead><tr><th>序号</th><th>图片</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量（双）</th><th>未税单价（元/双）</th><th>金额</th></tr></thead><tbody>'+rows+'</tbody></table>'+
-        '<div class="summary"><div>总数量<b>'+totalQty.toLocaleString()+'</b></div><div>货款小计<b>'+money(subtotal)+'</b></div><div>运费<b>'+money(shipping)+'</b></div><div>采购总额<b>'+money(total)+'</b></div></div>'+
+        '<table><colgroup><col style="width:5%"><col style="width:10%"><col style="width:9%"><col style="width:17%"><col style="width:10%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col style="width:15%"></colgroup><thead><tr><th>序号</th><th>图片</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量（双）</th><th>未税双价</th><th>未税金额</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+        '<div class="summary"><div>总数量<b>'+totalQty.toLocaleString()+' 双</b></div><div>货款小计<b>'+money(subtotal)+'</b></div><div>运费<b>'+money(shipping)+'</b></div><div>采购总额<b>'+money(total)+'</b></div></div>'+
         '<div class="terms"><b>付款条件：</b>'+esc(o.payment_terms||'—')+'</div>'+
         '<div class="foot"><div class="sign">采购方确认：</div><div class="sign">供应商确认：</div></div>'+
       '</div></div></body></html>';
@@ -3502,7 +3516,7 @@ window.__supplyStartBoot=()=>supplyFastBoot();
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261224-batchpo1"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-xlsx-import.js?v=20261224-plan1"></script>
 <!-- PURCHASE_CONTRACT_DEFAULT_ENTRY_V2: primary PDF actions open formal contracts; procurement list remains separate. -->
-<script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261224-pairprice2"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261224-a4document3"></script>
 
 </body>
 </html>
