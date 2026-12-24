@@ -427,9 +427,15 @@ async function docHandler(path,method,d){
  if(method==="GET")return id?readDoc(section,id):fetchSection(physicalStore(),section);
  if(method==="DELETE"){
   if(section==="purchase_orders"){
-   const order=await readDoc(section,id);
-   if(order.status==="已入库")throw Error("已入库采购单不能删除");
-   // Do not silently reverse inventory; only unreceived orders can be removed.
+   const selectedShop=current(),store=physicalStore(selectedShop);
+   const result=check(await db.rpc("supply_v2_delete_purchase_and_archive",{p_store:store,p_order:id}));
+   if(!result?.ok||result.id!==id)throw Error("采购单删除结果未确认，请刷新核对");
+   if(current()===selectedShop){
+     cache.purchase_orders=cache.purchase_orders.filter(x=>x.id!==id);
+     for(const record of result.production_orders||[])applyConfirmedDoc("production_orders",record,selectedShop);
+     window.__supplyWorkspacePersistCurrentSnapshot?.();
+   }
+   return result;
   }
   return removeDoc(section,id);
  }

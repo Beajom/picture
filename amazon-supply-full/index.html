@@ -1345,14 +1345,35 @@ function productionMaterialHTML(o){
   const detail=rows.map(x=>'<div style="white-space:nowrap"><b>'+Number(x.consumed||0).toLocaleString()+'</b> '+esc(x.unit||'个')+' <span class="small muted">'+esc(x.name||x.material_code||'耗材')+'</span></div>').join('');
   return (units.length===1&&rows.length>1?'<div style="margin-bottom:3px"><b>合计 '+total.toLocaleString()+' '+esc(units[0])+'</b></div>':'')+detail
 }
+let showArchivedProduction=false;
+function productionPurchase(o){
+ const all=cache.purchase_orders||[];
+ if(o.purchase_order_id)return all.find(p=>String(p.id)===String(o.purchase_order_id));
+ if(o.purchase_order_no){const matches=all.filter(p=>String(p.order_no)===String(o.purchase_order_no));if(matches.length===1)return matches[0]}
+ return null;
+}
+function productionHasReceipt(o){return ['已入库','部分入库'].includes(o.status)||!!o.inbound_at||Number(o.received_qty||0)>0}
+function productionArchived(o){
+ if(o.status==='已取消')return true;
+ // Preserve physical receipt history; detached unreceived production is not an actionable task.
+ if(productionHasReceipt(o))return false;
+ const po=productionPurchase(o);
+ return !po||['已取消','已入库'].includes(po.status);
+}
+function productionActive(o){return !productionArchived(o)&&!productionHasReceipt(o)}
+function toggleArchivedProduction(){showArchivedProduction=!showArchivedProduction;render()}
 function productionTableHTML(){
-  const rows=cache.production_orders||[];
-  if(!rows.length)return '<div class="panel"><div class="empty">暂无生产单</div></div>';
-  return '<div class="panel table"><table><thead><tr><th>生产单</th><th>采购单</th><th>供应商</th><th>数量</th><th>计划完成</th><th>生产完成剩余时间</th><th>预计耗材消耗</th><th>状态</th><th>操作</th></tr></thead><tbody>'+rows.map(o=>{
-    const left=productionDaysRemaining(o);
-    const tone=left.tone==='late'?'color:#b42318;font-weight:700':left.tone==='warn'?'color:#b54708;font-weight:700':left.tone==='done'?'color:#067647;font-weight:700':'';
-    return '<tr><td>'+esc(o.production_no||'')+'</td><td>'+esc(o.purchase_order_no||'')+'</td><td>'+esc(o.supplier_name||'')+'</td><td>'+Number(o.total_qty||o.quantity||0).toLocaleString()+'</td><td>'+esc(o.planned_finish_date||o.expected_date||'-')+'</td><td><span style="'+tone+'">'+esc(left.text)+'</span></td><td>'+productionMaterialHTML(o)+'</td><td>'+esc(o.status||'')+'</td><td><button class="link" onclick="advanceProduction(\''+o.id+'\')">推进状态</button></td></tr>'
-  }).join('')+'</tbody></table></div>'
+ const all=cache.production_orders||[],archived=all.filter(productionArchived),rows=showArchivedProduction?archived:all.filter(o=>!productionArchived(o));
+ const controls='<div class="row" style="justify-content:space-between;gap:12px;margin:0 0 12px"><span class="small muted">'+(showArchivedProduction?'已取消 / 关联异常记录（仅供追溯，不计待入库）':'正常生产单与已入库历史 · '+rows.length+' 条')+'</span><button class="btn" onclick="toggleArchivedProduction()">'+(showArchivedProduction?'返回正常生产进度':'查看已取消 / 异常 ('+archived.length+')')+'</button></div>';
+ if(!rows.length)return controls+'<div class="panel"><div class="empty">'+(showArchivedProduction?'暂无已取消或异常生产单':'暂无生产单')+'</div></div>';
+ return controls+'<div class="panel table"><table><thead><tr><th>生产单</th><th>采购单</th><th>供应商</th><th>数量（双）</th><th>计划完成</th><th>生产完成剩余时间</th><th>预计耗材消耗</th><th>状态</th><th>操作</th></tr></thead><tbody>'+rows.map(o=>{
+   const archivedRow=productionArchived(o),received=productionHasReceipt(o),po=productionPurchase(o),left=productionDaysRemaining(o);
+   const tone=left.tone==='late'?'color:#b42318;font-weight:700':left.tone==='warn'?'color:#b54708;font-weight:700':left.tone==='done'?'color:#067647;font-weight:700':'';
+   const status=archivedRow?(o.status==='已取消'?'已取消':'关联异常'):o.status;
+   const reason=o.cancel_reason||(!po?'原采购单不存在':'原采购单已关闭');
+   const action=archivedRow?'<span class="muted small" title="'+esc(reason)+'">'+esc(reason)+'</span>':received?'<span class="muted small">历史记录</span>':!o.purchase_order_id?'<span class="muted small">需核对关联</span>':'<button class="link" onclick="advanceProduction(\''+esc(o.id)+'\')">推进状态</button>';
+   return '<tr><td>'+esc(o.production_no||'')+'</td><td>'+esc(o.purchase_order_no||po?.order_no||'—')+'</td><td>'+esc(o.supplier_name||'—')+'</td><td>'+Number(o.total_qty||o.quantity||0).toLocaleString()+'</td><td>'+esc(o.planned_finish_date||o.expected_date||'-')+'</td><td>'+(archivedRow?'—':'<span style="'+tone+'">'+esc(left.text)+'</span>')+'</td><td>'+(archivedRow?'不计入':productionMaterialHTML(o))+'</td><td>'+esc(status||'')+'</td><td>'+action+'</td></tr>'
+ }).join('')+'</tbody></table></div>'
 }
 let imageMigrationRunning=false;
 function smartImg(src,cls='thumb',style='',loading='lazy'){
@@ -1457,8 +1478,8 @@ function dashboardStockChart(models,sum,bars){
 function renderDashboardHome(){
   const sum=cache.inventory.reduce((v,x)=>v+Number(x.available_qty||0),0),low=lowStockRows();
   const po=cache.purchase_orders.filter(x=>!['已入库','已取消'].includes(x.status));
-  const prod=cache.production_orders.filter(x=>!['已入库','已取消'].includes(x.status));
-  const ready=cache.production_orders.filter(x=>x.status==='生产完成');
+  const prod=cache.production_orders.filter(productionActive);
+  const ready=cache.production_orders.filter(x=>productionActive(x)&&x.status==='生产完成');
   const costKnown=cache.products.filter(x=>Number(x.untaxed_price||0)>0).length;
   const synced=lastCloudSync?new Date(lastCloudSync).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}):'等待同步';
   const tasks=[];
@@ -1541,7 +1562,7 @@ inventory(){
   const groups=allGroups.map(g=>({...g,displayRows:showHidden?g.rows:g.rows.filter(p=>!isProductHidden(p))})).filter(g=>g.displayRows.length);
   const hiddenBtn=hiddenVariants?'<button class="btn" onclick="toggleHiddenInventoryVariants()">'+(showHidden?'隐藏已停用变体':'显示已隐藏变体')+' ('+hiddenVariants+')</button>':'';
   return '<div class="title"><div><h1>库存中心</h1><p>按型号 → 颜色 → 尺码管理库存。停用/隐藏只影响页面展示和低库存预警，不会修改任何库存数量。</p></div><div class="row" style="gap:8px"><button class="btn" onclick="exportSupplyFinanceSnapshot()">导出财务核对数据</button><button class="btn" onclick="collapseAllInventory()">全部收起</button><button class="btn" onclick="expandAllInventory()">全部展开</button><button class="btn primary" onclick="adjustStock()">＋ 库存调整</button></div></div>'+
-    '<div class="cards">'+card('库存总双数',cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0),'inventory')+inventoryValueCardHTML()+card('父体 / 型号',allGroups.length,'inventory')+lowStockCardHTML()+card('库存流水',cache.ledger.length,'ledger')+card('待入库',cache.production_orders.filter(x=>x.status==='生产完成').length,'production')+'</div>'+
+    '<div class="cards">'+card('库存总双数',cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0),'inventory')+inventoryValueCardHTML()+card('父体 / 型号',allGroups.length,'inventory')+lowStockCardHTML()+card('库存流水',cache.ledger.length,'ledger')+card('待入库',cache.production_orders.filter(x=>productionActive(x)&&x.status==='生产完成').length,'production')+'</div>'+
     '<div class="inventory-visibility-toolbar"><div><b>⚙ 变体显示管理</b><div class="hint">停产或暂不销售的颜色可隐藏，不改变SKU和库存数据。点击右侧按钮可随时恢复。</div></div><div class="row" style="gap:8px"><button class="btn primary" type="button" onclick="openInventoryVisibilityManager()">管理隐藏变体</button>'+hiddenBtn+'</div></div>'+
     groups.map(g=>{
       const colors={};g.displayRows.forEach(p=>(colors[p.color]??=[]).push(p));
@@ -2539,13 +2560,15 @@ function previewSimplePOPDF(id){
   }).catch(e=>{w.document.body.innerHTML='<p style="font-family:Arial;padding:24px">生成失败：'+esc(e.message)+'</p>'})
 }
 async function delPO(id){
- if(!confirm('删除采购单？已入库的采购单不能删除，历史流水应保留。'))return;
+ if(!confirm('删除采购单？关联未入库生产单将自动归档，不再计入生产和待入库。若工厂已经接单，请先与工厂确认取消；已入库采购单不能删除。'))return;
  try{
-   await api('/purchase-orders/'+id,{method:'DELETE'});
-   render();toastMsg('采购单删除成功');
+   const result=await api('/purchase-orders/'+id,{method:'DELETE'});
+   render();toastMsg('采购单已删除，关联生产单已归档'+(result?.production_orders?.length?'（'+result.production_orders.length+' 条）':''));
  }catch(err){toastMsg('采购单删除失败：'+err.message)}
 }
 async function advanceProduction(id){
+  const task=cache.production_orders.find(x=>x.id===id);if(!task||!productionActive(task)||!task.purchase_order_id)return toastMsg('采购单已关闭、关联异常或已入库，不能推进');
+  try{
   const r=await api('/production-orders/'+id+'/advance',{method:'POST'});
   if(r.status==='已入库'){
     const used=r.material_consumptions||[];
@@ -2559,6 +2582,7 @@ async function advanceProduction(id){
   }
   render();
   if(r.needs_inventory_refresh)toastMsg('入库成功，库存需要点击刷新核对');
+  }catch(e){toastMsg('推进失败：'+e.message)}
 }
 function outboundModels(){return [...new Set(cache.products.map(p=>model(p)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}))}
 function outboundRowsByModel(m){return cache.products.filter(p=>model(p)===m)}
@@ -3513,7 +3537,7 @@ window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/production-specs-v2.js?v=20261222-workbench"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261224-pairprice2"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261224-pairprice2"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261224-productionarchive1"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi.css?v=20261207-edit-v6">
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261224-batchpo1"></script>
