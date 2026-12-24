@@ -2196,7 +2196,7 @@ async function toggleSampleArchive(btn){
  catch(err){toastMsg('操作失败：'+err.message);btn.disabled=false}
 }
 
-async function editSupplier(id){const s=cache.suppliers.find(x=>x.id===id)||{};openModal(id?'编辑供应商':'新增供应商','<form id="f" class="form"><label>公司名称<input class="field" name="company_name" value="'+esc(s.company_name||'')+'" required></label><label>网址<input class="field" name="website" value="'+esc(s.website||'')+'"></label><label class="full">公司地址<input class="field" name="company_address" value="'+esc(s.company_address||'')+'"></label><label>联系人<input class="field" name="contact_name" value="'+esc(s.contact_name||'')+'"></label><label>电话<input class="field" name="phone" value="'+esc(s.phone||'')+'"></label><label>银行账户类型<select class="field" name="bank_type"><option>公户</option><option>私户</option></select></label><label>收款人<input class="field" name="account_name" value="'+esc(s.account_name||'')+'"></label><label>收款银行<input class="field" name="bank_name" value="'+esc(s.bank_name||'')+'"></label><label>银行账户<input class="field" name="bank_account" value="'+esc(s.bank_account||'')+'"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{
+async function editSupplier(id){const s=cache.suppliers.find(x=>x.id===id)||{};openModal(id?'编辑供应商':'新增供应商','<form id="f" class="form"><label>公司名称<input class="field" name="company_name" value="'+esc(s.company_name||'')+'" required></label><label>网址<input class="field" name="website" value="'+esc(s.website||'')+'"></label><label>邮箱<input class="field" name="email" value="'+esc(s.email||'')+'"></label><label>传真<input class="field" name="fax" value="'+esc(s.fax||'')+'"></label><label class="full">公司地址<input class="field" name="company_address" value="'+esc(s.company_address||'')+'"></label><label>联系人<input class="field" name="contact_name" value="'+esc(s.contact_name||'')+'"></label><label>电话<input class="field" name="phone" value="'+esc(s.phone||'')+'"></label><label>银行账户类型<select class="field" name="bank_type"><option value="">请选择</option><option '+(s.bank_type==='公户'?'selected':'')+'>公户</option><option '+(s.bank_type==='私户'?'selected':'')+'>私户</option></select></label><label>收款人<input class="field" name="account_name" value="'+esc(s.account_name||'')+'"></label><label>收款银行<input class="field" name="bank_name" value="'+esc(s.bank_name||'')+'"></label><label>银行账户<input class="field" name="bank_account" value="'+esc(s.bank_account||'')+'"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{
  e.preventDefault();
  const form=e.currentTarget,button=form.querySelector('button.primary');
  if(button.disabled)return;
@@ -2487,15 +2487,16 @@ function newPO(...args){return openBatchPurchase(...args)}
 async function viewPO(id){
  try{
   const o=await api('/purchase-orders/'+id), items=Array.isArray(o.items)?o.items:[];
+  const vendor=o.supplier_id?await api('/suppliers/'+o.supplier_id).catch(()=>({})):{};
   const val=x=>esc(String(x??'').trim()||'未填写'), fmt=n=>Number(n||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}),
   qty=n=>Number(n||0).toLocaleString('zh-CN'), cents=n=>Math.round((Number(n)||0)*100+1e-7);
   const shipping=cents(o.shipping_fee), subtotal=items.reduce((s,x)=>s+cents(Number(x.quantity)*Number(x.unit_price)),0), total=subtotal+shipping, totalQty=items.reduce((s,x)=>s+Number(x.quantity||0),0);
   const kv=(label,v,wide=false)=>'<div class="po-field'+(wide?' po-wide':'')+'"><span>'+label+'</span><strong>'+val(v)+'</strong></div>';
   const rows=items.map((x,idx)=>'<tr><td>'+(idx+1)+'</td><td><b>'+val(model(x))+'</b></td><td>'+val(x.product_name||x.name)+'</td><td>'+val(x.color)+'</td><td>'+val(x.size)+'</td><td class="num">'+qty(x.quantity)+'</td><td class="num">'+fmt(x.unit_price)+'</td><td class="num">'+fmt(cents(Number(x.quantity)*Number(x.unit_price))/100)+'</td></tr>').join('');
-  const status=val(o.status), bank=[o.account_name,o.bank_name,o.bank_account].filter(Boolean).join(' · ');
+  const status=val(o.status);
   openModal('采购单详情',
   '<article class="po-detail"><header class="po-head"><div><div class="po-overline">采购单号</div><h2>'+val(o.order_no)+'</h2></div><span class="po-status">'+status+'</span></header>'+
-  '<section class="po-fields">'+kv('供应商',o.supplier_name,true)+kv('下单日期',o.order_date)+kv('预计交期',o.expected_date)+kv('付款条件',o.payment_terms,true)+kv('供应商联系人',[o.supplier_contact,o.supplier_phone].filter(Boolean).join(' · '),true)+kv('供应商地址',o.company_address,true)+(bank?kv('收款账户',bank,true):'')+'</section>'+
+  '<section class="po-fields">'+kv('供应商',o.supplier_name,true)+kv('下单日期',o.order_date)+kv('预计交期',o.expected_date)+kv('付款条件',o.payment_terms,true)+kv('供应商联系人',[o.supplier_contact||vendor.contact_name,o.supplier_phone||vendor.phone].filter(Boolean).join(' · '),true)+kv('供应商地址',o.company_address||vendor.company_address,true) +kv('供应商网址',o.supplier_website||vendor.website,true)+kv('供应商邮箱',o.supplier_email||vendor.email,true)+kv('收款人',o.account_name||vendor.account_name)+kv('开户银行',o.bank_name||vendor.bank_name)+kv('银行账号',o.bank_account||vendor.bank_account,true)+kv('账号类型',o.bank_type||vendor.bank_type)+'</section>'+
   '<div class="po-section-head"><h3>采购明细</h3><span>'+items.length+' 项 · '+qty(totalQty)+' 双 · 人民币 (CNY)</span></div>'+
   '<div class="po-lines"><table><colgroup><col style="width:6%"><col style="width:10%"><col style="width:20%"><col style="width:10%"><col style="width:9%"><col style="width:14%"><col style="width:15%"><col style="width:16%"></colgroup><thead><tr><th>序号</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th class="num">数量 (双)</th><th class="num">未税双价</th><th class="num">未税金额</th></tr></thead><tbody>'+ (rows||'<tr><td colspan="8">无采购明细</td></tr>')+'</tbody><tfoot><tr><td colspan="5">合计</td><td class="num">'+qty(totalQty)+'</td><td></td><td class="num">'+fmt(subtotal/100)+'</td></tr></tfoot></table></div>'+
   '<section class="po-totals"><div><span>货款小计（未税）</span><b>¥'+fmt(subtotal/100)+'</b></div><div><span>运费</span><b>¥'+fmt(shipping/100)+'</b></div><div class="po-grand"><span>采购总额</span><b>¥'+fmt(total/100)+'</b></div></section>'+
@@ -2506,7 +2507,9 @@ function previewSimplePOPDF(id){
   const w=window.open('','_blank','width=1180,height=900');
   if(!w){toastMsg('浏览器阻止了预览窗口，请允许弹窗');return}
   w.document.write('<p style="font-family:Arial;padding:24px">正在生成采购单 PDF 预览...</p>');
-  api('/purchase-orders/'+id).then(o=>{
+  api('/purchase-orders/'+id).then(async o=>{
+    const vendor=o.supplier_id?await api('/suppliers/'+o.supplier_id).catch(()=>({})):{};
+    for(const [k,v] of Object.entries({supplier_website:vendor.website,supplier_email:vendor.email,supplier_contact:vendor.contact_name,supplier_phone:vendor.phone,company_address:vendor.company_address,account_name:vendor.account_name,bank_name:vendor.bank_name,bank_account:vendor.bank_account,bank_type:vendor.bank_type}))if(!o[k])o[k]=v;
     const cents=n=>Math.round((Number(n)||0)*100+1e-7);
     const shipping=cents(o.shipping_fee)/100;
     const subtotal=(o.items||[]).reduce((s,i)=>s+cents(Number(i.quantity||0)*Number(i.unit_price||0)),0)/100;
@@ -2526,7 +2529,7 @@ function previewSimplePOPDF(id){
       '<div class="canvas"><div class="page">'+
         '<div class="head"><div><div class="brand">Amazon Supply</div><h1>采购单</h1></div><div>单号：<b>'+esc(o.order_no||'')+'</b></div></div>'+
         '<div class="meta"><div><span>下单日期</span><b>'+esc(o.order_date||'')+'</b></div><div><span>预计交期</span><b>'+esc(o.expected_date||'—')+'</b></div><div><span>状态</span><b>'+esc(o.status||'')+'</b></div><div><span>付款条件</span><b>'+esc(o.payment_terms||'—')+'</b></div></div>'+
-        '<div class="supplier"><h3>供应商信息</h3><div class="supplier-grid"><div>供应商：<b>'+esc(o.supplier_name||'—')+'</b></div><div>联系人：'+esc(o.supplier_contact||'—')+' '+esc(o.supplier_phone||'')+'</div><div>地址：'+esc(o.company_address||'—')+'</div><div>网址：'+esc(o.supplier_website||'—')+'</div><div>收款人：'+esc(o.account_name||'—')+'</div><div>开户行：'+esc(o.bank_name||'—')+'</div><div>银行账户：'+esc(o.bank_account||'—')+'</div><div>账户类型：'+esc(o.bank_type||'—')+'</div></div></div>'+
+        '<div class="supplier"><h3>供应商信息</h3><div class="supplier-grid"><div>供应商：<b>'+esc(o.supplier_name||'—')+'</b></div><div>联系人：'+esc(o.supplier_contact||'—')+' '+esc(o.supplier_phone||'')+'</div><div>地址：'+esc(o.company_address||'—')+'</div><div>网址：'+esc(o.supplier_website||'—')+'</div><div>邮箱：'+esc(o.supplier_email||'—')+'</div><div>收款人：'+esc(o.account_name||'—')+'</div><div>开户行：'+esc(o.bank_name||'—')+'</div><div>银行账户：'+esc(o.bank_account||'—')+'</div><div>账户类型：'+esc(o.bank_type||'—')+'</div></div></div>'+
         '<table><colgroup><col style="width:5%"><col style="width:10%"><col style="width:9%"><col style="width:17%"><col style="width:10%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col style="width:15%"></colgroup><thead><tr><th>序号</th><th>图片</th><th>型号</th><th>商品</th><th>颜色</th><th>尺码</th><th>数量（双）</th><th>未税双价</th><th>未税金额</th></tr></thead><tbody>'+rows+'</tbody></table>'+
         '<div class="summary"><div>总数量<b>'+totalQty.toLocaleString()+' 双</b></div><div>货款小计<b>'+money(subtotal)+'</b></div><div>运费<b>'+money(shipping)+'</b></div><div>采购总额<b>'+money(total)+'</b></div></div>'+
         '<div class="terms"><b>付款条件：</b>'+esc(o.payment_terms||'—')+'</div>'+
@@ -3516,7 +3519,7 @@ window.__supplyStartBoot=()=>supplyFastBoot();
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261224-batchpo1"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-xlsx-import.js?v=20261224-plan1"></script>
 <!-- PURCHASE_CONTRACT_DEFAULT_ENTRY_V2: primary PDF actions open formal contracts; procurement list remains separate. -->
-<script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261224-a4document3"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261224-a4document4"></script>
 
 </body>
 </html>
