@@ -15,7 +15,7 @@ const fields=[
  ["name","商品名称",["商品名称","商品标题","产品名称","item-name","itemname","title","productname"]],
  ["color","颜色",["颜色","color","colorname","color-name"]],
  ["size","尺码",["尺码","size","sizename","size-name"]],
- ["untaxed_price","不含税价",["不含税价","不含税价格","不含税单价","采购单价","purchaseprice","cost"]],
+ ["untaxed_price","未税单价（元/双）",["未税单价（元/双）","未税单价(元/双)","未税双价","档案套价","不含税价","不含税价格","不含税单价","采购单价","purchaseprice","cost"]],
  ["tax_rate","税率%",["税率%","税率","taxrate"]],
  ["safety_stock","安全库存",["安全库存","safetystock"]],
  ["inventory","初始库存",["初始库存","库存","available","quantity","可售库存","库存数量"]],
@@ -105,8 +105,8 @@ function productView(){
   const title=rows[0]?.internal_code?.split("-")[0]||key;
   const photo=rows.find(x=>x.image_url)?.image_url;
   const img=photo&&/^https:\/\//i.test(photo)?'<img src="'+h(photo)+'" style="height:45px;width:45px;object-fit:contain;border-radius:7px" loading="lazy">':'<div style="width:45px;height:45px;background:#edf2f8;border-radius:7px;display:grid;place-items:center">🧦</div>';
-  let trs=rows.map(p=>'<tr><td>'+h(p.child_asin||"—")+'</td><td class="mono">'+h(p.sku)+'</td><td>'+h(p.internal_code||"—")+'</td><td>'+h(p.color||"—")+'</td><td>'+h(p.size||"—")+'</td><td>'+h(p.inventory||0)+'</td><td>'+h(p.untaxed_price==null?"—":p.untaxed_price)+'</td><td><button class="link" onclick="supplyEdit('+JSON.stringify(p.id)+')">编辑</button> '+(p.archived_at?'<button class="link" onclick="supplyArchive('+JSON.stringify(p.id)+',false)">恢复</button>':'<button class="link red" onclick="supplyArchive('+JSON.stringify(p.id)+',true)">归档</button>')+'</td></tr>').join("");
-  cards+='<div class="panel pcard" data-supply-key="'+h((key+" "+title+" "+rows.map(r=>r.sku+" "+r.child_asin).join(" ")).toLowerCase())+'" style="margin-bottom:11px"><div class="ph" onclick="supplyToggleGroup('+index+')" style="cursor:pointer"><div class="row" style="gap:12px">'+img+'<div><b style="font-size:17px">'+h(title)+'</b> <span class="supply-tag">'+rows.length+' 个子体</span><div>'+h(rows[0].name||"商品")+'</div><div class="small muted">父 ASIN / 父 SKU：'+h(key)+'</div></div></div><span class="small muted">点击展开子体</span></div><div id="supplyGroup'+index+'" hidden class="supply-table-scroll"><table class="supply-child-table"><thead><tr><th>子ASIN</th><th>SKU</th><th>内部编码</th><th>颜色</th><th>尺码</th><th>库存</th><th>不含税价</th><th>操作</th></tr></thead><tbody>'+trs+'</tbody></table></div></div>';
+  let trs=rows.map(p=>'<tr><td>'+h(p.child_asin||"—")+'</td><td class="mono">'+h(p.sku)+'</td><td>'+h(p.internal_code||"—")+'</td><td>'+h(p.color||"—")+'</td><td>'+h(p.size||"—")+'</td><td>'+h(p.inventory||0)+'</td><td>'+h(p.untaxed_price==null?"—":supplyPairPrice(p))+'</td><td><button class="link" onclick="supplyEdit('+JSON.stringify(p.id)+')">编辑</button> '+(p.archived_at?'<button class="link" onclick="supplyArchive('+JSON.stringify(p.id)+',false)">恢复</button>':'<button class="link red" onclick="supplyArchive('+JSON.stringify(p.id)+',true)">归档</button>')+'</td></tr>').join("");
+  cards+='<div class="panel pcard" data-supply-key="'+h((key+" "+title+" "+rows.map(r=>r.sku+" "+r.child_asin).join(" ")).toLowerCase())+'" style="margin-bottom:11px"><div class="ph" onclick="supplyToggleGroup('+index+')" style="cursor:pointer"><div class="row" style="gap:12px">'+img+'<div><b style="font-size:17px">'+h(title)+'</b> <span class="supply-tag">'+rows.length+' 个子体</span><div>'+h(rows[0].name||"商品")+'</div><div class="small muted">父 ASIN / 父 SKU：'+h(key)+'</div></div></div><span class="small muted">点击展开子体</span></div><div id="supplyGroup'+index+'" hidden class="supply-table-scroll"><table class="supply-child-table"><thead><tr><th>子ASIN</th><th>SKU</th><th>内部编码</th><th>颜色</th><th>尺码</th><th>库存</th><th>未税单价（元/双）</th><th>操作</th></tr></thead><tbody>'+trs+'</tbody></table></div></div>';
  }
  const search='<div class="toolbar" style="margin-bottom:12px"><input class="field" style="width:100%" placeholder="搜索父ASIN、父SKU、子ASIN、SKU、型号" oninput="supplyFilter(this.value)"></div>';
  return '<div class="title"><div><h1>商品 / ASIN</h1><p>'+h(current()?.name||"当前店铺")+' · 父体分组、子体、SKU 独立管理</p></div><div class="small muted">总 SKU '+items.filter(p=>!p.archived_at).length+' · 父体 '+groups.size+'</div></div>'+bar+
@@ -146,7 +146,7 @@ window.supplyEdit=async id=>{
  formField("子ASIN","child_asin",p.child_asin)+formField("SKU *","sku",p.sku)+
  formField("内部编码 / 型号","internal_code",p.internal_code)+formField("商品名称","name",p.name)+
  formField("颜色","color",p.color)+formField("尺码","size",p.size)+
- formField("不含税价","untaxed_price",p.untaxed_price,"number")+formField("税率%","tax_rate",p.tax_rate,"number")+
+ formField("未税单价（元/双）","untaxed_price",supplyPairPrice(p),"number")+formField("税率%","tax_rate",p.tax_rate,"number")+
  formField("安全库存","safety_stock",p.safety_stock,"number")+
  (!id?formField("初始库存","inventory",0,"number"):'<div class="small muted" style="padding:12px">已存在商品的库存不会通过编辑商品覆盖；请通过库存业务流程调整。</div>')+
  formField("图片网址（https）","image_url",p.image_url)+
@@ -157,7 +157,7 @@ window.supplyEdit=async id=>{
   e.preventDefault();let button=e.currentTarget.querySelector("button.primary");button.disabled=true;
   try{
    let fd=new FormData(e.currentTarget),data={};for(const [k] of fields){if(k==="store_name")continue;if(k==="inventory"&&id)continue;let v=String(fd.get(k)||"").trim();if(["untaxed_price","tax_rate","safety_stock","inventory"].includes(k)){const num=v===""?0:Number(v);if(!Number.isFinite(num)||num<0)throw Error(k+" 不能为负数");data[k]=num}else data[k]=v}
-   if(!data.sku)throw Error("SKU 不能为空");
+   data.untaxed_price=supplyStoredPrice(data,data.untaxed_price);if(!data.sku)throw Error("SKU 不能为空");
    if(data.tax_rate>100)throw Error("税率不得超过 100%");
    if(data.image_url&&!/^https:\/\//i.test(data.image_url))throw Error("图片网址必须 https 开头");
    const file=fd.get("imageFile");if(file&&file.size){data.image_url=await uploadImage(file,id||crypto.randomUUID())}
@@ -183,10 +183,10 @@ window.supplyArchive=async(id,archive)=>{
  try{let out=await sup.from("supply_v2_products").update({archived_at:archive?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("id",id).eq("store_id",active).select("id");if(out.error)throw out.error;if(!out.data?.length)throw Error("后台未确认成功");p.archived_at=archive?new Date().toISOString():null;render();notify(archive?"已归档，可恢复":"商品已恢复")}catch(e){notify("操作失败："+e.message)}
 };
 window.supplyDownloadTemplate=()=>{
- const cols=["店铺","父ASIN","父SKU","子ASIN","SKU","内部编码","商品名称","颜色","尺码","不含税价","税率%","安全库存","初始库存","图片网址","当前国内库存（双）"];
+ const cols=["店铺","父ASIN","父SKU","子ASIN","SKU","内部编码","商品名称","颜色","尺码","未税单价（元/双）","税率%","安全库存","初始库存","图片网址","当前国内库存（双）"];
  const shopName=active===LEGACY?"Bsera·US":current()?.name||"";
  const source=Array.isArray(cache?.products)?cache.products.filter(p=>!p.archived_at&&!Number(p.archived)):items.filter(p=>!p.archived_at);
- const rows=source.map(p=>[shopName,p.parent_asin||"",p.parent_sku||"",p.child_asin||"",p.sku||"",p.internal_code||"",p.product_name||p.name||"",p.color||"",p.size||"",p.untaxed_price??"",p.tax_rate??"",p.safety_stock??"", "",p.image_url||"",cache.inventory.find(x=>x.product_id===p.id)?.available_qty??p.inventory??""]);
+ const rows=source.map(p=>[shopName,p.parent_asin||"",p.parent_sku||"",p.child_asin||"",p.sku||"",p.internal_code||"",p.product_name||p.name||"",p.color||"",p.size||"",p.untaxed_price==null?"":supplyPairPrice(p),p.tax_rate??"",p.safety_stock??"", "",p.image_url||"",cache.inventory.find(x=>x.product_id===p.id)?.available_qty??p.inventory??""]);
  const safe=v=>{let x=String(v??"");if(/^[=+@\-]/.test(x)&&!/^[-+]?\d+(\.\d+)?$/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};
  const csv="\ufeff"+[cols,...rows].map(row=>row.map(safe).join(",")).join("\r\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
@@ -245,9 +245,15 @@ async function readFile(file){
   drawMapping();await preview();
  }catch(e){p.textContent="读取失败："+e.message;q("supplyApplyImport").disabled=true}
 }
+function selectPriceUnit(){
+ const unit=q("importPriceUnit"),title=String(headers[mapping.untaxed_price]||"");
+ unit.value=title.includes("双")?"pair":title.includes("套")?"set":"";
+ unit.disabled=mapping.untaxed_price==null||!!unit.value;
+}
 function drawMapping(){
+ selectPriceUnit();
  let html='<details><summary style="cursor:pointer;color:#275fd6">调整 Excel 表头映射</summary><div class="supply-import-grid" style="margin-top:10px">'+fields.map(([k,label])=>'<label>'+label+'<select class="field" data-k="'+k+'"><option value="">忽略此列</option>'+headers.map((title,i)=>'<option value="'+i+'" '+(mapping[k]===i?"selected":"")+'>'+h(title||"列"+(i+1))+'</option>').join("")+'</select></label>').join("")+'</div></details>';
- q("supplyImportMap").innerHTML=html;q("supplyImportMap").querySelectorAll("select").forEach(el=>el.onchange=async()=>{let k=el.dataset.k;if(el.value==="")delete mapping[k];else mapping[k]=Number(el.value);await preview()});
+ q("supplyImportMap").innerHTML=html;q("supplyImportMap").querySelectorAll("select").forEach(el=>el.onchange=async()=>{let k=el.dataset.k;if(el.value==="")delete mapping[k];else mapping[k]=Number(el.value);if(k==="untaxed_price")selectPriceUnit();await preview()});
 }
 async function preview(){
  const entries=getRows(),found=new Set(),errs=[],counts=new Map(),newStores=new Set();
@@ -263,14 +269,18 @@ async function preview(){
   if(!r.sku){errs.push("第 "+r._line+" 行 SKU 为空");continue}
   const key=(store||"new-store:"+name.toLowerCase())+"|"+r.sku.toLowerCase();if(found.has(key)){errs.push("第 "+r._line+" 行同店铺重复 SKU："+r.sku);continue}found.add(key);
   if(store===LEGACY){for(const f of ["parent_asin","internal_code","name","color","size"])if(!r[f])errs.push("第 "+r._line+" 行原店铺缺少 "+f)}
-  try{parseNumbers(r)}catch(e){errs.push(e.message)}
+  try{const d=parseNumbers(r);if(d.untaxed_price!=null){
+ if(!q('importPriceUnit').value)throw Error('价格列未标注单位，请选择元/双或元/套');
+ if(!d.internal_code)throw Error('第 '+r._line+' 行需填写内部编码以确认每套双数');
+ r.pairPreview=q('importPriceUnit').value==='pair'?d.untaxed_price:supplyPairPrice(d);
+ }}catch(e){errs.push(e.message)}
   counts.set(shop,(counts.get(shop)||0)+1);
-  if(first.length<18)first.push({shop,sku:r.sku,parent:r.parent_asin||r.parent_sku||"",child:r.child_asin||"",color:r.color||"",size:r.size||""});
+  if(first.length<18)first.push({shop,price:r.pairPreview,sku:r.sku,parent:r.parent_asin||r.parent_sku||"",child:r.child_asin||"",color:r.color||"",size:r.size||""});
  }
  previewErrors=errs;
  const parts=[...counts.entries()].map(([k,n])=>h(k)+" "+n+" 条").join("；");
  const p=q("supplyImportProgress");p.innerHTML="解析 "+entries.length+" 行｜"+(parts||"未找到有效店铺")+"｜待创建店铺 "+newStores.size+" 个"+(newStores.size?"（"+[...newStores].map(h).join("、")+"）":"")+"｜错误 "+errs.length+(errs.length?'<div class="supply-alert">'+errs.slice(0,4).map(h).join("；")+"</div>":"");
- q("supplyImportPreview").innerHTML="<table><thead><tr><th>店铺</th><th>父体</th><th>子ASIN</th><th>SKU</th><th>颜色</th><th>尺码</th></tr></thead><tbody>"+first.map(r=>"<tr><td>"+h(r.shop)+"</td><td>"+h(r.parent)+"</td><td>"+h(r.child)+"</td><td>"+h(r.sku)+"</td><td>"+h(r.color)+"</td><td>"+h(r.size)+"</td></tr>").join("")+"</tbody></table>";
+ q("supplyImportPreview").innerHTML="<table><thead><tr><th>店铺</th><th>父体</th><th>子ASIN</th><th>SKU</th><th>颜色</th><th>尺码</th><th>未税单价（元/双）</th></tr></thead><tbody>"+first.map(r=>"<tr><td>"+h(r.shop)+"</td><td>"+h(r.parent)+"</td><td>"+h(r.child)+"</td><td>"+h(r.sku)+"</td><td>"+h(r.color)+"</td><td>"+h(r.size)+"</td><td>"+h(r.price??"—")+"</td></tr>").join("")+"</tbody></table>";
  q("supplyApplyImport").disabled=!entries.length||!!errs.length;
 }
 window.supplyPreview=preview;
@@ -282,7 +292,7 @@ window.supplyOpenImport=()=>{
  '<p class="small muted" style="margin-top:10px">导入前预览全部校验结果，库存只在新增 SKU 时录入，不会覆盖已有库存。</p>'+
  '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" onclick="supplyDownloadTemplate()">下载标准模板</button><label>同店铺重复 SKU：<select class="field" id="supplyDuplicateMode"><option value="skip">跳过已有商品（推荐）</option><option value="update">更新 Supabase 商品资料（不更新库存）</option></select></label></div>'+
  '<div class="row" style="align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0"><label><input id="supplyAutoStore" type="checkbox" checked onchange="supplyPreview()"> 自动创建 Excel 中不存在的店铺</label><label>新建店铺站点 <select class="field" id="supplyNewMarketplace"><option>US</option><option>UK</option><option>DE</option><option>FR</option><option>CA</option><option>AU</option><option>JP</option><option>SA</option><option>BR</option></select></label></div>'+
- '<div id="supplyImportMap"></div><div id="supplyImportProgress" class="supply-status">尚未选择文件</div><div class="supply-imp-preview" id="supplyImportPreview"></div>'+
+ '<label>文件中的价格单位 <select id="importPriceUnit" class="field" onchange="supplyPreview()"><option value="">请选择价格单位</option><option value="pair">元/双</option><option value="set">元/套（旧模板）</option></select></label><div id="supplyImportMap"></div><div id="supplyImportProgress" class="supply-status">尚未选择文件</div><div class="supply-imp-preview" id="supplyImportPreview"></div>'+
  '<div class="actions" style="margin-top:14px"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" id="supplyApplyImport" disabled onclick="supplyApplyImport()">确认批量导入</button></div>');
  let inp=q("supplyFile"),drop=q("supplyDrop");inp.onchange=()=>readFile(inp.files[0]);
  drop.ondragover=e=>{e.preventDefault();drop.classList.add("over")};drop.ondragleave=()=>drop.classList.remove("over");
@@ -290,7 +300,7 @@ window.supplyOpenImport=()=>{
 };
 window.supplyApplyImport=async()=>{
  if(previewErrors.length||!parsed.length)return;
- let rows=getRows();
+ const importUnit=q("importPriceUnit").value;let rows=getRows();
  if(active!==LEGACY && rows.some(r=>resolveStore(r)===LEGACY)){
    notify("本表包含 Cloudflare 原店铺商品。请先切换到“Bsera·US”再执行混合店铺导入，避免错用新店铺缓存。");
    return;
@@ -327,6 +337,10 @@ window.supplyApplyImport=async()=>{
    const target=resolveStore(row),isOld=target===LEGACY,old=existing.get(target)?.get(row.sku.toLowerCase());
    try{
     let d=parseNumbers(row);
+    if(d.untaxed_price!=null){
+     if(!importUnit||!d.internal_code)throw Error("价格单位或内部编码缺失");
+     if(importUnit==="pair")d.untaxed_price=supplyStoredPrice(d,d.untaxed_price);
+    }
     if(old&&mode==="skip"){skipped++;processed++;progress();continue}
     if(old&&isOld){skipped++;processed++;progress();continue} // Existing Cloudflare records must never be overwritten by bulk import.
     if(isOld){
