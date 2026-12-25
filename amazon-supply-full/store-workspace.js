@@ -700,6 +700,11 @@ window.restoreProduct=async function(id,button){
 // Images uploaded by either shop are stored directly in the tenant's Supabase Storage folder.
 window.uploadImage=async function(file,meta={}){
  const account=await user(),store=physicalStore();
+ if(meta.type==='shade'){
+  if(meta.owner!==account.id||meta.shop!==current()||!meta.ids?.length||meta.ids.length>150)throw Error('请核对登录店铺及商品数量（最多 150 个）');
+  const live=check(await db.from('supply_v2_products').select('id,internal_code').eq('owner_id',account.id).eq('store_id',store).eq('parent_asin',meta.parent_asin).eq('color',meta.color).is('archived_at',null).in('id',meta.ids));
+  if(live.length!==meta.ids.length||live.some(x=>model(x)!==meta.model))throw Error('商品信息有变化，请刷新后重新选择');
+ }
  if(!file||!file.type?.startsWith('image/'))throw Error('请选择 JPG、PNG 或 WebP 图片');
  let optimized=await compressImageForUpload(file);
  if(optimized.size>2*1024*1024){
@@ -710,6 +715,11 @@ window.uploadImage=async function(file,meta={}){
  const result=await db.storage.from('supply-v2-images').upload(key,optimized,{contentType:optimized.type||'image/webp',upsert:false});
  check(result);
  const link=db.storage.from('supply-v2-images').getPublicUrl(key).data.publicUrl;
+ if(meta.type==='shade'){
+   if(current()!==meta.shop||window.__supplyAuthUserId!==account.id)throw Error('账号或店铺已切换');
+   const saved=check(await db.from('supply_v2_products').update({image_url:link,updated_at:new Date().toISOString()}).eq('owner_id',account.id).eq('store_id',store).eq('parent_asin',meta.parent_asin).eq('color',meta.color).is('archived_at',null).in('id',meta.ids).select('id'));
+   return {url:link,ids:saved.map(x=>x.id)};
+ }
  if(meta.type==='parent'){
    const p=await db.from('supply_v2_products').update({image_url:link,updated_at:new Date().toISOString()})
      .eq('store_id',store).eq('parent_asin',meta.parent_asin).select('id');
@@ -725,6 +735,7 @@ window.uploadImage=async function(file,meta={}){
  return {url:link,public_url:link};
 };
 window.uploadParentImage=async function(parent){
+ if(!confirm('父体换图会替换该父体下所有颜色及尺码的图片。只换一种颜色请取消，使用「同色换图」。继续吗？'))return;
  const inp=document.createElement('input');inp.type='file';inp.accept='image/jpeg,image/png,image/webp';
  inp.onchange=async()=>{
    if(!inp.files?.[0])return;
