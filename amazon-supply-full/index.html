@@ -1003,6 +1003,9 @@ async function supplyFastBoot(){
     }else if(window.__supplyWorkspaceRestoreSnapshot){
       hasSnapshot=!!window.__supplyWorkspaceRestoreSnapshot(uid,shop);
     }
+    if(hasSnapshot && (shop==='__legacy__'||shop==='1abf992f-8b73-4faa-9465-ff0b3569148f') && cache.products.some(p=>p.sku==='BS-SHEER-Natural-S'&&Number(p.untaxed_price)===10.6)&&!localStorage.getItem('pairRefresh1:'+uid)){
+      try{await load(true);localStorage.setItem('pairRefresh1:'+uid,'1');render();window.__supplyBootCompleted=true;return}catch(e){toastMsg('未能同步最新双价，请联网后点击刷新')}
+    }
     if(hasSnapshot){
       // No automatic full-cloud bootstrap on every visit. Refresh and first write validate the cloud.
       supplyCloudFresh=false;
@@ -1225,12 +1228,13 @@ function inventoryQty(pid){return Number(cache.inventory.find(x=>x.product_id===
 // Product master prices are per Amazon retail pack for these two-pair models.
 function supplyPairsPerSet(p){return ['3036','3037','1697'].includes(String(model(p)))?2:1}
 function supplyPairPrice(p){return Math.round(Number(p?.untaxed_price||0)/supplyPairsPerSet(p)*10000)/10000}
+function supplyStoredPrice(p,v){return Math.round(Number(v||0)*supplyPairsPerSet(p)*100)/100}
 function inventoryValueTotal(){
   return cache.products.reduce((sum,p)=>sum+inventoryQty(p.id)*supplyPairPrice(p),0)
 }
 function inventoryValueCardHTML(){
   const v=inventoryValueTotal();
-  return '<div class="card kpi-link" onclick="showInventoryValueBreakdown()"><span>国内库存总金额 / 库存货值</span><b style="font-size:22px">'+money(v)+'</b><div class="small muted" style="margin-top:6px">按国内双数 × 换算后的未税双价估算</div></div>'
+  return '<div class="card kpi-link" onclick="showInventoryValueBreakdown()"><span>国内库存总金额 / 库存货值</span><b style="font-size:22px">'+money(v)+'</b><div class="small muted" style="margin-top:6px">按国内双数 × 未税单价（元/双）估算</div></div>'
 }
 function showInventoryValueBreakdown(){
   const groups={};
@@ -1240,7 +1244,7 @@ function showInventoryValueBreakdown(){
     groups[m].qty+=qty;groups[m].value+=value
   });
   const rows=Object.entries(groups).sort((a,b)=>b[1].value-a[1].value).map(([m,x])=>'<tr><td><b>'+esc(m)+'</b></td><td>'+Number(x.qty).toLocaleString()+' 双</td><td><b>'+money(x.value)+'</b></td></tr>').join('');
-  openModal('国内库存货值','<div style="margin-bottom:10px;padding:10px 12px;background:#f8fafc;border-radius:9px;color:#475467;font-size:12px">库存货值 = 当前可用库存（双） × 未税双价（3036/3037/1697 套价÷2）。只计算国内现有可用库存，不含待入库数量。</div><div class="table"><table><thead><tr><th>型号</th><th>库存数量</th><th>库存货值</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td><b>合计</b></td><td><b>'+cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0).toLocaleString()+' 双</b></td><td><b>'+money(inventoryValueTotal())+'</b></td></tr></tfoot></table></div>')
+  openModal('国内库存货值','<div style="margin-bottom:10px;padding:10px 12px;background:#f8fafc;border-radius:9px;color:#475467;font-size:12px">库存货值 = 当前可用库存（双） × 未税单价（元/双）。只计算国内现有可用库存，不含待入库数量。</div><div class="table"><table><thead><tr><th>型号</th><th>库存数量</th><th>库存货值</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td><b>合计</b></td><td><b>'+cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0).toLocaleString()+' 双</b></td><td><b>'+money(inventoryValueTotal())+'</b></td></tr></tfoot></table></div>')
 }
 function inventoryRecord(pid){return cache.inventory.find(x=>x.product_id===pid)||{}}
 function inventorySafety(pid){return Math.max(0,Number(inventoryRecord(pid).safety_stock||0))}
@@ -1475,10 +1479,10 @@ function productChildrenHTML(parent,terms=[]){
   const live=group.filter(x=>!Number(x.archived)),first=live[0]||group[0],total=live.reduce((n,x)=>n+inventoryQty(x.id),0);
   const pic=bestColorImage(first),shade=first.color||'未填颜色';
   const change=live.length?'<button type="button" class="btn shadeChange" data-id="'+esc(first.id)+'" onclick="event.preventDefault();event.stopPropagation();changeShadeImage(this.dataset.id)">同色换图</button>':'';
-  return '<details open class="shadeBlock"><summary>'+smartImg(pic,'thumb','width:46px;height:46px')+'<div class="shadeName"><b>'+esc(shade)+'</b><small>'+group.length+' 个子体</small></div><span class="shadeTotal">现货 <b>'+total.toLocaleString()+' 双</b></span>'+change+'</summary><div class="shadeScroll"><table><thead><tr><th>尺码</th><th>SKU / 子 ASIN</th><th>内部编码</th><th>不含税</th><th>税率</th><th>含税</th><th>现货（双）</th><th>安全库存（双）</th><th>操作</th></tr></thead><tbody>'+group.map(p=>{
+  return '<details open class="shadeBlock"><summary>'+smartImg(pic,'thumb','width:46px;height:46px')+'<div class="shadeName"><b>'+esc(shade)+'</b><small>'+group.length+' 个子体</small></div><span class="shadeTotal">现货 <b>'+total.toLocaleString()+' 双</b></span>'+change+'</summary><div class="shadeScroll"><table><thead><tr><th>尺码</th><th>SKU / 子 ASIN</th><th>内部编码</th><th>未税（元/双）</th><th>税率</th><th>含税（元/双）</th><th>双/套</th><th>现货（双）</th><th>安全库存（双）</th><th>操作</th></tr></thead><tbody>'+group.map(p=>{
    const qty=inventoryQty(p.id),safe=inventorySafety(p.id),arch=Number(p.archived),hidden=isProductHidden(p);
    const tone=arch||hidden?'muted':qty<=0?'stockZero':qty<=safe?'stockLow':'stockOK';
-   return '<tr><td><b>'+esc(p.size)+'</b>'+(hidden?'<small>已隐藏</small>':'')+(bestColorImage(p)!==pic?smartImg(bestColorImage(p),'thumb','width:32px;height:32px;margin-left:6px'):'')+'</td><td><b>'+esc(p.sku)+'</b><small>'+esc(p.child_asin||'未填子 ASIN')+'</small></td><td>'+esc(p.internal_code)+'</td><td>'+money(p.untaxed_price)+'</td><td>'+Number(p.tax_rate||0)+'%</td><td>'+money(p.taxed_price)+'</td><td><strong class="'+tone+'">'+qty.toLocaleString()+'</strong></td><td>'+(arch?safe:'<button class="link" title="修改安全库存" data-id="'+esc(p.id)+'" onclick="setSafetyStock(this.dataset.id,true)">'+safe.toLocaleString()+'</button>')+'</td><td><button class="link" onclick="editProduct(\''+p.id+'\')">编辑</button>'+(Number(p.archived)?'<button class=\"link\" onclick=\"restoreProduct(\''+p.id+'\',this)\">恢复</button><span class=\"small muted\">已归档</span>':'<button class=\"link red\" onclick=\"delProduct(\''+p.id+'\',this)\">删除</button>')+'</td></tr>'
+   return '<tr><td><b>'+esc(p.size)+'</b>'+(hidden?'<small>已隐藏</small>':'')+(bestColorImage(p)!==pic?smartImg(bestColorImage(p),'thumb','width:32px;height:32px;margin-left:6px'):'')+'</td><td><b>'+esc(p.sku)+'</b><small>'+esc(p.child_asin||'未填子 ASIN')+'</small></td><td>'+esc(p.internal_code)+'</td><td>'+money(supplyPairPrice(p))+'</td><td>'+Number(p.tax_rate||0)+'%</td><td>'+money(supplyPairPrice(p)*(1+Number(p.tax_rate||0)/100))+'</td><td>'+supplyPairsPerSet(p)+'</td><td><strong class="'+tone+'">'+qty.toLocaleString()+'</strong></td><td>'+(arch?safe:'<button class="link" title="修改安全库存" data-id="'+esc(p.id)+'" onclick="setSafetyStock(this.dataset.id,true)">'+safe.toLocaleString()+'</button>')+'</td><td><button class="link" onclick="editProduct(\''+p.id+'\')">编辑</button>'+(Number(p.archived)?'<button class=\"link\" onclick=\"restoreProduct(\''+p.id+'\',this)\">恢复</button><span class=\"small muted\">已归档</span>':'<button class=\"link red\" onclick=\"delProduct(\''+p.id+'\',this)\">删除</button>')+'</td></tr>'
   }).join('')+'</tbody></table></div></details>';
  }).join('');
 }
@@ -1854,7 +1858,7 @@ function downloadInventoryReport(id){
 function openModal(t,h){mc.querySelector('#sampleForm')?.__samplePhotoCleanup?.();mt.textContent=t;mc.innerHTML=h;mb.classList.add('open')}function closeModal(){mc.querySelector('#sampleForm')?.__samplePhotoCleanup?.();mb.classList.remove('open')}
 function quick(){openModal('快速新建','<div class="quick"><button onclick="closeModal();openBatchPurchase()"><b>采购单</b><span>创建采购</span></button><button onclick="closeModal();newOutbound()"><b>出库单</b><span>创建出库</span></button><button onclick="closeModal();newMaterialPO()"><b>包装采购</b><span>材料采购 → 合同 → 入库</span></button><button onclick="closeModal();editMaterial()"><b>辅料</b><span>新增包材</span></button><button onclick="closeModal();adjustStock()"><b>库存调整</b><span>盘点/期初</span></button><button onclick="closeModal();go(\'samples\');editSample()"><b>登记样品</b><span>工厂寄样 / 测试反馈</span></button><button onclick="closeModal();go(\'productionSpecs\')"><b>生产规格</b><span>色号与生产尺寸</span></button></div>')}
 function productOptions(){return cache.products.filter(p=>!Number(p.archived)).slice().sort((a,b)=>model(a).localeCompare(model(b),'zh-CN',{numeric:true})||String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size)).map(p=>'<option value="'+p.id+'">'+esc(model(p)+'-'+p.color+'-'+p.size)+'</option>').join('')}
-async function editProduct(id){const p=cache.products.find(x=>x.id===id)||{};openModal(id?'编辑商品':'新增商品','<form id="f" class="form"><label>父ASIN<input class="field" name="parent_asin" value="'+esc(p.parent_asin||'')+'" required></label><label>子ASIN<input class="field" name="child_asin" value="'+esc(p.child_asin||'')+'"></label><label>SKU<input class="field" name="sku" value="'+esc(p.sku||'')+'" required></label><label>内部编码<input class="field" name="internal_code" value="'+esc(p.internal_code||'')+'" placeholder="1697-1级-黑色-S" required></label><label>商品名称<input class="field" name="product_name" value="'+esc(p.product_name||'')+'" required></label><label>颜色<input class="field" name="color" value="'+esc(p.color||'')+'" required></label><label>尺码<input class="field" name="size" value="'+esc(p.size||'')+'" required></label><label>不含税价格<input class="field" type="number" step="0.01" name="untaxed_price" value="'+Number(p.untaxed_price||0)+'"></label><label>税率 %<input class="field" type="number" step="0.01" name="tax_rate" value="'+Number(p.tax_rate||0)+'"></label><label>安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+inventorySafety(p.id||'')+'"><span class="small muted">达到或低于此数量时触发库存预警</span></label><label>商品图片<input class="field" type="file" name="image" accept="image/*"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),file=f.image.files[0];delete d.image;d.untaxed_price=Number(d.untaxed_price||0);d.tax_rate=Number(d.tax_rate||0);d.safety_stock=Math.max(0,Math.trunc(Number(d.safety_stock||0)));d.taxed_price=d.untaxed_price*(1+d.tax_rate/100);const button=e.currentTarget.querySelector('button.primary');if(button.disabled)return;
+async function editProduct(id){const p=cache.products.find(x=>x.id===id)||{};openModal(id?'编辑商品':'新增商品','<form id="f" class="form"><label>父ASIN<input class="field" name="parent_asin" value="'+esc(p.parent_asin||'')+'" required></label><label>子ASIN<input class="field" name="child_asin" value="'+esc(p.child_asin||'')+'"></label><label>SKU<input class="field" name="sku" value="'+esc(p.sku||'')+'" required></label><label>内部编码<input class="field" name="internal_code" value="'+esc(p.internal_code||'')+'" placeholder="1697-1级-黑色-S" required></label><label>商品名称<input class="field" name="product_name" value="'+esc(p.product_name||'')+'" required></label><label>颜色<input class="field" name="color" value="'+esc(p.color||'')+'" required></label><label>尺码<input class="field" name="size" value="'+esc(p.size||'')+'" required></label><label>未税单价（元/双）<input class="field" type="number" min="0" step="0.01" name="untaxed_price" value="'+supplyPairPrice(p)+'"><span class="small muted">填写一双的成本，1697、3036、3037 按 2 双/套换算。</span></label><label>税率 %<input class="field" type="number" step="0.01" name="tax_rate" value="'+Number(p.tax_rate||0)+'"></label><label>安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+inventorySafety(p.id||'')+'"><span class="small muted">达到或低于此数量时触发库存预警</span></label><label>商品图片<input class="field" type="file" name="image" accept="image/*"></label><div class="actions full"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn primary">保存</button></div></form>');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),file=f.image.files[0];delete d.image;d.untaxed_price=supplyStoredPrice(d,d.untaxed_price);d.tax_rate=Number(d.tax_rate||0);d.safety_stock=Math.max(0,Math.trunc(Number(d.safety_stock||0)));d.taxed_price=d.untaxed_price*(1+d.tax_rate/100);const button=e.currentTarget.querySelector('button.primary');if(button.disabled)return;
 button.disabled=true;button.textContent='保存中…';
 try{
  const saved=await api('/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(d)});
@@ -2454,7 +2458,7 @@ function updatePOSizes(){
 function updatePOProduct(){
   const pid=f.size_select.value,p=cache.products.find(x=>x.id===pid);
   f.product_id.value=pid||'';
-  f.unit_price.value=Number(p?.untaxed_price||0);
+  f.unit_price.value=p?supplyPairPrice(p):0;
   const info=document.getElementById('poProductInfo');
   if(info)info.innerHTML=p?'<b>'+esc(model(p)+'-'+p.color+'-'+p.size)+'</b><span class="muted small" style="margin-left:10px">'+esc(p.product_name||'')+'</span>':'';
 }
@@ -2519,9 +2523,9 @@ function parseCSV(raw){
  '<label>预计交期<input class="field" type="date" name="expected_date"></label>'+
  '<label>付款条件<input class="field" name="payment_terms" placeholder="30%定金，70%尾款"></label>'+
  '<label>运费（整单）<input class="field" name="shipping_fee" type="number" min="0" step="0.01" value="0"></label>'+
- '<section class="full batch-po-details"><div class="batch-po-bar"><strong>采购明细（双）</strong><select id="bpoModel" class="field"><option value="">全部型号</option>'+opts(models)+'</select><input id="bpoSearch" class="field" type="search" placeholder="颜色、尺码、SKU"><label class="batch-po-check"><input id="bpoSelected" type="checkbox">仅已录入</label><button class="btn" type="button" id="bpoTemplate">下载所选型号模板</button><button class="btn" type="button" id="bpoReprice">按档案换算双价</button></div>'+
- '<div class="small muted">选择型号，填写需要采购的颜色/尺码双数。3036、3037、1697 默认 2双/套，套价自动除以2得到采购双价；双价可修改。未填数量不下单；清空或填0可移除该规格，切换型号保留已填明细。'+(initial.length?' 已带入智能补货的工厂缺口，请核对后保存。':'')+'</div>'+
- '<div class="batch-po-scroll"><table><thead><tr><th>型号</th><th>颜色</th><th>尺码</th><th>仓库可用（双）</th><th>档案套价</th><th>采购双数</th><th>未税双价（元/双）</th><th>小计</th></tr></thead><tbody id="bpoRows"></tbody></table></div>'+
+ '<section class="full batch-po-details"><div class="batch-po-bar"><strong>采购明细（双）</strong><select id="bpoModel" class="field"><option value="">全部型号</option>'+opts(models)+'</select><input id="bpoSearch" class="field" type="search" placeholder="颜色、尺码、SKU"><label class="batch-po-check"><input id="bpoSelected" type="checkbox">仅已录入</label><button class="btn" type="button" id="bpoTemplate">下载所选型号模板</button><button class="btn" type="button" id="bpoReprice">恢复档案双价</button></div>'+
+ '<div class="small muted">选择型号，填写需要采购的颜色/尺码双数。单价取自商品档案，按双填写，可单独调整。未填数量不下单；清空或填0可移除该规格，切换型号保留已填明细。'+(initial.length?' 已带入智能补货的工厂缺口，请核对后保存。':'')+'</div>'+
+ '<div class="batch-po-scroll"><table><thead><tr><th>型号</th><th>颜色</th><th>尺码</th><th>仓库可用（双）</th><th>档案价（元/双）</th><th>采购双数</th><th>未税双价（元/双）</th><th>小计</th></tr></thead><tbody id="bpoRows"></tbody></table></div>'+
  '<details><summary>从 Excel / WPS 批量录入</summary><div class="small muted">下载所选型号的五列表格，只填数量（双），双价可改；上传CSV或直接粘贴包含表头的表格。非空数量覆盖对应明细，其他行保留。</div><textarea class="field" id="bpoPaste" rows="3" placeholder="粘贴含表头的表格"></textarea><div class="batch-po-bar"><button type="button" class="btn" id="bpoImport">识别并填入</button><label class="btn">选择CSV<input id="bpoFile" type="file" accept=".csv,.tsv,.txt" hidden></label></div></details></section>'+
  '<div class="full"><b>包材需求预估</b><div id="bpoMaterials" class="small muted"></div><div class="small muted">按型号汇总；这里只做需求提示，不自动扣减包材。实际收货前核对包材库存。</div></div>'+
  '<div class="full batch-po-summary"><div id="bpoSummary"></div><div class="actions"><button type="button" class="btn" onclick="closeModal()">取消</button><button type="submit" id="bpoSave" class="btn primary">保存整张采购单</button></div></div></form>');
@@ -2531,7 +2535,7 @@ function parseCSV(raw){
  function selected(){return [...data.entries()].filter(([,v])=>v.qty!==''&&Number(v.qty)!==0).map(([id,v])=>({product_id:id,quantity:Number(v.qty),unit_price:v.price===''?null:Number(v.price)}))}
  function visible(){const m=el('bpoModel').value,q=el('bpoSearch').value.trim().toLowerCase(),only=el('bpoSelected').checked;return products.filter(p=>(!m||model(p)===m)&&(!only||!!rec(p).qty)&&(!q||[model(p),p.color,p.size,p.sku,p.child_asin].join(' ').toLowerCase().includes(q))).sort((a,b)=>model(a).localeCompare(model(b),'zh-CN',{numeric:true})||String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size))}
  function renderRows(){
-  const list=visible();el('bpoRows').innerHTML=list.length?list.map(p=>{const v=rec(p);return '<tr data-pid="'+esc(p.id)+'"><td><b>'+esc(model(p))+'</b></td><td>'+esc(p.color)+'</td><td>'+esc(p.size)+'</td><td>'+Number(inventoryQty(p.id)).toLocaleString()+'</td><td>'+moneyFmt(p.untaxed_price)+'<br><span class="small muted">'+supplyPairsPerSet(p)+'双/套</span></td><td><input class="field bpo-qty" aria-label="'+esc([model(p),p.color,p.size].join(' ')+' 数量')+'" type="number" min="0" step="1" value="'+esc(v.qty)+'" placeholder="0"></td><td><input class="field bpo-price" type="number" min="0" step="0.01" value="'+esc(v.price)+'"></td><td class="bpo-amount">'+moneyFmt(Number(v.qty||0)*Number(v.price||0))+'</td></tr>'}).join(''):'<tr><td colspan="8" class="muted">没有符合筛选的商品</td></tr>';summary()
+  const list=visible();el('bpoRows').innerHTML=list.length?list.map(p=>{const v=rec(p);return '<tr data-pid="'+esc(p.id)+'"><td><b>'+esc(model(p))+'</b></td><td>'+esc(p.color)+'</td><td>'+esc(p.size)+'</td><td>'+Number(inventoryQty(p.id)).toLocaleString()+'</td><td>'+moneyFmt(supplyPairPrice(p))+'<br><span class="small muted">'+supplyPairsPerSet(p)+'双/套</span></td><td><input class="field bpo-qty" aria-label="'+esc([model(p),p.color,p.size].join(' ')+' 数量')+'" type="number" min="0" step="1" value="'+esc(v.qty)+'" placeholder="0"></td><td><input class="field bpo-price" type="number" min="0" step="0.01" value="'+esc(v.price)+'"></td><td class="bpo-amount">'+moneyFmt(Number(v.qty||0)*Number(v.price||0))+'</td></tr>'}).join(''):'<tr><td colspan="8" class="muted">没有符合筛选的商品</td></tr>';summary()
  }
  function summary(){
    const sel=selected(),qty=sel.reduce((a,x)=>a+x.quantity,0),amount=sel.reduce((a,x)=>a+x.quantity*(x.unit_price||0),0);
@@ -2544,7 +2548,7 @@ function parseCSV(raw){
  for(const id of ['bpoModel','bpoSearch','bpoSelected'])el(id).addEventListener(id==='bpoSearch'?'input':'change',()=>{if(id==='bpoModel')el('bpoSelected').checked=false;renderRows()});
  form.elements.shipping_fee.addEventListener('input',summary);
  el('bpoTemplate').onclick=()=>{const m=el('bpoModel').value;if(!m)return toastMsg('请先选择要下载的型号');const pp=products.filter(p=>model(p)===m).sort((a,b)=>String(a.color).localeCompare(String(b.color),'zh-CN')||sizeRank(a.size)-sizeRank(b.size));csvDownload(m+'-采购下单模板.csv',[['型号','颜色','尺码','数量（双）','未税单价（元/双）'],...pp.map(p=>[model(p),p.color,p.size,rec(p).qty,rec(p).price])])};
- el('bpoReprice').onclick=()=>{const m=el('bpoModel').value;const list=products.filter(p=>(!m||model(p)===m)&&data.has(String(p.id)));if(!list.length)return toastMsg('尚未录入采购数量');if(!confirm('将'+list.length+'行单价重置为商品档案换算后的双价？'))return;for(const p of list)data.set(String(p.id),{...rec(p),price:String(supplyPairPrice(p))});renderRows()};
+ el('bpoReprice').onclick=()=>{const m=el('bpoModel').value;const list=products.filter(p=>(!m||model(p)===m)&&data.has(String(p.id)));if(!list.length)return toastMsg('尚未录入采购数量');if(!confirm('将'+list.length+'行单价重置为商品档案的未税双价？'))return;for(const p of list)data.set(String(p.id),{...rec(p),price:String(supplyPairPrice(p))});renderRows()};
  function importRaw(raw){
    const rows=parseCSV(raw);if(rows.length<2)throw Error('需要表头和商品明细');
    const head=rows.shift().map(v=>v.trim().toLowerCase().replace(/\s/g,''));
@@ -3611,7 +3615,7 @@ async function exportSupplyFinanceSnapshot(){
 window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/production-specs-v2.js?v=20261222-workbench"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261224-pairprice2"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261225-unit3"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261225-shade1"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi.css?v=20261207-edit-v6">
