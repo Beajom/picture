@@ -661,6 +661,32 @@ body{background:#f0f4f9}
 .modal:has(.batch-po){width:min(1180px,96vw);max-width:1180px}.batch-po-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.batch-po-bar .field{width:auto;max-width:220px}.batch-po-check{display:flex!important;align-items:center;gap:4px}.batch-po-scroll{max-height:48vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;margin:10px 0}.batch-po-scroll table{width:100%;border-collapse:collapse;white-space:nowrap;min-width:760px}.batch-po-scroll th{position:sticky;top:0;background:#f1f5f9;z-index:1}.batch-po-scroll th,.batch-po-scroll td{padding:8px;border-bottom:1px solid #e5e7eb;text-align:left}.batch-po-scroll input{width:88px;padding:7px}.batch-po-summary{position:sticky;bottom:-16px;z-index:2;background:white;border-top:1px solid #e2e8f0;padding:12px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.batch-po-summary #bpoSummary{display:grid;gap:3px}.bpo-material{padding:6px 0;border-bottom:1px solid #eee}.batch-po details{margin-top:8px}.batch-po details textarea{width:100%;margin-top:8px}
  
 #supplyPaymentPage{padding:0;background:transparent;border:0;box-shadow:none}.sp-work{color:#14243a}.sp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 18px}.sp-kpi{background:white;border:1px solid #e0e6ef;border-radius:12px;padding:19px 20px;display:flex;flex-direction:column;gap:9px;min-width:0}.sp-kpi span{color:#526378;font-size:13px;font-weight:600}.sp-kpi strong{font-size:clamp(19px,2vw,28px);font-variant-numeric:tabular-nums;letter-spacing:-.6px}.sp-kpi small,.sp-toolbar small{color:#697a90;font-size:12px}.sp-kpi-1 strong{color:#137553}.sp-kpi-2 strong{color:#a55c15}.sp-kpi-3 strong{color:#8d651f}.sp-sheet{background:white;border:1px solid #e0e6ef;border-radius:12px;overflow:hidden}.sp-toolbar,.sp-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;flex-wrap:wrap}.sp-toolbar h3{font-size:17px;margin:0 0 5px;color:#14243a}.sp-actions{display:flex;gap:8px}.sp-filters{justify-content:flex-start;border-top:1px solid #edf1f6;padding:12px 20px}.sp-filters input{width:230px}.sp-filters select{width:auto;min-width:126px}.sp-count{margin-left:auto;color:#697a90;font-size:12px}.sp-scroll{overflow:auto}.sp-pay-table{width:100%;min-width:1020px;border-collapse:collapse;table-layout:auto;font-size:13px;font-variant-numeric:tabular-nums}.sp-pay-table th{background:#f2f5fa;color:#506178;font-size:12px;font-weight:650;text-align:right;padding:13px 14px;white-space:nowrap}.sp-pay-table td{border-top:1px solid #edf1f6;padding:16px 14px;text-align:right;vertical-align:middle;white-space:nowrap}.sp-pay-table th:first-child,.sp-pay-table td:first-child{text-align:left;min-width:175px;white-space:normal}.sp-pay-table th:nth-last-child(-n+2),.sp-pay-table td:nth-last-child(-n+2){text-align:center}.sp-pay-table td small{display:block;color:#738297;font-size:11px;line-height:1.5;margin-top:4px}.sp-pay-table tbody tr:hover{background:#f8faff}.sp-paid{color:#137553;font-weight:600}.sp-tag{display:inline-block;font-size:11px;padding:5px 8px;border-radius:6px;background:#eff3f8;color:#536377}.sp-tag.warn{background:#fff2dc;color:#986019}.sp-tag.done{background:#e4f5ed;color:#19734d}.sp-tag.progress{background:#e8efff;color:#2856a3}.sp-foot{padding:14px 20px;color:#6b7c8f;background:#fafbfd;font-size:12px;border-top:1px solid #edf1f6}@media(max-width:850px){.sp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-kpi{padding:14px}.sp-toolbar,.sp-filters{padding:12px}} 
+#root[data-page=products]{max-width:1780px;padding-top:20px}
+#root[data-page=products] .title,#root[data-page=products] .title>.row{flex-wrap:wrap}
+#root[data-page=products] .title p,#productSearchHint{font-size:13px;color:#596d86}
+#productsSearchInput{padding:13px 16px;border-radius:10px}
+#plist .pcard{border:1px solid #d9e3ef;border-radius:14px;margin-bottom:16px;box-shadow:0 3px 9px #172f5007}
+#plist .ph{cursor:pointer;flex-wrap:wrap;gap:12px;padding:16px 20px}
+#plist .ph .small{font-size:12px}
+#plist .ph .btn,.shadeChange{font-size:13px}
+#plist .prodToggle{background:#edf4ff;color:#2058ad;border-color:#ccdef8;min-width:88px}
+.prodToggle:before{content:'展开 ⌄'}.pcard:has(.product-children:not([hidden])) .prodToggle:before{content:'收起 ⌃'}
+.shadeTools,.shadeBlock summary{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 20px;border-top:1px solid #deE6f0;background:#f5f8fc;font-size:13px;color:#536580}
+.shadeTools select{font-size:14px;max-width:100%}.shadeTools span{margin-right:auto}
+.shadeBlock summary{cursor:pointer;background:#eef4fc;list-style:none;gap:12px}
+.shadeBlock summary:before{content:'›';font:bold 22px Arial;color:#4269a7}
+.shadeBlock[open] summary:before{transform:rotate(90deg)}
+.shadeName{margin-right:auto}.shadeName b,.shadeTotal b{font-size:16px;color:#142f53}.shadeTotal b{margin-left:5px}
+.shadeBlock small{display:block;color:#63758c;font-size:12px;margin-top:4px}
+.shadeScroll{overflow:auto}.shadeScroll table{min-width:1010px;font-variant-numeric:tabular-nums}
+#plist .shadeScroll :is(td,th){padding:10px 14px;font-size:14px;text-align:right;white-space:nowrap;color:#30435b}
+#plist .shadeScroll th{font-size:13px;color:#536783;background:#f9fbfd}
+#plist .shadeScroll :is(td,th):nth-child(-n+3){text-align:left}
+#plist .shadeScroll tr:hover td{background:#f6faff}
+#plist .shadeScroll :is(td,th):last-child{position:sticky;right:0;background:white;box-shadow:-1px 0 #edf1f6;width:135px;text-align:center}
+#plist .shadeScroll .red{margin-left:16px;color:#b94a46;font-size:13px}
+.stockZero{color:#ba3737}.stockLow{color:#ac5700}.stockOK{color:#08735e}
+@media(max-width:700px){#plist .ph,.shadeTools,.shadeBlock summary{padding:10px;gap:8px}#plist .ph>.row{flex-wrap:wrap}.shadeName b,.shadeTotal b{font-size:14px}.shadeChange{padding:6px}.shadeScroll table{min-width:930px}}
 </style>
 
 
@@ -1310,11 +1336,11 @@ function showLowStockModal(){
   }).join('');
   openModal('低库存SKU / 库存预警','<div style="margin-bottom:12px;padding:10px 12px;border:1px solid #dbe5f0;border-radius:9px;background:#f8fafc;font-size:12px;color:#475467">预警规则：当前库存 ≤ 安全库存即进入预警；0库存直接标记缺货。<b>建议采购量 = 安全库存 × 2 − 当前库存</b>。未设置安全库存的SKU可直接在此设置。</div><div class="table" style="overflow:auto;max-height:62vh"><table><thead><tr><th>型号</th><th>SKU / ASIN</th><th>颜色</th><th>尺码</th><th>当前库存</th><th>安全库存</th><th>库存预警</th><th>建议采购数量</th><th>操作</th></tr></thead><tbody>'+body+'</tbody></table></div>')
 }
-function setSafetyStock(pid){
+function setSafetyStock(pid,fromList=false){
   const p=cache.products.find(x=>x.id===pid);
   if(!p)return;
   const current=inventorySafety(pid);
-  openModal('设置库存预警','<form id="f" class="form"><div class="full" style="padding:10px 12px;background:#f8fafc;border-radius:9px"><b>'+esc(model(p)+' · '+(p.color||'')+' · '+(p.size||''))+'</b><div class="small muted">SKU：'+esc(p.sku||'-')+'　当前库存：'+inventoryQty(pid).toLocaleString()+' 双</div></div><label class="full">安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+current+'" required><span class="small muted">库存达到或低于此数值时触发预警；建议采购量会按“安全库存×2−当前库存”自动计算。</span></label><div class="actions full"><button type="button" class="btn" onclick="closeModal();showLowStockModal()">取消</button><button class="btn primary">保存预警</button></div></form>');
+  openModal('设置库存预警','<form id="f" class="form"><div class="full" style="padding:10px 12px;background:#f8fafc;border-radius:9px"><b>'+esc(model(p)+' · '+(p.color||'')+' · '+(p.size||''))+'</b><div class="small muted">SKU：'+esc(p.sku||'-')+'　当前库存：'+inventoryQty(pid).toLocaleString()+' 双</div></div><label class="full">安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+current+'" required><span class="small muted">库存达到或低于此数值时触发预警；建议采购量会按“安全库存×2−当前库存”自动计算。</span></label><div class="actions full"><button type="button" class="btn" onclick="closeModal();'+(fromList?'':'showLowStockModal()')+'">取消</button><button class="btn primary">保存预警</button></div></form>');
   f.onsubmit=async e=>{
     e.preventDefault();
     const safety=Math.max(0,Math.trunc(Number(new FormData(f).get('safety_stock')||0)));
@@ -1431,10 +1457,30 @@ function changeShadeImage(id){
   }catch(e){err.textContent=e.message;file.disabled=false;btn.disabled=false;btn.textContent='重新应用'}
  };
 }
+function filterShadeList(select){
+ const box=select.closest('.product-children');
+ box.querySelectorAll('.shadeBlock').forEach((node,i)=>{node.hidden=!!select.value&&String(i)!==select.value;if(select.value&&!node.hidden)node.open=true});
+}
 function productChildrenHTML(parent,terms=[]){
-  const rows=productRowsForSearch(parent,terms);
-  if(!rows.length)return '<div class="empty">没有找到对应子体</div>';
-  return '<table><thead><tr><th>图片</th><th>子ASIN</th><th>SKU</th><th>内部编码</th><th>颜色</th><th>尺码</th><th>不含税</th><th>税率</th><th>含税</th><th>库存</th><th>操作</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>'+smartImg(bestColorImage(p),'thumb','width:42px;height:42px')+(!Number(p.archived)?'<button class="link" data-id="'+esc(p.id)+'" onclick="changeShadeImage(this.dataset.id)" style="white-space:nowrap;margin-left:6px">同色换图</button>':'')+'</td><td>'+esc(p.child_asin)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.internal_code)+'</td><td>'+esc(p.color)+'</td><td><b>'+esc(p.size)+'</b></td><td>'+money(p.untaxed_price)+'</td><td>'+Number(p.tax_rate||0)+'%</td><td>'+money(p.taxed_price)+'</td><td>'+inventoryQty(p.id)+'</td><td><button class="link" onclick="editProduct(\''+p.id+'\')">编辑</button>'+(Number(p.archived)?'<button class=\"link\" onclick=\"restoreProduct(\''+p.id+'\',this)\">恢复</button><span class=\"small muted\">已归档</span>':'<button class=\"link red\" onclick=\"delProduct(\''+p.id+'\',this)\">删除</button>')+'</td></tr>').join('')+'</tbody></table>'
+ const rows=productRowsForSearch(parent,terms),groups=new Map();
+ if(!rows.length)return '<div class="empty">没有找到对应子体</div>';
+ for(const p of rows){
+  const key=JSON.stringify([model(p),p.color||'']);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(p);
+ }
+ const list=[...groups.values()];
+ const toolbar='<div class="shadeTools"><select class="field" aria-label="按颜色筛选" onchange="filterShadeList(this)"><option value="">全部颜色（'+list.length+'）</option>'+list.map(([p],i)=>'<option value="'+i+'">'+esc(p.color||'未填颜色')+'</option>').join('')+'</select><span>'+rows.length+' 个子体</span><button class="link" onclick="this.parentElement.parentElement.querySelectorAll(&quot;details:not([hidden])&quot;).forEach(d=>d.open=true)">展开全部颜色</button><button class="link" onclick="this.parentElement.parentElement.querySelectorAll(&quot;details&quot;).forEach(d=>d.open=false)">收起全部颜色</button></div>';
+ return toolbar+list.map(group=>{
+  const live=group.filter(x=>!Number(x.archived)),first=live[0]||group[0],total=live.reduce((n,x)=>n+inventoryQty(x.id),0);
+  const pic=bestColorImage(first),shade=first.color||'未填颜色';
+  const change=live.length?'<button type="button" class="btn shadeChange" data-id="'+esc(first.id)+'" onclick="event.preventDefault();event.stopPropagation();changeShadeImage(this.dataset.id)">同色换图</button>':'';
+  return '<details open class="shadeBlock"><summary>'+smartImg(pic,'thumb','width:46px;height:46px')+'<div class="shadeName"><b>'+esc(shade)+'</b><small>'+group.length+' 个子体</small></div><span class="shadeTotal">现货 <b>'+total.toLocaleString()+' 双</b></span>'+change+'</summary><div class="shadeScroll"><table><thead><tr><th>尺码</th><th>SKU / 子 ASIN</th><th>内部编码</th><th>不含税</th><th>税率</th><th>含税</th><th>现货（双）</th><th>安全库存（双）</th><th>操作</th></tr></thead><tbody>'+group.map(p=>{
+   const qty=inventoryQty(p.id),safe=inventorySafety(p.id),arch=Number(p.archived),hidden=isProductHidden(p);
+   const tone=arch||hidden?'muted':qty<=0?'stockZero':qty<=safe?'stockLow':'stockOK';
+   return '<tr><td><b>'+esc(p.size)+'</b>'+(hidden?'<small>已隐藏</small>':'')+(bestColorImage(p)!==pic?smartImg(bestColorImage(p),'thumb','width:32px;height:32px;margin-left:6px'):'')+'</td><td><b>'+esc(p.sku)+'</b><small>'+esc(p.child_asin||'未填子 ASIN')+'</small></td><td>'+esc(p.internal_code)+'</td><td>'+money(p.untaxed_price)+'</td><td>'+Number(p.tax_rate||0)+'%</td><td>'+money(p.taxed_price)+'</td><td><strong class="'+tone+'">'+qty.toLocaleString()+'</strong></td><td>'+(arch?safe:'<button class="link" title="修改安全库存" data-id="'+esc(p.id)+'" onclick="setSafetyStock(this.dataset.id,true)">'+safe.toLocaleString()+'</button>')+'</td><td><button class="link" onclick="editProduct(\''+p.id+'\')">编辑</button>'+(Number(p.archived)?'<button class=\"link\" onclick=\"restoreProduct(\''+p.id+'\',this)\">恢复</button><span class=\"small muted\">已归档</span>':'<button class=\"link red\" onclick=\"delProduct(\''+p.id+'\',this)\">删除</button>')+'</td></tr>'
+  }).join('')+'</tbody></table></div></details>';
+ }).join('');
 }
 function toggleProductGroup(parent,head){
   const body=head.nextElementSibling;
@@ -1570,12 +1616,12 @@ function renderDashboardHome(){
 const views={
 dashboard(){return renderDashboardHome()},
 restock(){return restockView()},
-products(){return '<div class="title"><div><h1>商品 / ASIN</h1><p>默认只展示父体，点击卡片后才加载子SKU和图片</p></div>'+
+products(){return '<div class="title"><div><h1>商品 / ASIN</h1><p>按颜色查看各尺码，点击安全库存数值可修改预警线。</p></div>'+
   '<div class="row" style="gap:8px"><button class="btn" onclick="toggleArchivedProducts()">'+
   (showArchivedProducts?'隐藏已归档':'显示已归档')+' ('+cache.products.filter(p=>Number(p.archived)).length+')</button>'+
   '<button class="btn primary" onclick="editProduct()">＋ 新增商品</button></div></div>'+
   (productActionMessage?'<div class="product-action-result" role="status">'+esc(productActionMessage)+'</div>':'')+
-  '<div class="toolbar" style="display:block"><input class="field" id="productsSearchInput" style="width:100%" placeholder="输入父ASIN / 子ASIN / SKU；最多10个，可用空格、逗号或换行分隔" oninput="filterCards(this.value)"><div id="productSearchHint" class="small muted" style="margin-top:7px">支持一次输入最多 <b>10 个</b>父ASIN、子ASIN或SKU，可用空格、逗号或换行分隔；搜索后自动展开对应子体。</div></div><div id="plist" data-shop="'+esc(window.__supplyCurrentStore?.()||'__legacy__')+'">'+parentGroups(true).map(g=>'<div class="panel pcard" data-parent="'+esc(g.parent)+'" data-search="'+esc((g.parent+' '+parentSkuOf(g.parent,g.rows)+' '+g.model+' '+g.name+' '+g.rows.map(x=>x.sku+' '+x.child_asin).join(' ')).toLowerCase())+'"><div class="ph" onclick="toggleProductGroup(\''+esc(g.parent)+'\',this)"><div class="row">'+smartImg(bestParentImage(g.rows),'thumb')+'<div><div><b style="font-size:17px">'+esc(g.model)+'</b> <span class="tag">'+g.rows.length+' 个子体</span></div><div>'+esc(g.name)+'</div><div class="small muted">'+esc(g.parent)+'</div><div class="small" style="margin-top:3px;color:#475467;font-weight:600">父SKU：<span class="mono">'+esc(parentSkuOf(g.parent,g.rows))+'</span></div></div></div><div class="row" style="gap:8px"><span class="small muted">点击展开</span><button class="btn" onclick="event.stopPropagation();uploadParentImage(\''+esc(g.parent)+'\')">父体图片</button></div></div><div hidden class="table product-children" data-loaded="0"></div></div>').join('')+'</div>'},
+  '<div class="toolbar" style="display:block"><input class="field" id="productsSearchInput" style="width:100%" placeholder="搜索型号、颜色、父 ASIN、子 ASIN 或 SKU" oninput="filterCards(this.value)"><div id="productSearchHint" class="small muted" style="margin-top:7px">支持一次输入最多 <b>10 个</b>父ASIN、子ASIN或SKU，可用空格、逗号或换行分隔；搜索后自动展开对应子体。</div></div><div id="plist" data-shop="'+esc(window.__supplyCurrentStore?.()||'__legacy__')+'">'+parentGroups(true).map(g=>'<div class="panel pcard" data-parent="'+esc(g.parent)+'" data-search="'+esc((g.parent+' '+parentSkuOf(g.parent,g.rows)+' '+g.model+' '+g.name+' '+g.rows.map(x=>x.sku+' '+x.child_asin).join(' ')).toLowerCase())+'"><div class="ph" onclick="toggleProductGroup(\''+esc(g.parent)+'\',this)"><div class="row">'+smartImg(bestParentImage(g.rows),'thumb')+'<div><div><b style="font-size:17px">'+esc(g.model)+'</b> <span class="tag">'+g.rows.length+' 个子体</span></div><div>'+esc(g.name)+'</div><div class="small muted">'+esc(g.parent)+'</div><div class="small" style="margin-top:3px;color:#475467;font-weight:600">父SKU：<span class="mono">'+esc(parentSkuOf(g.parent,g.rows))+'</span></div></div></div><div class="row" style="gap:8px"><button type="button" class="btn prodToggle" aria-label="展开或收起商品明细"></button><button class="btn" onclick="event.stopPropagation();uploadParentImage(\''+esc(g.parent)+'\')">更换全部颜色图片</button></div></div><div hidden class="table product-children" data-loaded="0"></div></div>').join('')+'</div>'},
 suppliers(){return '<div class="title"><div><h1>供应商</h1><p>所有店铺共用 · 供应商资料、联系人、付款与收款账户</p></div><button class="btn primary" onclick="editSupplier()">＋ 新增供应商</button></div>'+table(cache.suppliers,['company_name','contact_name','phone','payment_method','bank_type'],['公司名称','联系人','电话','付款方式','账户类型'],s=>'<button class="link" onclick="editSupplier(\''+s.id+'\')">编辑</button>')},
 samples(){return samplePageHTML()},
 productionSpecs(){return window.supplySpecs?.view()||'<div class="panel"><div class="empty">生产规格组件加载失败，请强制刷新页面。</div></div>'},
