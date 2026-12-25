@@ -1406,10 +1406,35 @@ function productRowsForSearch(parent,terms=[]){
   if(wholeParent)return rows;
   return rows.filter(p=>terms.some(t=>productMatchesSearch(p,t)))
 }
+function sameShadeRows(p){
+ if(!p||!String(p.parent_asin||'').trim()||!String(p.color||'').trim()||!model(p))return [];
+ return cache.products.filter(x=>!Number(x.archived)&&x.parent_asin===p.parent_asin&&model(x)===model(p)&&x.color===p.color).sort((a,b)=>sizeRank(a.size)-sizeRank(b.size));
+}
+function changeShadeImage(id){
+ const p=cache.products.find(x=>x.id===id),group=sameShadeRows(p);
+ if(!group.length)return toastMsg('请先填写父 ASIN、内部编码和颜色');
+ const shop=window.__supplyCurrentStore(),owner=window.__supplyAuthUserId;
+ openModal('同色换图 · '+model(p)+' / '+p.color,
+ '<div style="line-height:1.8"><b>将替换以下 '+group.length+' 个商品的图片</b><div class="muted">父 ASIN '+esc(p.parent_asin)+' · 包含搜索结果外的同色尺码</div><div style="max-height:180px;overflow:auto;margin:12px 0">'+group.map(x=>'<div style="display:flex;align-items:center;gap:12px;padding:5px;border-bottom:1px solid #edf1f6">'+smartImg(bestColorImage(x),'thumb','width:38px;height:38px')+'<b>'+esc(x.size)+'</b> '+esc(x.sku)+'</div>').join('')+'</div><label>选择新图片 <input id="shadeFile" type="file" accept="image/jpeg,image/png,image/webp"></label><img id="shadePreview" hidden style="max-width:100%;max-height:180px;margin:10px auto"><div id="shadeError" role="alert" style="color:#b42318"></div><div class="actions" style="margin-top:14px"><button class="btn" onclick="closeModal()">取消</button><button id="shadeApply" class="btn primary" disabled>应用到 '+group.length+' 个商品</button></div></div>');
+ const file=document.getElementById('shadeFile'),preview=document.getElementById('shadePreview'),btn=document.getElementById('shadeApply'),err=document.getElementById('shadeError');
+ file.onchange=()=>{btn.disabled=true;preview.hidden=true;err.textContent='';const f=file.files[0];if(!f)return;
+ const reader=new FileReader();reader.onload=()=>{if(file.files[0]!==f)return;preview.onload=()=>{preview.hidden=false;btn.disabled=false};preview.onerror=()=>err.textContent='图片无法读取，请重新选择';preview.src=reader.result};reader.readAsDataURL(f)};
+ btn.onclick=async()=>{
+  if(btn.disabled||!file.files[0])return;
+  btn.disabled=true;file.disabled=true;btn.textContent='正在更新…';
+  try{
+   const result=await window.uploadImage(file.files[0],{type:'shade',shop,owner,ids:group.map(x=>x.id),parent_asin:p.parent_asin,color:p.color,model:model(p)});
+   if(shop!==window.__supplyCurrentStore()||owner!==window.__supplyAuthUserId)return;
+   for(const x of cache.products)if(result.ids.includes(x.id)){x.image_url=result.url;x.resolved_image_url=result.url;x.parent_image_url=result.url;x.resolved_parent_image_url=result.url}
+   window.__supplyWorkspacePersistCurrentSnapshot?.();if(btn.isConnected)closeModal();if(route==='products')render();
+   toastMsg('已更新 '+result.ids.length+' 个商品图片'+(result.ids.length!==group.length?'，商品有变化，请刷新核对':''));
+  }catch(e){err.textContent=e.message;file.disabled=false;btn.disabled=false;btn.textContent='重新应用'}
+ };
+}
 function productChildrenHTML(parent,terms=[]){
   const rows=productRowsForSearch(parent,terms);
   if(!rows.length)return '<div class="empty">没有找到对应子体</div>';
-  return '<table><thead><tr><th>图片</th><th>子ASIN</th><th>SKU</th><th>内部编码</th><th>颜色</th><th>尺码</th><th>不含税</th><th>税率</th><th>含税</th><th>库存</th><th>操作</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>'+smartImg(bestColorImage(p),'thumb','width:42px;height:42px')+'</td><td>'+esc(p.child_asin)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.internal_code)+'</td><td>'+esc(p.color)+'</td><td><b>'+esc(p.size)+'</b></td><td>'+money(p.untaxed_price)+'</td><td>'+Number(p.tax_rate||0)+'%</td><td>'+money(p.taxed_price)+'</td><td>'+inventoryQty(p.id)+'</td><td><button class="link" onclick="editProduct(\''+p.id+'\')">编辑</button>'+(Number(p.archived)?'<button class=\"link\" onclick=\"restoreProduct(\''+p.id+'\',this)\">恢复</button><span class=\"small muted\">已归档</span>':'<button class=\"link red\" onclick=\"delProduct(\''+p.id+'\',this)\">删除</button>')+'</td></tr>').join('')+'</tbody></table>'
+  return '<table><thead><tr><th>图片</th><th>子ASIN</th><th>SKU</th><th>内部编码</th><th>颜色</th><th>尺码</th><th>不含税</th><th>税率</th><th>含税</th><th>库存</th><th>操作</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>'+smartImg(bestColorImage(p),'thumb','width:42px;height:42px')+(!Number(p.archived)?'<button class="link" data-id="'+esc(p.id)+'" onclick="changeShadeImage(this.dataset.id)" style="white-space:nowrap;margin-left:6px">同色换图</button>':'')+'</td><td>'+esc(p.child_asin)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.internal_code)+'</td><td>'+esc(p.color)+'</td><td><b>'+esc(p.size)+'</b></td><td>'+money(p.untaxed_price)+'</td><td>'+Number(p.tax_rate||0)+'%</td><td>'+money(p.taxed_price)+'</td><td>'+inventoryQty(p.id)+'</td><td><button class="link" onclick="editProduct(\''+p.id+'\')">编辑</button>'+(Number(p.archived)?'<button class=\"link\" onclick=\"restoreProduct(\''+p.id+'\',this)\">恢复</button><span class=\"small muted\">已归档</span>':'<button class=\"link red\" onclick=\"delProduct(\''+p.id+'\',this)\">删除</button>')+'</td></tr>').join('')+'</tbody></table>'
 }
 function toggleProductGroup(parent,head){
   const body=head.nextElementSibling;
@@ -3541,7 +3566,7 @@ window.__supplyStartBoot=()=>supplyFastBoot();
 </script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/production-specs-v2.js?v=20261222-workbench"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/store-extension.js?v=20261224-pairprice2"></script>
-<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261224-materialsummary1"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/store-workspace.js?v=20261225-shade1"></script>
 <!-- OUTBOUND_MULTI_SKU_V1: multi-line carton planning and saved outbound print. -->
 <link rel="stylesheet" href="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi.css?v=20261207-edit-v6">
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261224-batchpo1"></script>
