@@ -1072,7 +1072,7 @@ function restockScope(){return String(window.__supplyAuthUserId||'')+':'+String(
 function restockTitle(){return '<div class="title" style="margin:8px 0 12px"><div><h1>智能补货</h1><p>亚马逊销量、FBA库存、国内库存及补货计划</p></div><a class="btn" href="https://beajom.github.io/picture/amazon-restock-workbench/" target="_blank" rel="noopener noreferrer">原工作台</a></div>'}
 function restockView(){
  if(!window.__supplyAuthUserId)return '<div class="panel">登录后即可打开智能补货。</div>';
- return restockTitle()+'<iframe id="supplyRestockFrame" data-scope="'+esc(restockScope())+'" title="智能补货工作台" src="https://beajom.github.io/picture/amazon-supply-full/assets/restock-workbench.html?v=20261224-plan1" onload="verifyRestockFrame(this)" style="display:block;border:0;width:100%;height:calc(100dvh - 215px);min-height:560px;background:transparent;border-radius:10px"></iframe>';
+ return restockTitle()+'<iframe id="supplyRestockFrame" data-scope="'+esc(restockScope())+'" title="智能补货工作台" src="https://beajom.github.io/picture/amazon-supply-full/assets/restock-workbench.html?v=20261225-pick1" onload="verifyRestockFrame(this)" style="display:block;border:0;width:100%;height:calc(100dvh - 215px);min-height:560px;background:transparent;border-radius:10px"></iframe>';
 }
 function verifyRestockFrame(frame){
  if(!frame.isConnected||frame.dataset.scope!==restockScope())return;
