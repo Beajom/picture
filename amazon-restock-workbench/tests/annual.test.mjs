@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const js=readFileSync(new URL('../workbench.js',import.meta.url),'utf8');
+const code=js.slice(js.indexOf('function historyYearModel('),js.indexOf('let historyYearChoice='));
+const date=s=>Date.parse(s+'T00:00:00Z')/86400000;
+const iso=d=>new Date(d*86400000).toISOString().slice(0,10);
+const monthBack=(d,n)=>{const dt=new Date(d*86400000);return new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()-n,1)).toISOString().slice(0,7)};
+const model=runInNewContext(code+'\nhistoryYearModel',{iso,monthBack});
+const reports=Object.fromEntries(Array.from({length:11},(_,i)=>['2026-'+String(i+1).padStart(2,'0'),{sales:{B000000001:5},excluded:false}]));
+test('December view contains only 2026, 11 complete and 1 pending',()=>{const r=model(date('2026-12-28'),reports);assert.equal(r.year,'2026');assert.equal(r.count,11);assert.equal(r.cards.length,12);assert.equal(r.cards[11].kind,'pending');assert.equal(r.cards[11].eligible,false);assert.deepEqual([...r.years],['2026']);assert.ok(r.cards.every(x=>x.month.startsWith('2026-')));assert.equal(r.eligible.length,11)});
+test('exclusions not counted and do not mutate source',()=>{const input={...reports,'2026-03':{excluded:true,sales:{}}};const before=JSON.stringify(input);const r=model(date('2026-12-28'),input);assert.equal(r.count,10);assert.equal(r.cards[2].kind,'excluded');assert.equal(JSON.stringify(input),before)});
+test('older data hidden by default and still selectable if it exists',()=>{const input={...reports,'2025-12':{sales:{B000000001:3}}};assert.equal(model(date('2026-12-28'),input).year,'2026');const r=model(date('2026-12-28'),input,'2025');assert.equal(r.year,'2025');assert.equal(r.count,1);assert.equal(r.cards[11].kind,'loaded')});
+test('January allows prior December report and future months disabled',()=>{let r=model(date('2027-01-02'),reports);assert.equal(r.year,'2026');assert.equal(r.eligible.length,12);assert.equal(r.cards[11].kind,'blank');r=model(date('2027-01-02'),reports,'2027');assert.equal(r.eligible.length,0);assert.equal(r.cards[0].kind,'pending');assert.equal(r.cards[1].kind,'future')});
+test('new year automatically becomes default after first complete month',()=>{const r=model(date('2027-02-02'),reports);assert.equal(r.year,'2027');assert.equal(r.eligible.length,1)});
