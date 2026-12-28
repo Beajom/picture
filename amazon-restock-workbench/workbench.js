@@ -50,8 +50,8 @@ for(let x of state.listing){let r=row(norm(get(x,'asin1','asin','ASIN')));if(!r)
 let seenSale=new Map();for(let x of state.sales){let r=row(norm(get(x,'（子）ASIN','(Child) ASIN','Child ASIN','子ASIN')));if(!r)continue;let u=num(get(x,'已订购商品数量','Units Ordered')),v=num(get(x,'已订购商品销售额','Ordered Product Sales'));let sig=u+'|'+v;if(seenSale.has(r.asin)){if(seenSale.get(r.asin)!==sig)r.salesConflict=true;continue}seenSale.set(r.asin,sig);r.sales=u;r.revenue=v;r.title=get(x,'标题','Title')||r.title}
 let seenInv=new Set();for(let x of state.inv){let r=row(norm(get(x,'asin','ASIN')));if(!r)continue;let sku=get(x,'sku','SKU');if(sku)r.skuSet.add(sku);r.title=get(x,'product-name','Product Name')||r.title;let k=r.asin+'|'+sku+'|'+get(x,'fnsku','FNSKU')+'|'+get(x,'condition');if(seenInv.has(k))continue;seenInv.add(k);if(get(x,'condition')&&String(get(x,'condition')).toLowerCase()!=='new')continue;r.fba=(r.fba??0)+num(get(x,'afn-fulfillable-quantity'));r.res+=num(get(x,'afn-reserved-quantity'));r.ship+=num(get(x,'afn-inbound-shipped-quantity'));r.recv+=num(get(x,'afn-inbound-receiving-quantity'));r.work+=num(get(x,'afn-inbound-working-quantity'));r.unsell+=num(get(x,'afn-unsellable-quantity'))}
 let s=state.settings;return [...all.values()].map(r=>{r.sku=[...r.skuSet].join(' / ');let m=state.map[r.asin]||inferred(r.sku,r.title);Object.assign(r,m);r.model=r.model||'待确认';r.color=r.color||'待确认';r.size=r.size||'待确认';r.pack=num(r.pack)||null;r.daily=r.sales==null||r.salesConflict?null:r.sales/s.days*s.factor;r.cover=r.fba==null||!r.daily?null:r.fba/r.daily;r.coverIncoming=r.cover==null?null:(r.fba+r.ship+r.recv)/r.daily;r.incoming=r.ship+r.recv+(s.working?r.work:0);r.need=r.daily==null||r.fba==null||r.salesConflict?null:Math.max(0,Math.ceil(r.sales*s.factor*s.target/s.days-1e-10)-r.fba-r.incoming);return applySeason(r,s)}).sort(compare)}
-let rows=[];function tab(t){active=t;if(t==='strategy')renderStrategy();if(t==='schedule')renderSchedule();for(let s of document.querySelectorAll('main>section'))s.classList.toggle('hide',s.id!==t);for(let b of document.querySelectorAll('nav button'))b.classList.toggle('active',b.dataset.tab===t);if(t==='import')renderImport();if(t==='mapping')renderMapping();if(t==='domestic')renderDomestic();if(t==='detail'||t==='replenish')renderTable(t)}$('nav').addEventListener('click',e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab)})
-function riskLabel(r){return r.cover==null?r.status:r.kind==='urgent'?'断货风险':'暂无风险'}function needLabel(r){return r.need==null?'数据待核对':r.sales===0?'零销量':r.need>0?'建议补货':'无需补货'}function riskBadge(r){return `<span class="pill ${r.cover==null?'review':r.kind==='urgent'?'urgent':'ok'}">${esc(riskLabel(r))}</span>`}function needBadge(r){return `<span class="pill ${r.need==null||r.sales===0?'review':r.need>0?'need':'ok'}">${esc(needLabel(r))}</span>`}function update(){outboundPick.clear();rows=build();renderSchedule();renderDash();renderTable('detail');renderTable('replenish');renderMapping();renderDomestic();renderImport()}
+let rows=[];function tab(t){active=t;if(t==='strategy')renderStrategy();if(t==='schedule')renderSchedule();for(let s of document.querySelectorAll('main>section'))s.classList.toggle('hide',s.id!==t);for(let b of document.querySelectorAll('nav button'))b.classList.toggle('active',b.dataset.tab===t);if(t==='import'){renderImport();renderHistoryHub()}if(t==='mapping')renderMapping();if(t==='domestic')renderDomestic();if(t==='detail'||t==='replenish')renderTable(t)}$('nav').addEventListener('click',e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab)})
+function riskLabel(r){return r.cover==null?r.status:r.kind==='urgent'?'断货风险':'暂无风险'}function needLabel(r){return r.need==null?'数据待核对':r.sales===0?'零销量':r.need>0?'建议补货':'无需补货'}function riskBadge(r){return `<span class="pill ${r.cover==null?'review':r.kind==='urgent'?'urgent':'ok'}">${esc(riskLabel(r))}</span>`}function needBadge(r){return `<span class="pill ${r.need==null||r.sales===0?'review':r.need>0?'need':'ok'}">${esc(needLabel(r))}</span>`}function update(){outboundPick.clear();rows=build();renderSchedule();renderDash();renderTable('detail');renderTable('replenish');renderMapping();renderDomestic();renderImport();renderHistoryHub()}
 function renderDash(){let sum=(k)=>rows.reduce((a,r)=>a+(r[k]??0),0),risks=rows.filter(r=>r.kind==='urgent'),needs=rows.filter(r=>r.need>0),reviews=rows.filter(r=>r.salesConflict||r.sales===null||r.fba===null).length;let items=[['统计周期销量（件）',fmt(sum('sales'))],['销售额（USD）','$'+sum('revenue').toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})],['FBA可售（件）',fmt(sum('fba'))],['断货风险 ASIN',risks.length,'red'],['建议补货 ASIN',needs.length,'amber'],['建议补货（件）',fmt(sum('need')),'amber']];$('kpis').innerHTML=items.map(([l,v,c])=>`<div class="kpi"><div class="label">${l}</div><strong class="${c||''}">${v}</strong></div>`).join('');let p=rows.filter(r=>r.kind==='urgent'||r.kind==='need').sort((a,b)=>a.cover-b.cover).slice(0,8);$('priority').innerHTML=p.length?`<div class="tablebox" style="max-height:none;margin-top:10px"><table class="priority-table"><thead><tr><th>规格</th><th class="cover-head">FBA天数<span class="cover-note">仅可售</span></th><th class="cover-head">含在途天数<span class="cover-note">预计</span></th><th>补货件数</th><th>断货风险</th><th>补货建议</th></tr></thead><tbody>${p.map(r=>`<tr><td>${esc(r.model)} · ${esc(r.color)} · ${esc(r.size)}<div class="small">${r.asin}</div></td><td class="cover-now ${r.kind==='urgent'?'red':''}">${fmt(r.cover)}</td><td class="cover-incoming">${fmt(r.coverIncoming)}</td><td><b>${fmt(r.need)}</b></td><td>${riskBadge(r)}</td><td>${needBadge(r)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="green">暂无建议补货商品。</p>';let groups={};for(let r of rows)groups[r.model]=(groups[r.model]||0)+(r.sales||0);let g=Object.entries(groups).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),max=g[0]?.[1]||1;$('bars').innerHTML=g.map(([m,v])=>`<div class="barrow"><span>${esc(m)}</span><div class="bartrack"><div class="barfill" style="width:${v/max*100}%"></div></div><b style="text-align:right">${fmt(v)}</b></div>`).join('')||'无销量记录';$('dataStatus').innerHTML=`<p>共 <b>${rows.length}</b> 个子ASIN · 有销量 ${rows.filter(r=>r.sales>0).length} 个 · 数据待核对 ${reviews} 个 · 国内库存 ${fmt(domesticRows().reduce((a,r)=>a+num(r.qty),0))} 双</p><div class="small">${Object.values(state.names).map(esc).join(' ｜ ')}<br>销量周期：${state.settings.days}天；目标库存：${state.settings.target}天；到仓周期：${state.settings.lead}天。${state.updated?' 最近更新：'+esc(state.updated):' 当前已载入初始报表。'}</div>`;$('ruleText').textContent=`当前规则：${state.settings.days}天销售周期 · ${state.settings.target}天目标库存 · ${state.settings.lead}天到仓周期 · 需求系数 ${state.settings.factor}。按未来逐日需求汇总，风险按现货判断。`}
 function initTools(t){$(t+'Tools').innerHTML=`<input type="search" id="${t}Search" placeholder="搜索 ASIN / 型号 / SKU" oninput="renderTable('${t}')"><select id="${t}Model" onchange="renderTable('${t}')"><option value="">全部型号</option></select><select id="${t}Color" onchange="renderTable('${t}')"><option value="">全部颜色</option></select><select id="${t}Status" onchange="renderTable('${t}')"><option value="">全部断货状态</option><option value="urgent">断货风险</option><option value="safe">暂无风险</option><option value="review">数据待核对 / 零销量</option></select><select id="${t}Need" aria-label="补货建议" onchange="renderTable('${t}')"><option value="">全部补货建议</option><option value="need">建议补货</option><option value="none">无需补货</option><option value="review">数据待核对 / 零销量</option></select><button class="right" onclick="exportTable('${t}')">导出当前清单 CSV</button>`}initTools('detail');initTools('replenish');function options(id,values,label){let el=$(id),old=el.value;el.innerHTML=`<option value="">${label}</option>`+values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');el.value=values.includes(old)?old:''}function filtered(t){let q=$(t+'Search').value.toLowerCase().trim(),m=$(t+'Model').value,c=$(t+'Color').value,s=$(t+'Status').value,n=$(t+'Need').value;return rows.filter(r=>(t!=='replenish'||r.kind==='urgent'||r.need>0)&&(!m||r.model===m)&&(!c||r.color===c)&&(!s||(s==='urgent'?r.kind==='urgent':s==='safe'?r.cover!=null&&r.kind!=='urgent':r.cover==null))&&(!n||(n==='need'?r.need>0:n==='none'?r.need===0&&r.sales>0:r.need==null||r.sales===0))&&(!q||[r.asin,r.sku,r.model,r.color,r.size].join(' ').toLowerCase().includes(q)))}
 // Supply allocation operates on a verified SKU match and never changes the shared FBA calculation.
@@ -168,7 +168,7 @@ const TYPES={sales:['子ASIN销量报告','业务报告 · 按子商品'],inv:['
 function parseText(s){s=s.replace(/^\uFEFF/,'');let first=s.split(/\r?\n/)[0],sep=first.includes('\t')?'\t':',';let rows=[],r=[],v='',q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else if(q||v==='')q=!q;else v+=c}else if(!q&&c===sep){r.push(v);v=''}else if(!q&&(c==='\r'||c==='\n')){if(c==='\r'&&s[i+1]==='\n')i++;r.push(v);if(r.some(x=>x!==''))rows.push(r);r=[];v=''}else v+=c}if(q)throw Error('CSV引号未闭合');r.push(v);if(r.some(x=>x!==''))rows.push(r);return rows}
 async function parseXlsx(buf){let a=new Uint8Array(buf),dv=new DataView(buf),u16=i=>dv.getUint16(i,true),u32=i=>dv.getUint32(i,true),end=-1;for(let i=a.length-22;i>=Math.max(0,a.length-65557);i--)if(u32(i)===0x06054b50){end=i;break}if(end<0)throw Error('不是有效的XLSX文件');let pos=u32(end+16),n=u16(end+10),files=new Map(),dec=new TextDecoder();for(let i=0;i<n;i++){if(u32(pos)!==0x02014b50)throw Error('XLSX目录损坏');let method=u16(pos+10),size=u32(pos+20),nl=u16(pos+28),el=u16(pos+30),cl=u16(pos+32),off=u32(pos+42),name=dec.decode(a.slice(pos+46,pos+46+nl));files.set(name,{method,size,off});pos+=46+nl+el+cl}async function read(name){let f=files.get(name);if(!f)return '';let p=f.off;if(u32(p)!==0x04034b50)throw Error('XLSX条目损坏');let start=p+30+u16(p+26)+u16(p+28),data=a.slice(start,start+f.size);if(f.method===0)return dec.decode(data);if(f.method!==8)throw Error('不支持该XLSX压缩方式');if(typeof DecompressionStream==='undefined')throw Error('浏览器不支持XLSX解压，请改用CSV或新版Chrome/Edge');let stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(stream).text()}let xml=s=>new DOMParser().parseFromString(s,'application/xml'),tags=(el,t)=>Array.from(el.getElementsByTagNameNS('*',t)),texts=(el,t)=>tags(el,t).map(x=>x.textContent).join('');let shared=await read('xl/sharedStrings.xml'),ss=shared?tags(xml(shared),'si').map(x=>texts(x,'t')):[];let book=xml(await read('xl/workbook.xml')),sheet=tags(book,'sheet')[0];let relid=sheet?.getAttribute('r:id')||sheet?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'),rels=xml(await read('xl/_rels/workbook.xml.rels')),target=tags(rels,'Relationship').find(x=>x.getAttribute('Id')===relid)?.getAttribute('Target');let path=target?(target.startsWith('/')?target.slice(1):'xl/'+target):'xl/worksheets/sheet1.xml',raw=await read(path);if(!raw)throw Error('找不到工作表');return tags(xml(raw),'row').map(r=>{let out=[];for(let c of tags(r,'c')){let ref=c.getAttribute('r')||'A1',i=0;for(let ch of ref.match(/^[A-Z]+/)[0])i=i*26+ch.charCodeAt(0)-64;let typ=c.getAttribute('t'),v=texts(c,'v');out[i-1]=typ==='s'?ss[Number(v)]||'':typ==='inlineStr'?texts(c,'t'):v}return out})}
 function normalizeRows(a,k){let required={sales:[['（子）ASIN','(Child) ASIN','Child ASIN','子ASIN'],['已订购商品数量','Units Ordered']],inv:[['asin','ASIN'],['afn-fulfillable-quantity']],listing:[['asin1','asin','ASIN'],['seller-sku','sku','SKU']]}[k],header=-1,heads;for(let i=0;i<Math.min(10,a.length);i++){let h=Array.from(a[i],x=>String(x??'').trim());if(required.every(g=>g.some(x=>h.includes(x)))){header=i;heads=h;break}}if(header<0)throw Error('报表字段不符合此类型，请检查是否选择正确报表');let idkeys=required[0],out=[];for(let r of a.slice(header+1)){let x={};heads.forEach((h,i)=>{if(h)x[h]=String(r[i]??'').trim()});let a=norm(get(x,...idkeys));if(valid(a)){let count=k==='sales'?get(x,'已订购商品数量','Units Ordered'):k==='inv'?get(x,'afn-fulfillable-quantity'):'';if(k==='sales'&&(count===''||!/^\d[\d,]*$/.test(String(count))))throw Error('存在非数字销量：'+a);if(k==='inv'&&count!==''&&!/^\d[\d,]*$/.test(String(count)))throw Error('存在非数字库存：'+a);out.push(x)}}if(!out.length)throw Error('未找到有效ASIN记录');return out}
-async function selectFile(k,f){if(!f)return;delete pending[k];renderImport();try{let buf=await f.arrayBuffer(),a;if(/\.xlsx$/i.test(f.name))a=await parseXlsx(buf);else{let s=new TextDecoder('utf-8').decode(buf);if(s.includes('\uFFFD'))s=new TextDecoder('gb18030').decode(buf);a=parseText(s)}let r=normalizeRows(a,k);pending[k]={name:f.name,rows:r};$('importMsg').classList.add('hide');renderImport();toast('已识别 '+f.name+'：'+r.length+' 行')}catch(e){$('importMsg').classList.remove('hide');$('importMsg').textContent=f.name+'：'+e.message;renderImport()}}function applyImports(){if(Object.keys(pending).length!==3){toast('请先选择全部三份报告');return}for(let k of Object.keys(TYPES)){state[k]=pending[k].rows;state.names[k]=pending[k].name}delete state.historyEnd;state.updated=new Date().toLocaleString('zh-CN');pending={};save();update();tab('dash');toast('报表已更新，销量截止日默认昨天，请在季节策略核对')}function cancelImports(){pending={};$('importMsg').classList.add('hide');renderImport()}function saveSettings(){let v={days:Number($('days').value),target:Number($('target').value),lead:Number($('lead').value),factor:Number($('factor').value),working:$('working').checked};if(!['days','target','lead'].every(k=>Number.isInteger(v[k])&&v[k]>=1&&v[k]<=365)||!Number.isFinite(v.factor)||v.factor<.1||v.factor>5||v.target<v.lead){toast('天数须为1–365整数，目标天数不小于到仓周期，系数0.1–5');return}if(!saveSharedPolicy(v)){toast('共享策略未保存');return}save();update();toast('共享补货策略已保存，两个入口将同步')}function backup(){download('Amazon补货系统备份.json',JSON.stringify(state),'application/json')}async function restoreBackup(input){try{let s=JSON.parse(await input.files[0].text());if(!['sales','inv','listing','domestic'].every(k=>Array.isArray(s[k]))||!s.map||!s.settings||!s.names||!['days','target','lead','factor'].every(k=>Number.isFinite(s.settings[k])&&s.settings[k]>0))throw Error('备份格式无效');if(confirm('恢复备份将替换当前入口/店铺报表及手工库存，共享策略保持不变。确定继续？')){s.settings=clone(state.settings);state=s;pending={};save();update();toast('备份已恢复，共享策略保持不变')}}catch(e){toast('恢复失败：'+e.message)}finally{input.value=''}}function resetSeed(){if(confirm('清空当前入口/店铺的编辑及报表数据，共享策略保持不变，是否继续？')){let policy=clone(state.settings);state=clone(SEED);state.settings=policy;pending={};save();update();toast('已清空当前报表，共享策略保持不变')}}function toggleDomesticMode(){manualDomestic=!manualDomestic;renderDomestic();renderDash()}
+async function selectFile(k,f){if(!f)return;delete pending[k];renderImport();try{let buf=await f.arrayBuffer(),a;if(/\.xlsx$/i.test(f.name))a=await parseXlsx(buf);else{let s=new TextDecoder('utf-8').decode(buf);if(s.includes('\uFFFD'))s=new TextDecoder('gb18030').decode(buf);a=parseText(s)}let r=normalizeRows(a,k);pending[k]={name:f.name,rows:r};$('importMsg').classList.add('hide');renderImport();toast('已识别 '+f.name+'：'+r.length+' 行')}catch(e){$('importMsg').classList.remove('hide');$('importMsg').textContent=f.name+'：'+e.message;renderImport()}}function applyImports(){if(Object.keys(pending).length!==3){toast('请先选择全部三份报告');return}for(let k of Object.keys(TYPES)){state[k]=pending[k].rows;state.names[k]=pending[k].name}delete state.historyEnd;state.updated=new Date().toLocaleString('zh-CN');pending={};save();update();tab('dash');toast('报表已更新，销量截止日默认昨天，请在数据导入核对')}function cancelImports(){pending={};$('importMsg').classList.add('hide');renderImport()}function saveSettings(){let v={days:Number($('days').value),target:Number($('target').value),lead:Number($('lead').value),factor:Number($('factor').value),working:$('working').checked};if(!['days','target','lead'].every(k=>Number.isInteger(v[k])&&v[k]>=1&&v[k]<=365)||!Number.isFinite(v.factor)||v.factor<.1||v.factor>5||v.target<v.lead){toast('天数须为1–365整数，目标天数不小于到仓周期，系数0.1–5');return}if(!saveSharedPolicy(v)){toast('共享策略未保存');return}save();update();toast('共享补货策略已保存，两个入口将同步')}function backup(){download('Amazon补货系统备份.json',JSON.stringify(state),'application/json')}async function restoreBackup(input){try{let s=JSON.parse(await input.files[0].text());if(!['sales','inv','listing','domestic'].every(k=>Array.isArray(s[k]))||!s.map||!s.settings||!s.names||!['days','target','lead','factor'].every(k=>Number.isFinite(s.settings[k])&&s.settings[k]>0))throw Error('备份格式无效');if(confirm('恢复备份将替换当前入口/店铺报表及手工库存，共享策略保持不变。确定继续？')){s.settings=clone(state.settings);state=s;pending={};save();update();toast('备份已恢复，共享策略保持不变')}}catch(e){toast('恢复失败：'+e.message)}finally{input.value=''}}function resetSeed(){if(confirm('清空当前入口/店铺的编辑及报表数据，共享策略保持不变，是否继续？')){let policy=clone(state.settings);state=clone(SEED);state.settings=policy;pending={};save();update();toast('已清空当前报表，共享策略保持不变')}}function toggleDomesticMode(){manualDomestic=!manualDomestic;renderDomestic();renderDash()}
 function requestSupplyStock(force=false){if(!embedded)return;
  if(force){linkedInfo='正在同步当前店铺库存…';renderDomestic();renderSupplyPlan(filtered('replenish'))}
  parent.postMessage({type:'asw-restock-stock-request',scope,force:!!force},location.origin);
@@ -204,6 +204,66 @@ function validRule(p){
  return p&&['flat','step','month','auto'].includes(p.mode)&&Number.isInteger(p.prod)&&p.prod>=0&&p.prod<=365&&Number.isInteger(p.buffer)&&p.buffer>=0&&p.buffer<=90&&Number.isInteger(p.box)&&p.box>=0&&p.box<=100000&&Array.isArray(p.months)&&p.months.length===12&&[p.rate,...p.months].every(n=>Number.isFinite(n)&&n>=0.1&&n<=5)&&dayOf(p.start)!=null&&(!p.end||dayOf(p.end)>=dayOf(p.start)&&dayOf(p.end)!=null)
 }
 function getRule(r){return seasonKeys(r).map(k=>rulesFor()[k]).find(validRule)}
+
+function monthBack(d,n){
+ const dt=new Date(d*DAY);
+ return new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()-n,1)).toISOString().slice(0,7)
+}
+function monthDays(m){const d=dayOf(m+'-01');if(d==null)return 0;const dt=new Date(d*DAY);return (Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,1)/DAY)-d}
+function monthlyCurve(id,end){
+ const sums=Array(12).fill(0),days=sums.slice();let count=0;
+ for(const [month,report] of Object.entries(state.monthlyHistory||{})){
+  const d=dayOf(month+'-01'),n=monthDays(month),v=report?.sales?.[id];
+  if(d==null||!n||d+n-1>end||month<monthBack(end,24)||report.excluded||!Number.isSafeInteger(v)||v<0)continue;
+  const m=monthAt(d);sums[m]+=v;days[m]+=n;count++;
+ }
+ const total=sums.reduce((a,b)=>a+b,0),n=days.reduce((a,b)=>a+b,0);
+ return {count,curve:days.every(x=>x>0)&&total>0?sums.map((v,i)=>Math.min(5,Math.max(.1,v/days[i]/(total/n)))):null};
+}
+function renderHistoryHub(){
+ if(!$('sxMonthPick'))return;
+ const months=Array.from({length:24},(_,i)=>monthBack(today(),i+1)), old=$('sxMonthPick').value,reports=state.monthlyHistory||{};
+ $('sxMonthPick').innerHTML=months.map(m=>sxOpt(m,m+(reports[m]?' · 已导入':''))).join('');
+ $('sxMonthPick').value=months.includes(old)?old:months.find(m=>!reports[m])||months[0];
+ $('sxMonthCoverage').innerHTML='<div class="historyCount"><b>'+months.filter(m=>reports[m]&&!reports[m].excluded).length+'</b> / 24 个月已导入且未排除</div><div class="historyMonths">'+months.map(m=>'<button type="button" class="'+(reports[m]?(reports[m].excluded?'excluded':'loaded'):'blank')+'" data-month="'+m+'" title="'+esc(reports[m]?.name||'未导入')+'">'+m+'<small>'+(reports[m]?(reports[m].excluded?'已排除':Object.keys(reports[m].sales||{}).length+' ASIN'):'未导入')+'</small></button>').join('')+'</div>';
+ for(const b of $('sxMonthCoverage').querySelectorAll('[data-month]'))b.onclick=()=>{$('sxMonthPick').value=b.dataset.month;showMonthStatus()};
+ $('sxMonthPick').onchange=showMonthStatus;
+ showMonthStatus();
+ $('sxDate').value=state.historyEnd||iso(today()-1);
+ $('sxHistory').textContent='已导入每日记录：'+Object.keys(state.dailyHistory||{}).length+' 个 ASIN。日销量文件会替换已有日销量，不影响月度历史。';
+}
+function saveMonthFlag(){const m=$('sxMonthPick').value,r=state.monthlyHistory?.[m];if(!r)return;const excluded=$('sxAnomaly').checked;if(sxSave({monthlyHistory:{...state.monthlyHistory,[m]:{...r,excluded}}}))toast('已更新 '+m+' 异常标记')}
+function showMonthStatus(){
+ const r=state.monthlyHistory?.[$('sxMonthPick').value];
+ $('sxAnomaly').checked=!!r?.excluded;$('sxSaveAnomaly').disabled=!r;
+ $('sxMonthMsg').textContent=r?'当前：'+r.name+' · '+Object.keys(r.sales||{}).length+' 个 ASIN；重新上传会替换本月。':'未导入该月。请确认下载的报告时间为完整月份。';
+}
+function monthRecords(parsed,ids){
+ const sales={};let ignored=0;
+ for(const item of parsed){
+  const id=norm(get(item,'（子）ASIN','(Child) ASIN','Child ASIN','子ASIN')),qty=num(get(item,'已订购商品数量','Units Ordered'));
+  if(!ids.has(id)){ignored++;continue}
+  if(!Number.isSafeInteger(qty)||qty<0)throw Error('销量无效 '+id);
+  if(Object.hasOwn(sales,id)&&sales[id]!==qty)throw Error('重复 ASIN 的销量不一致：'+id);
+  sales[id]=qty;
+ }
+ if(!Object.keys(sales).length)throw Error('没有与当前店铺匹配的 ASIN，请检查店铺和报表');
+ return {sales,ignored};
+}
+let monthlyBusy=false;
+async function readMonthFile(el){
+ const file=el.files[0],month=$('sxMonthPick').value,excluded=$('sxAnomaly').checked;
+ if(!file||monthlyBusy)return;
+ monthlyBusy=true;
+ try{
+  const buf=await file.arrayBuffer();let raw;
+  if(/\.xlsx$/i.test(file.name))raw=await parseXlsx(buf);else{let str=new TextDecoder('utf-8').decode(buf);if(str.includes('\uFFFD'))str=new TextDecoder('gb18030').decode(buf);raw=parseText(str)}
+  const {sales,ignored}=monthRecords(normalizeRows(raw,'sales'),new Set(rows.map(r=>r.asin)));
+  if(!confirm('确认报表为 '+month+' 的完整自然月？匹配 '+Object.keys(sales).length+' 个本店 ASIN，忽略 '+ignored+' 行未匹配记录。'+(state.monthlyHistory?.[month]?'替换同月历史，不叠加。':'新增该月历史。')+(excluded?'该月排除预测。':'')))return;
+  const next={...(state.monthlyHistory||{}),[month]:{name:file.name,sales,excluded}};
+  if(sxSave({monthlyHistory:next})){toast(month+' 历史报表已导入');renderHistoryHub()}
+ }catch(e){$('sxMonthMsg').textContent='导入失败：'+e.message;toast(e.message)}finally{el.value='';monthlyBusy=false}
+}
 function historyStats(id,end){
  const data=state.dailyHistory?.[id]||{}, sums=Array(12).fill(0),counts=sums.slice(),windows=[7,15,30,60,90].map(days=>({days,total:0,count:0,seen:0}));
  let total=0,count=0;
@@ -215,7 +275,9 @@ function historyStats(id,end){
   const m=monthAt(d);sums[m]+=v;counts[m]++;total+=v;count++;
  }
  const enough=counts.every(x=>x>=14)&&count>=270&&total>0;
- return {windows,curve:enough?sums.map((v,i)=>Math.min(5,Math.max(.1,v/counts[i]/(total/count)))):null};
+ if(enough)return {windows,curve:sums.map((v,i)=>Math.min(5,Math.max(.1,v/counts[i]/(total/count)))),source:'日销量'};
+ const monthly=monthlyCurve(id,end);
+ return {windows,curve:monthly.curve,source:monthly.curve?'月度报告':'',monthly:monthly.count};
 }
 function forecast(r,s,p=getRule(r),day=today()){
  const end=dayOf(state.historyEnd)??(day-1);
@@ -250,7 +312,7 @@ function forecast(r,s,p=getRule(r),day=today()){
  const orderBy=shipBy==null||!prod?null:shipBy-prod;
  const peak=Array.from({length:s.target},(_,i)=>i).find(i=>weight(i)>1.001);
  return {day,need,demand,cover,incoming,shipBy,orderBy,exhausted,prod,extra,peak,weight,total,base,hist,
-  label:!p||p.mode==='flat'?'固定':step?'分阶段':auto?(curve?'历史季节':'历史不足，固定')+(clean?' · 已剔除异常日':''):'月度',
+  label:!p||p.mode==='flat'?'固定':step?'分阶段':auto?(curve?'历史季节 · '+hist.source:'历史不足，固定')+(clean?' · 已剔除异常日':''):'月度',
   delta:need==null?null:need-r.need,original:r.need,box:p?.box||0};
 }
 function applySeason(r,s){
@@ -278,7 +340,59 @@ function historyMatrix(a){
 }
 
 restockStyle.textContent+=`
-main{max-width:none}#replenish .coverage-guide{display:none}.sx{padding:18px;border-radius:13px;background:white;border:1px solid #dbe5f2;margin:12px 0}
+
+#strategy .sx,#historyHub{padding:22px;border-radius:12px;box-shadow:0 3px 12px #102f5808}
+#strategy .sxFlex:first-child,.sxHeader{margin:0 0 16px;justify-content:space-between}
+#strategy .sxFlex h2,.sxHeader h2{font-size:21px;letter-spacing:.01em}
+.sxHeader p{margin:3px 0}
+#strategy .sxSelectRow{display:grid;grid-template-columns:minmax(180px,1fr) minmax(240px,1.4fr) minmax(160px,auto);align-items:end;gap:18px}
+#strategy .sxNote{margin-top:12px;font-size:12px;color:#64748b}
+.sx :is(input:not([type=checkbox]):not([type=file]),select),.sxCutoff input{box-sizing:border-box;border:1px solid #cbd8e7;border-radius:8px;padding:10px 12px;min-height:42px;background:#fff;color:#18334e;font:inherit;font-size:14px;outline:none}
+.sx label,.sxCutoff label{font-size:13px;font-weight:600;color:#435a74}
+.sx :is(input,select):focus-visible,.sx button:focus-visible,.sxCutoff input:focus-visible{border-color:#5184da;outline:3px solid #b8d4ff}
+.sx select{appearance:auto}
+.sxDataBadge{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:9px;background:#f0f6ff;min-height:42px}
+.sxDataBadge b{white-space:nowrap;font-size:16px}.sxDataBadge button{font-size:12px;padding:6px 10px;white-space:nowrap}
+#strategy .sxSplit{grid-template-columns:minmax(430px,0.92fr) minmax(0,1.35fr);gap:18px;align-items:start}
+#strategy .sxSplit>.sx{margin:0;min-width:0}
+.sxModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.sxModes button{display:flex;flex-direction:column;text-align:left;gap:5px;border:1px solid #dce5ef;border-radius:9px;padding:14px;background:#fff;min-height:74px;font-size:15px;color:#243f60}
+.sxModes button[aria-pressed=true]{border-color:#4f81d8;background:#edf4ff;box-shadow:0 0 0 1px #4f81d8 inset;color:#184baf}
+.sxModes small{font-size:12px;color:#64748b;font-weight:400}
+.sxQuick{margin:8px 0 16px}.sxQuick button{background:#f6f9ff;color:#2859af}
+#sxStep .sxGrid,#sxForm>.sxGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#sxMonths{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sxSubhead{border-top:1px solid #e5edf6;padding-top:18px;margin-top:18px!important}
+#sxForm .sxSave{position:static;border-top:1px solid #e3e9f2;margin-top:18px;padding:16px 0 0}
+#sxForm .sxSave .primary{flex:1;min-height:42px}
+#sxPreview>.sxGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#sxPreview>.sxGrid>div{padding:16px;background:#f3f7fd;border:1px solid #e3ecf9}
+#sxPreview>.sxGrid>div:last-child{background:#fff5e9;border-color:#f7e3c7}
+#sxPreview .sxChart{height:170px;padding:12px 4px 0;gap:8px}
+#sxPreview .tablebox{max-height:250px}
+#sxPreview th,#sxPreview td{padding:10px 12px}
+#sxPreview>p{margin:14px 0 8px}
+#historyHub{margin:14px 0}
+.historyLayout{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(420px,1.7fr);gap:18px}
+.historyEntry,.historyCoverage{border:1px solid #dce5ef;border-radius:10px;background:#f9fbff;padding:16px;min-width:0}
+.historyEntry h3,.historyCoverage h3{margin:0 0 12px;font-size:16px;color:#18334e}
+.historyEntry select{max-width:330px}
+.sx .sxCheck{display:flex;align-items:center;font-weight:400;margin-top:14px;gap:8px}
+.sx .sxCheck input{width:auto}
+.historyCount{color:#58708e;font-size:13px;margin-bottom:10px}.historyCount b{font-size:22px;color:#174ea0}
+.historyMonths{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.historyMonths button{font-size:13px;padding:8px 4px;min-width:0;border-radius:8px;background:white;color:#63758a}
+.historyMonths button small{display:block;font-size:11px;white-space:nowrap}
+.historyMonths button.loaded{background:#ebf8f0;color:#166644;border-color:#b9dfc5}
+.historyMonths button.excluded{background:#fff4e3;color:#a05c0f;border-color:#f1d2a7}
+.historyDaily{margin-top:16px;padding:13px 0 0;border-top:1px solid #dce5ef}
+.historyDaily summary{cursor:pointer;color:#2157a8;font-weight:600}
+.sxCutoff{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#f5f8fd;border:1px solid #e0e9f4;padding:12px;border-radius:8px;margin:12px 0}
+.sxCutoff label{display:flex;gap:10px;align-items:center}
+.sxCutoff small{color:#64748b}
+@media(max-width:1190px){#strategy .sxSelectRow{grid-template-columns:1fr 1fr}.sxDataBadge{grid-column:1/-1;width:max-content;max-width:100%}#strategy .sxSplit,.historyLayout{grid-template-columns:1fr}#strategy .sxSplit>.sx{margin-bottom:14px}}
+@media(max-width:700px){#strategy .sx,#historyHub{padding:12px}#strategy .sxSelectRow,#sxStep .sxGrid,#sxForm>.sxGrid{grid-template-columns:1fr}#sxMonths{grid-template-columns:repeat(3,minmax(0,1fr))}.historyMonths{grid-template-columns:repeat(3,minmax(0,1fr))}.sxCutoff label{flex-wrap:wrap}#sxPreview>.sxGrid{grid-template-columns:1fr}}
+\nmain{max-width:none}#replenish .coverage-guide{display:none}.sx{padding:18px;border-radius:13px;background:white;border:1px solid #dbe5f2;margin:12px 0}
 .sx h2{font-size:18px;margin:0 0 10px}.sx p,.sx small,.sxNote{font-size:13px;line-height:1.65;color:#546984}
 .sxGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .sx label{display:grid;gap:6px;color:#344c69;font-size:13px;min-width:0}.sx :is(input,select){width:100%;min-width:0}
@@ -300,20 +414,27 @@ $('nav').querySelector('[data-tab="replenish"]').insertAdjacentHTML('afterend','
 $('dash').insertAdjacentHTML('beforeend','<div id="sxOverview" class="sx"></div>');
 $('dash').insertAdjacentHTML('afterend',`<section id="strategy" class="hide">
 <div class="sx"><div class="sxFlex"><h2>季节策略</h2><button onclick="tab('schedule')">查看补货计划 →</button></div>
-<div class="sxGrid"><label>适用范围<select id="sxScope" onchange="loadEditor()"></select></label><label>试算商品<select id="sxSku" onchange="previewSeason()"></select></label></div>
+<div class="sxSelectRow"><label>适用范围<select id="sxScope" onchange="loadEditor()"></select></label><label>试算商品<select id="sxSku" onchange="previewSeason()"></select></label><div class="sxDataBadge" id="sxDataBadge"></div></div>
 <div class="sxNote" id="sxApplied"></div></div>
 <div class="sxSplit"><div class="sx" id="sxForm"><h2>需求变化</h2>
-<label>预测方式<select id="sxMode"><option value="flat">固定日销</option><option value="step">指定日期调高或调低</option><option value="month">逐月设置指数</option><option value="auto">历史销量自动分析</option></select></label>
-<div class="sxFlex"><button onclick="quickStep()">60 天后转旺</button><button onclick="setMonths()">沿用其他型号月度指数</button></div>
+<label class="hide">预测方式<select id="sxMode"><option value="flat">固定日销</option><option value="step">指定日期调高或调低</option><option value="month">逐月设置指数</option><option value="auto">历史销量自动分析</option></select></label>
+<div class="sxModes" role="group" aria-label="预测方式"><button data-mode="flat" type="button" onclick="chooseMode('flat')"><b>固定日销</b><small>维持当前需求</small></button><button data-mode="step" type="button" onclick="chooseMode('step')"><b>分阶段</b><small>指定日期转旺或转淡</small></button><button data-mode="month" type="button" onclick="chooseMode('month')"><b>月度指数</b><small>手动设置 12 个月</small></button><button data-mode="auto" type="button" onclick="chooseMode('auto')"><b>历史预测</b><small>根据已导入报表</small></button></div><div class="sxFlex sxQuick"><button onclick="quickStep()">60 天后转旺</button><button id="sxCopyMonths" onclick="setMonths()">复制其他型号指数</button></div>
 <div id="sxStep"><div class="sxGrid"><label>开始日期<input id="sxStart" type="date"></label><label>结束日期（含，可留空）<input id="sxEnd" type="date"></label><label>相对当前日销倍数<input id="sxRate" type="number" min="0.1" max="5" step="0.05"></label></div><p>1.5 表示增长 50%，0.8 表示下降 20%。日期保存后固定，结束后恢复基准日销。</p></div>
 <div id="sxMonthly"><div class="sxGrid" id="sxMonths"></div><p>指数范围 0.1–5。未来指数除以销量统计期平均指数，避免淡季重复折减。</p></div>
-<p id="sxAuto">每个 ASIN 独立分析近两年有效日销。每月至少 14 天、合计至少 270 天才启用月度曲线，否则使用固定日销。完整覆盖统计期且至少一半天数有效时，剔除断货和促销日。零销量需人工核实。</p>
-<h2>备货参数</h2><div class="sxGrid"><label>生产天数（0 未设）<input id="sxProd" type="number" min="0"></label><label>预留天数<input id="sxBuffer" type="number" min="0"></label><label>每箱双数（0 未设）<input id="sxBox" type="number" min="0"></label></div>
+<p id="sxAuto">优先使用有效日销量；否则使用覆盖 12 个不同自然月的完整月度报表。历史不足时采用固定日销。 <button type="button" onclick="tab('import')">导入历史销量</button></p>
+<h2 class="sxSubhead">备货参数</h2><div class="sxGrid"><label>生产天数（0 未设）<input id="sxProd" type="number" min="0"></label><label>预留天数<input id="sxBuffer" type="number" min="0"></label><label>每箱双数（0 未设）<input id="sxBox" type="number" min="0"></label></div>
 <p id="sxLead"></p><div class="sxFlex sxSave"><button class="primary" onclick="commitSeason(false)">保存并重算</button><button onclick="commitSeason(true)">移除本级策略</button></div></div>
 <div class="sx" id="sxPreview"></div></div>
-<div class="sx"><h2>历史日销量</h2><div class="sxFlex"><button onclick="csvOut('日销量模板.csv',[['日期','ASIN','销量件数','异常']])">下载 CSV 模板</button><input id="sxFile" type="file" accept=".csv,.tsv,.txt" onchange="readSeasonFile(this)"><label>销量报告截止日<input id="sxDate" type="date"></label><button onclick="saveCutoff()">保存截止日</button></div><p id="sxHistory"></p>
-<p>每个日期和子 ASIN 一行，日期格式 YYYY-MM-DD，销量按销售包装件数填，正常零销量填 0。异常可填断货、促销或留空。导入将替换本店历史日销量，不替换 FBA 快照。截止日按当前销量报告填写。</p></div></section>
+</section>
 <section id="schedule" class="hide"><div class="sx" id="sxPlan"></div></section>`);
+$('import').firstElementChild.insertAdjacentHTML('afterend',`<div class="sx historyHub" id="historyHub">
+<div class="sxFlex sxHeader"><div><h2>历史销量 · 淡旺季分析</h2><p>按完整自然月导入子 ASIN 业务报告，至少覆盖 12 个月，推荐 24 个月。</p></div><button onclick="tab('strategy')">前往季节策略 →</button></div>
+<div class="historyLayout"><div class="historyEntry"><h3>按月导入 Amazon 原始报表</h3><p>业务报告选择“按子商品”，每次下载一个完整月份（CSV / XLSX）。</p><label>报告月份<select id="sxMonthPick"></select></label><label class="sxCheck"><input id="sxAnomaly" type="checkbox"> 该月存在明显断货或促销，排除整月预测</label><button type="button" id="sxSaveAnomaly" onclick="saveMonthFlag()">更新该月异常标记</button>
+<div class="sxFlex"><button class="primary" onclick="$('sxMonthFile').click()">选择月度销量报告</button><input id="sxMonthFile" type="file" accept=".csv,.txt,.xlsx,.tsv" class="hide" onchange="readMonthFile(this)"></div><p id="sxMonthMsg" aria-live="polite">相同月份重新导入会替换该月，其他月份保留。</p></div>
+<div class="historyCoverage"><h3>月份覆盖情况</h3><div id="sxMonthCoverage"></div><p>已排除月份和没有该 ASIN 销量记录的月份不计入有效覆盖。</p></div></div>
+<details class="historyDaily"><summary>已有每日销量明细？导入日销量 CSV</summary><p>下载模板，按日期、ASIN、销量件数填写；异常可填断货、促销、正常或留空。每日记录更适合剔除异常日。</p>
+<div class="sxFlex"><button onclick="csvOut('日销量模板.csv',[['日期','ASIN','销量件数','异常']])">下载日销量模板</button><button onclick="$('sxFile').click()">选择日销量文件</button><input id="sxFile" type="file" accept=".csv,.tsv,.txt" class="hide" onchange="readSeasonFile(this)"></div><p id="sxHistory"></p></details></div>`);
+$('import').firstElementChild.querySelector('#uploads').insertAdjacentHTML('afterend',`<div class="sxCutoff"><label>当前销量报告截止日 <input id="sxDate" type="date"></label><button onclick="saveCutoff()">保存日期</button><small>应用最新三份报表后，核对并保存实际销量截止日。</small></div>`);
 $('replenishTools').insertAdjacentHTML('beforebegin','<div class="sxFlex"><button onclick="tab(\'strategy\')">调整淡旺季</button><button onclick="tab(\'schedule\')">查看最晚发货日</button><span id="sxSummary" class="sxNote"></span></div>');
 if(embedded){
  const more=document.createElement('details');more.innerHTML='<summary style="cursor:pointer;padding:12px;color:#2159a9">查看完整 FBA 明细与单独出库选择</summary>';
@@ -327,13 +448,13 @@ function sxSave(patch){
 }
 function saveCutoff(){
  const d=dayOf($('sxDate').value);if(!d||d>today())return toast('请选择有效的报告截止日');
- if(sxSave({historyEnd:iso(d)})){renderStrategy();toast('已重算')}
+ if(sxSave({historyEnd:iso(d)})){renderHistoryHub();toast('销量截止日已保存并重算')}
 }
 async function readSeasonFile(el){
  const file=el.files[0];if(!file)return;
  try{
   const {out,latest,count}=historyMatrix(parseText(await file.text()));
-  if(confirm('共 '+count+' 行，最近日期 '+iso(latest)+'。替换当前店铺历史日销量并重算？')&&sxSave({dailyHistory:out})){renderStrategy();toast('历史日销量已更新')}
+  if(confirm('共 '+count+' 行，最近日期 '+iso(latest)+'。替换当前店铺历史日销量并重算？')&&sxSave({dailyHistory:out})){renderHistoryHub();toast('历史日销量已更新')}
  }catch(e){toast(e.message)}finally{el.value=''}
 }
 const sxOpt=(k,t)=>'<option value="'+esc(k)+'">'+esc(t)+'</option>';
@@ -343,8 +464,8 @@ function renderStrategy(){
  for(const level of [2,1,0])for(const r of rows)opts.set(seasonKeys(r)[level],level===2?'型号 · '+r.model:level===1?'颜色 · '+r.model+' / '+r.color:sxLabel(r));
  $('sxScope').innerHTML=[...opts].map(([k,t])=>sxOpt(k,t)).join('');
  if(opts.has(prev))$('sxScope').value=prev;
- $('sxDate').value=state.historyEnd||iso(today()-1);
- $('sxHistory').textContent='本店历史记录覆盖 '+Object.keys(state.dailyHistory||{}).length+' 个 ASIN。'+(state.historyEnd?'':'截止日默认昨天，请按实际报表核对。');
+ renderHistoryHub();
+ $('sxDataBadge').innerHTML='<small>历史报表</small><b>'+Object.keys(state.monthlyHistory||{}).length+' 个月</b><button onclick="tab(\'import\')">管理数据</button>';
  loadEditor();
 }
 function loadEditor(){
@@ -359,6 +480,7 @@ function loadEditor(){
  $('sxLead').textContent='到仓周期 '+state.settings.lead+' 天，已含运输和接收。预留天数用于提前提醒，不重复增加目标库存。';
  previewSeason();
 }
+function chooseMode(mode){$('sxMode').value=mode;previewSeason()}
 function quickStep(){$('sxMode').value='step';$('sxStart').value=iso(today()+60);$('sxEnd').value='';$('sxRate').value='';$('sxRate').focus();previewSeason()}
 function setMonths(){
  const m=Object.entries(rulesFor()).filter(([k,p])=>k.startsWith('m:')&&p.mode==='month'&&validRule(p));
@@ -382,6 +504,8 @@ function signed(n){return n==null?'—':(n>0?'+':'')+fmt(n)}
 $('sxForm').addEventListener('input',previewSeason);
 function previewSeason(){
  const p=draftRule(),box=$('sxPreview'),r=rows.find(x=>x.asin===$('sxSku').value);
+ for(const b of document.querySelectorAll('.sxModes [data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===p.mode));
+ $('sxCopyMonths').classList.toggle('hide',p.mode!=='month');
  for(const [id,m] of [['Step','step'],['Monthly','month'],['Auto','auto']])$('sx'+id).classList.toggle('hide',p.mode!==m);
  if(!validRule(p)){box.textContent='请输入 0.1–5 之间的需求倍数，并核对日期、生产天数和箱规。';return}
  if(!r){box.textContent='导入销量和库存报表后可试算。';return}
@@ -402,7 +526,7 @@ const periods=[];for(let i=0;i<s.target;){let j=i+1;while(j<s.target&&j-i<30&&f.
  <div class="sxChart">${points.map((v,i)=>'<div title="'+iso(f.day+i*15)+' 起" style="height:'+v/max*82+'%;background:'+(v>f.base+1e-7?'#eb913f':'#4676ce')+'"><b>'+fmt(f.base==null?null:v)+'</b></div>').join('')}</div>
  <p>目标 ${s.target} 天 · 预计需求 ${fmt(f.demand)} 件 · FBA 可售 ${fmt(r.fba)} 件 · 预计入库 ${fmt(r.incoming)} 件</p>
  <div class="tablebox"><table><thead><tr><th>预测区间</th><th>倍数</th><th>日均件数</th><th>需求件数</th></tr></thead><tbody>${periods.join('')}</tbody></table></div>
- <p>去年销售同期 ${yearBack((dayOf(state.historyEnd)??(today()-1))-s.days+1,s.days)} ｜ 去年目标同期 ${yearBack(f.day,s.target)}</p><p>历史日均（件） · ${f.hist.windows.map(w=>w.days+'天 '+(w.count?fmt(w.total/w.count)+'（有效 '+w.count+' 天）':'—')).join(' ｜ ')}</p>`;
+ <p>${f.hist.source?'历史曲线来源：'+esc(f.hist.source):'暂无足够历史曲线'}${f.hist.monthly!=null?' · 有效月报 '+f.hist.monthly+' 个月':''}</p><p>去年销售同期 ${yearBack((dayOf(state.historyEnd)??(today()-1))-s.days+1,s.days)} ｜ 去年目标同期 ${yearBack(f.day,s.target)}</p><p>历史日均（件） · ${f.hist.windows.map(w=>w.days+'天 '+(w.count?fmt(w.total/w.count)+'（有效 '+w.count+' 天）':'—')).join(' ｜ ')}</p>`;
 }
 
 function deadline(d){return d==null?'—':iso(d)}
