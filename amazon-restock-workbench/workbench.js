@@ -264,6 +264,120 @@ async function readMonthFile(el){
   if(sxSave({monthlyHistory:next})){toast(month+' 历史报表已导入');renderHistoryHub()}
  }catch(e){$('sxMonthMsg').textContent='导入失败：'+e.message;toast(e.message)}finally{el.value='';monthlyBusy=false}
 }
+
+let batchHistory=[],batchReading=false;
+const dateHeads=['日期','Date','date','销售日期','订单日期'],monthHeads=['月份','Month','month','年月','Year-Month','year-month','统计月份'];
+const asinHeads=['ASIN','asin','（子）ASIN','(Child) ASIN','Child ASIN','子ASIN'];
+const qtyHeads=['销量件数','已订购商品数量','Units Ordered','销量','Units','units'];
+const validHistoryMonths=()=>Array.from({length:24},(_,i)=>monthBack(today(),i+1));
+function historyDate(v,monthly){
+ let s=String(v??'').trim();
+ if(/^\d{5}(?:\.0+)?$/.test(s)){const d=Number(s)-25569;if(Number.isInteger(d))s=iso(d)}
+ s=s.replace(/年|\//g,'-').replace(/月$/,'').replace(/月/g,'-').replace(/日$/,'');
+ const a=s.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/);
+ if(!a)return null;
+ const m=a[1]+'-'+a[2].padStart(2,'0');
+ if(monthly)return validHistoryMonths().includes(m)&&(!a[3]||dayOf(m+'-'+a[3].padStart(2,'0'))!=null)?m:null;
+ if(!a[3])return null;
+ const d=dayOf(m+'-'+a[3].padStart(2,'0'));
+ return d!=null&&d<=today()&&d>=dayOf(monthBack(today(),24)+'-01')?d:null;
+}
+function monthFromName(name){
+ const stem=name.replace(/\.[^.]+$/,'').trim();
+ // Recognize a deliberate month label, never a generic report download date.
+ const a=stem.match(/(?:^|[ _（(])((?:19|20)\d{2})[-_年](0?[1-9]|1[0-2])月?(?=$|[ _）)\u4e00-\u9fa5])/g)||[];
+ if(a.length!==1)return '';
+ const m=a[0].match(/(\d{4})[-_年](\d{1,2})/);if(!m)return '';
+ // Do not mistake year_month_day for a month.
+ if(/\d{4}[-_]\d{1,2}[-_]\d{1,2}/.test(stem))return '';
+ const value=m[1]+'-'+m[2].padStart(2,'0');return validHistoryMonths().includes(value)?value:'';
+}
+function parseHistoryBatch(raw,name,ids){
+ const blank=x=>x==null||String(x).trim()==='';
+ let heads=null,header=-1,cols;
+ for(let i=0;i<Math.min(raw.length,10);i++){
+  const hh=Array.from(raw[i],x=>String(x??'').trim().replace(/^\uFEFF/,''));
+  const find=keys=>hh.findIndex(x=>keys.includes(x));
+  const c={a:find(asinHeads),q:find(qtyHeads),m:find(monthHeads),d:find(dateHeads),flag:find(['异常','异常标记','Flag'])};
+  if(c.a>=0&&c.q>=0){heads=hh;header=i;cols=c;break}
+ }
+ if(header<0)throw Error('找不到子 ASIN 和销量件数字段');
+ if(cols.m<0&&cols.d<0){
+  const {sales,ignored}=monthRecords(normalizeRows(raw,'sales'),ids);
+  return {kind:'single',name,month:monthFromName(name),sales,ignored,excluded:null};
+ }
+ const monthly=cols.m>=0,out={},seen=new Set();let ignored=0,count=0;
+ for(let i=header+1;i<raw.length;i++){
+  const r=raw[i];if(!r||r.every(blank))continue;
+  const id=norm(r[cols.a]);if(!valid(id))throw Error('第 '+(i+1)+' 行 ASIN 不正确');
+  if(!ids.has(id)){ignored++;continue}
+  const period=historyDate(r[monthly?cols.m:cols.d],monthly);
+  const q=String(r[cols.q]??'').trim(),flag=String(r[cols.flag]??'').trim();
+  if(period==null||!/^\d+(?:,\d{3})*$/.test(q)||!Number.isSafeInteger(num(q))||!['','正常','断货','促销'].includes(flag))throw Error('第 '+(i+1)+' 行日期、月份、销量或异常字段无效');
+  const k=id+'|'+period;if(seen.has(k))throw Error('第 '+(i+1)+' 行 ASIN 与时间重复');seen.add(k);
+  if(monthly){const report=out[period]??={name,sales:{},excluded:false};if(!flag||flag==='正常')report.sales[id]=num(q)}
+  else{(out[id]??={})[period]=flag==='断货'||flag==='促销'?null:num(q)}
+  count++;
+ }
+ if(!count)throw Error('未匹配当前店铺 ASIN');
+ return {kind:monthly?'monthly':'daily',name,out,ignored,count};
+}
+async function readHistoryBatch(el){
+ const files=[...el.files];el.value='';if(!files.length||batchReading)return;
+ if(files.length>24)return toast('一次最多选择 24 份文件');
+ batchReading=true;batchHistory=[];
+ $('sxBatchReview').classList.add('hide');
+ const ids=new Set(rows.map(r=>r.asin));
+ try{
+ for(const f of files.sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true}))){
+  $('sxBatchStatus').textContent='正在读取 '+(batchHistory.length+1)+' / '+files.length+'：'+f.name;
+  try{
+   const buf=await f.arrayBuffer();let raw;
+   if(/\.xlsx$/i.test(f.name))raw=await parseXlsx(buf);else{let v=new TextDecoder('utf-8').decode(buf);if(v.includes('\uFFFD'))v=new TextDecoder('gb18030').decode(buf);raw=parseText(v)}
+   batchHistory.push(parseHistoryBatch(raw,f.name,ids))
+  }catch(e){batchHistory.push({kind:'error',name:f.name,error:e.message})}
+ }
+ }finally{batchReading=false;paintHistoryBatch()}
+}
+function collectHistoryBatch(){
+ const monthly={},daily={},days=new Set();let rowsCount=0,ignored=0;
+ for(const b of batchHistory){
+  if(b.kind==='error')throw Error('请移除解析失败的文件，或重新选择');
+  ignored+=b.ignored||0;
+  const merge=(m,report)=>{if(!validHistoryMonths().includes(m))throw Error('请为每份月报确认月份');if(Object.hasOwn(monthly,m))throw Error(m+' 有重复报表，请核对');monthly[m]=report;rowsCount+=Object.keys(report.sales).length};
+  if(b.kind==='single')merge(b.month,{name:b.name,sales:b.sales,excluded:b.excluded??!!state.monthlyHistory?.[b.month]?.excluded});
+  else if(b.kind==='monthly')for(const [m,report] of Object.entries(b.out))merge(m,{...report,excluded:!!state.monthlyHistory?.[m]?.excluded});
+  else if(b.kind==='daily')for(const [id,records] of Object.entries(b.out))for(const [d,q] of Object.entries(records)){
+   let r=daily[id]??={};if(Object.hasOwn(r,d))throw Error('多份文件的日期与 ASIN 重复：'+id+' '+iso(+d));r[d]=q;days.add(d);rowsCount++;
+  }
+ }
+ if(!rowsCount&&!Object.keys(monthly).length)throw Error('没有可导入的记录');
+ return {monthly,daily,rowsCount,ignored,days:days.size};
+}
+function paintHistoryBatch(){
+ const box=$('sxBatchReview'),status=$('sxBatchStatus');
+ if(!batchHistory.length){box.classList.add('hide');status.textContent='';return}
+ box.classList.remove('hide');let error='',summary='';
+ try{const a=collectHistoryBatch();summary=Object.keys(a.monthly).length+' 个月报 · '+a.days+' 个日销量日期 · '+a.rowsCount+' 条明细；未匹配记录 '+a.ignored+' 行'}catch(e){error=e.message}
+ status.textContent=summary||error;
+ box.innerHTML=(batchHistory.length>1&&batchHistory.every(b=>b.kind==='single')?'<div class="sxFlex batchActions"><label>按文件名排序，从此月开始<select id="sxBatchStart"><option value="">请选择起始月份</option>'+validHistoryMonths().slice().reverse().map(m=>'<option>'+m+'</option>').join('')+'</select></label><button onclick="assignBatchMonths()">顺序分配月份</button><small>请确认文件名排序与实际月份一致。</small></div>':'')+'<div class="tablebox"><table><thead><tr><th>文件名</th><th>报告类型</th><th>月份 / 明细</th><th>操作</th></tr></thead><tbody>'+batchHistory.map((b,i)=>'<tr><td>'+esc(b.name)+'</td><td>'+({single:'单月汇总',monthly:'跨月明细',daily:'逐日明细',error:'解析失败'}[b.kind])+'</td><td>'+(b.kind==='single'?'<select aria-label="报告月份 '+esc(b.name)+'" onchange="batchMonth('+i+',this.value)"><option value="">请选择完整月份</option>'+validHistoryMonths().map(m=>'<option '+(m===b.month?'selected':'')+'>'+m+'</option>').join('')+'</select>':b.kind==='error'?'<span class="batchProblem">'+esc(b.error)+'</span>':b.kind==='monthly'?Object.keys(b.out).sort().join('、'):b.count+' 行日销量')+'</td><td><button onclick="batchHistory.splice('+i+',1);paintHistoryBatch()">移除</button></td></tr>').join('')+'</tbody></table></div><div class="sxFlex batchActions"><button class="primary" '+(error?'disabled':'')+' onclick="applyHistoryBatch()">确认批量导入</button><button onclick="batchHistory=[];paintHistoryBatch()">取消</button><small>确认前不修改历史数据。相同月份整月替换，日销量按 ASIN 和日期覆盖。</small></div>';
+}
+function assignBatchMonths(){
+ const m=$('sxBatchStart').value,months=validHistoryMonths().slice().reverse(),i=months.indexOf(m);
+ if(i<0||i+batchHistory.length>months.length)return toast('起始月份无法覆盖所选文件数量');
+ if(!confirm('按当前表格文件名顺序，从 '+months[i]+' 到 '+months[i+batchHistory.length-1]+' 依次分配？请核对真实报告月份。'))return;
+ batchHistory.forEach((b,j)=>b.month=months[i+j]);paintHistoryBatch()
+}
+function batchMonth(i,m){batchHistory[i].month=m;paintHistoryBatch()}
+function applyHistoryBatch(){
+ try{
+ const a=collectHistoryBatch(),months=Object.keys(a.monthly),old=state.monthlyHistory||{},replace=months.filter(m=>Object.hasOwn(old,m)).length;
+ if(!confirm('请确认所有月度报表都是对应的完整自然月。即将导入 '+months.length+' 个月（其中 '+replace+' 个月覆盖旧数据）及 '+a.days+' 个日期的日销量，忽略 '+a.ignored+' 条非本店 ASIN 记录。当前销量和 FBA 库存报表不会改变。'))return;
+ const daily={...(state.dailyHistory||{})};
+ for(const [id,v] of Object.entries(a.daily))daily[id]={...(daily[id]||{}),...v};
+ if(sxSave({monthlyHistory:{...old,...a.monthly},dailyHistory:daily})){batchHistory=[];paintHistoryBatch();toast('历史销量批量导入完成，请进入季节策略选择历史预测')}
+ }catch(e){toast(e.message)}
+}
 function historyStats(id,end){
  const data=state.dailyHistory?.[id]||{}, sums=Array(12).fill(0),counts=sums.slice(),windows=[7,15,30,60,90].map(days=>({days,total:0,count:0,seen:0}));
  let total=0,count=0;
@@ -373,7 +487,7 @@ restockStyle.textContent+=`
 #sxPreview th,#sxPreview td{padding:10px 12px}
 #sxPreview>p{margin:14px 0 8px}
 #historyHub{margin:14px 0}
-.historyLayout{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(420px,1.7fr);gap:18px}
+.batchHistory{background:#f2f7ff;border:1px solid #ccdef7;border-radius:10px;padding:16px;margin:0 0 16px}.batchHistory h3{margin:0;font-size:17px;color:#163557}.batchHistory p{margin:5px 0}.batchHistory .sxFlex{justify-content:space-between}.batchHistory .tablebox{max-height:360px;margin:12px 0}.batchHistory td{vertical-align:middle;overflow-wrap:anywhere}.batchHistory td select{min-width:150px}.batchHistory .batchActions{justify-content:flex-start}.batchProblem{color:#a62924;font-weight:600}.batchHistory .batchConfirm{display:flex;align-items:center;gap:10px;margin:8px 0}.batchHistory .batchConfirm input{width:auto}.historyLayout{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(420px,1.7fr);gap:18px}
 .historyEntry,.historyCoverage{border:1px solid #dce5ef;border-radius:10px;background:#f9fbff;padding:16px;min-width:0}
 .historyEntry h3,.historyCoverage h3{margin:0 0 12px;font-size:16px;color:#18334e}
 .historyEntry select{max-width:330px}
@@ -428,8 +542,14 @@ $('dash').insertAdjacentHTML('afterend',`<section id="strategy" class="hide">
 </section>
 <section id="schedule" class="hide"><div class="sx" id="sxPlan"></div></section>`);
 $('import').firstElementChild.insertAdjacentHTML('afterend',`<div class="sx historyHub" id="historyHub">
-<div class="sxFlex sxHeader"><div><h2>历史销量 · 淡旺季分析</h2><p>按完整自然月导入子 ASIN 业务报告，至少覆盖 12 个月，推荐 24 个月。</p></div><button onclick="tab('strategy')">前往季节策略 →</button></div>
-<div class="historyLayout"><div class="historyEntry"><h3>按月导入 Amazon 原始报表</h3><p>业务报告选择“按子商品”，每次下载一个完整月份（CSV / XLSX）。</p><label>报告月份<select id="sxMonthPick"></select></label><label class="sxCheck"><input id="sxAnomaly" type="checkbox"> 该月存在明显断货或促销，排除整月预测</label><button type="button" id="sxSaveAnomaly" onclick="saveMonthFlag()">更新该月异常标记</button>
+<div class="sxFlex sxHeader"><div><h2>历史销量 · 淡旺季分析</h2><p>支持一次导入 24 个月明细或批量导入月度报表。</p></div><button onclick="tab('strategy')">前往季节策略 →</button></div>
+<div class="batchHistory">
+ <div class="sxFlex"><div><h3>一次导入最近 24 个月</h3><p>选择一份带日期/月份的明细，或一次选择多份按月下载的业务报告。</p></div>
+ <button class="primary" onclick="$('sxBatchFiles').click()">批量选择文件</button><input type="file" id="sxBatchFiles" class="hide" multiple accept=".csv,.xlsx,.txt,.tsv" onchange="readHistoryBatch(this)"></div>
+ <div class="sxFlex"><button onclick="csvOut('24个月历史销量模板.csv',[['月份','ASIN','销量件数']])">下载月度明细模板</button><button onclick="csvOut('日销量模板.csv',[['日期','ASIN','销量件数','异常']])">下载每日明细模板</button></div>
+ <p class="small">单份汇总报告若只有 24 个月总销量、没有日期或月份，无法计算季节性。按月文件可命名为 2025-01.csv、2025-02.csv，系统会识别月份。</p>
+ <div id="sxBatchStatus" aria-live="polite"></div><div id="sxBatchReview" class="hide"></div>
+ </div><div class="historyLayout"><div class="historyEntry"><h3>按月导入 Amazon 原始报表</h3><p>业务报告选择“按子商品”，每次下载一个完整月份（CSV / XLSX）。</p><label>报告月份<select id="sxMonthPick"></select></label><label class="sxCheck"><input id="sxAnomaly" type="checkbox"> 该月存在明显断货或促销，排除整月预测</label><button type="button" id="sxSaveAnomaly" onclick="saveMonthFlag()">更新该月异常标记</button>
 <div class="sxFlex"><button class="primary" onclick="$('sxMonthFile').click()">选择月度销量报告</button><input id="sxMonthFile" type="file" accept=".csv,.txt,.xlsx,.tsv" class="hide" onchange="readMonthFile(this)"></div><p id="sxMonthMsg" aria-live="polite">相同月份重新导入会替换该月，其他月份保留。</p></div>
 <div class="historyCoverage"><h3>月份覆盖情况</h3><div id="sxMonthCoverage"></div><p>已排除月份和没有该 ASIN 销量记录的月份不计入有效覆盖。</p></div></div>
 <details class="historyDaily"><summary>已有每日销量明细？导入日销量 CSV</summary><p>下载模板，按日期、ASIN、销量件数填写；异常可填断货、促销、正常或留空。每日记录更适合剔除异常日。</p>
