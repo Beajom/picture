@@ -676,4 +676,102 @@ function renderSchedule(){
  <p>变化双与固定日销方案比较。升高前结余为负表示预计缺口。箱数按各 SKU 分箱向上取整，缺价、缺箱规及未匹配项不参与相应估算。日期预测最多三年。</p>`;
 }
 function exportSchedule(){const {heads,lines}=planData();csvOut('季节补货计划.csv',[heads,...lines])}
-update();if(embedded)requestSupplyStock(false);
+
+// Validated private snapshot integration. No credentials or external requests in the browser.
+function validateRestockSnapshot(payload, expectedDays, now=Date.now()){
+ const fail=msg=>{throw Error(msg)}, rec=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ const asin=x=>typeof x==='string'&&/^[A-Z0-9]{10}$/.test(x);
+ const qty=x=>Number.isSafeInteger(x)&&x>=0;
+ const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
+ if(!rec(payload)||payload.version!==1||payload.source!=='lingxing'||payload.marketplace!=='US'||payload.unit!=='sales_package')fail('来源、站点或单位不匹配');
+ const stamp=Date.parse(payload.fetched_at);
+ if(!Number.isFinite(stamp)||stamp>now+300000||now-stamp>48*3600000)fail('同步快照已过期或时间无效');
+ if(!date(payload.sales_start)||!date(payload.sales_end)||!Number.isInteger(expectedDays)||expectedDays<1||expectedDays>365)fail('销量周期无效');
+ const start=Date.parse(payload.sales_start),end=Date.parse(payload.sales_end);
+ const usToday=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
+ if((end-start)/86400000+1!==expectedDays||payload.sales_end>=usToday||Date.parse(usToday)-end>4*86400000)fail('销量周期与当前策略不符、包含未完成日期或数据过旧');
+ if(!Array.isArray(payload.sales)||!payload.sales.length||!Array.isArray(payload.inventory)||!payload.inventory.length||!Array.isArray(payload.listing)||!payload.listing.length)fail('报表不完整');
+ const sales=[],inv=[],listing=[],salesIds=new Set(),stockIds=new Set(),skuIds=new Set(),listingAsins=new Set();
+ for(const r of payload.listing){
+  if(!rec(r)||!asin(r.asin)||typeof r.sku!=='string'||!r.sku.trim()||r.sku.length>200||skuIds.has(r.sku))fail('商品资料重复或无效');
+  skuIds.add(r.sku);listingAsins.add(r.asin);listing.push({asin1:r.asin,'seller-sku':r.sku,'item-name':String(r.title||'').slice(0,500)});
+ }
+ const lookup=new Map(listing.map(r=>[r['seller-sku'],r.asin1]));
+ for(const r of payload.sales){
+  if(!rec(r)||!asin(r.asin)||!listingAsins.has(r.asin)||salesIds.has(r.asin)||!qty(r.units)||typeof r.revenue_usd!=='number'||!Number.isFinite(r.revenue_usd)||r.revenue_usd<0)fail('销量缺失、重复、单位不符或金额无效');
+  salesIds.add(r.asin);sales.push({'(Child) ASIN':r.asin,'Units Ordered':r.units,'Ordered Product Sales':r.revenue_usd});
+ }
+ for(const r of payload.inventory){
+  if(!rec(r)||!asin(r.asin)||lookup.get(r.sku)!==r.asin||stockIds.has(r.sku)||!['available','reserved','shipped','receiving','working','unsellable'].every(k=>qty(r[k])))fail('FBA库存字段缺失、重复或未匹配');
+  stockIds.add(r.sku);inv.push({asin:r.asin,sku:r.sku,condition:'new','afn-fulfillable-quantity':r.available,'afn-reserved-quantity':r.reserved,'afn-inbound-shipped-quantity':r.shipped,'afn-inbound-receiving-quantity':r.receiving,'afn-inbound-working-quantity':r.working,'afn-unsellable-quantity':r.unsellable});
+ }
+ for(const [sku,a] of lookup)if(!stockIds.has(sku)&&payload.inventory.some(r=>r.asin===a))fail('同 ASIN 库存只覆盖部分 SKU');
+ const history={};
+ if(!rec(payload.monthly))fail('历史销量格式无效');
+ for(const [m,report] of Object.entries(payload.monthly)){
+  if(!/^\d{4}-\d{2}$/.test(m)||!date(m+'-01')||m>=payload.sales_end.slice(0,7)||!rec(report)||report.complete!==true||!rec(report.sales))fail('历史月份不完整或未结束');
+  const values={};for(const [a,n] of Object.entries(report.sales)){if(!asin(a)||!qty(n))fail('月度销量无效');values[a]=n}
+  if(!Object.keys(values).length)fail('月度销量为空');
+  history[m]={name:'领星自动同步 '+m,sales:values,excluded:false};
+ }
+ return {sales,inv,listing,history,end:payload.sales_end,stamp:payload.fetched_at};
+}
+// END validated snapshot integration
+
+let lxBusy=false,lxTimer=null,lxCandidate=null;
+const lxStatus=(message)=>{const el=$('lxStatus');if(el)el.textContent=message};
+function lxScopeOK(){return embedded&&parent.__supplyAuthUserId===hostOwner&&String(parent.__supplyCurrentStore?.()||'__legacy__')===hostShop}
+function lxAuto(){return state.lingxingSync?.enabled===true}
+function lxPaint(){
+ const b=$('lxEnable');if(b)b.textContent=lxAuto()?'暂停自动应用':'启用自动应用';
+ const a=$('lxApply');if(a)a.disabled=!lxCandidate;
+}
+function lxToggle(){
+ if(!lxScopeOK())return;
+ if(!lxAuto()&&!confirm('启用后，每隔15分钟读取新的已验证云端快照。手动导入的历史月份保留，最新销量、FBA及在售报表在确认接管后自动更新。是否继续？'))return;
+ if(sxSave({lingxingSync:{...state.lingxingSync,enabled:!lxAuto()}})){lxPaint();if(lxAuto())lxFetch(false)}
+}
+function lxApply(user=false){
+ if(!lxScopeOK()||!lxCandidate)return;
+ const {payload,version}=lxCandidate;
+ let data;try{data=validateRestockSnapshot(payload,state.settings.days)}catch(e){lxCandidate=null;lxStatus(e.message+'；未应用');lxPaint();return}
+ const prev=state.lingxingSync||{};
+ if(!user&&(!prev.enabled||!prev.applied||!Object.values(state.names).every(n=>String(n).startsWith('领星同步 ')))){lxStatus('有新快照，待首次确认或手动报表已更新。');return}
+ if(!user&&(document.querySelector('#modal:not(.hide)')||active==='replenish'||Object.keys(pending).length)){lxStatus('新快照已就绪；退出补货执行清单后自动应用。');return}
+ if(user&&!confirm('确认使用领星快照替换当前最新三份报表？已手动导入的历史月份、样品、采购、出库及国内库存不会更改。'))return;
+ const old=state.monthlyHistory||{},merged={...old};
+ for(const [m,r] of Object.entries(data.history)){
+  if(!validHistoryMonths().includes(m))continue;
+  if(!old[m]||String(old[m].name).startsWith('领星自动同步 '))merged[m]={...r,excluded:!!old[m]?.excluded};
+ }
+ const name='领星同步 '+data.end;
+ if(sxSave({sales:data.sales,inv:data.inv,listing:data.listing,names:{sales:name,inv:name,listing:name},monthlyHistory:merged,historyEnd:data.end,updated:new Date().toLocaleString('zh-CN'),lingxingSync:{...prev,applied:version,stamp:data.stamp}})){
+  lxCandidate=null;lxStatus('已应用 · 销量截止 '+data.end+' · '+Object.keys(merged).length+' 个月历史');lxPaint();
+ }
+}
+async function lxFetch(manual=false){
+ if(lxBusy||!lxScopeOK())return;
+ lxBusy=true;if(manual)lxStatus('正在读取云端快照…');
+ try{
+  const db=parent.__supplyDB;if(!db)throw Error('云端连接不可用');
+  const result=await db.from('restock_lingxing_snapshots').select('revision,payload').eq('owner_id',hostOwner).eq('store_id',hostShop).maybeSingle();
+  if(!lxScopeOK())return;
+  if(result.error)throw Error('同步服务未启用或账号无权读取');
+  if(!result.data){lxCandidate=null;lxStatus('等待领星授权及首份云端快照，手工导入仍可使用。');return}
+  const version=result.data.revision;
+  if(typeof version!=='string'||!version)throw Error('快照版本无效');
+  const data=validateRestockSnapshot(result.data.payload,state.settings.days);
+  if(version===state.lingxingSync?.applied){lxCandidate=null;lxStatus('已是最新 · 销量截止 '+data.end);return}
+  lxCandidate={payload:result.data.payload,version};lxStatus('新快照已验证 · 销量截止 '+data.end+' · '+Object.keys(data.history).length+' 个月历史');
+  if(lxAuto())lxApply(false);
+ }catch(e){lxCandidate=null;lxStatus(e.message+'；保留现有报表。')}
+ finally{lxBusy=false;lxPaint()}
+}
+function lxInit(){
+ if(!embedded)return;
+ $('import').firstElementChild.insertAdjacentHTML('beforebegin',`<div class="panel" id="lxHub"><div class="sxFlex sxHeader"><div><h2>领星 · 自动同步</h2><p class="small" id="lxStatus" role="status">等待连接</p></div><div class="sxFlex"><button id="lxEnable" onclick="lxToggle()">启用自动应用</button><button onclick="lxFetch(true)">检查云端快照</button><button class="primary" id="lxApply" disabled onclick="lxApply(true)">应用快照</button></div></div><div class="small">只读获取美国站销量、库存与月度历史；不自动提交采购或出库。领星授权在服务器配置，手工导入继续可用。</div></div>`);
+ lxPaint();lxFetch(false);lxTimer=setInterval(()=>{if(document.visibilityState==='visible'&&lxAuto())lxFetch(false)},15*60*1000);
+ addEventListener('pagehide',()=>clearInterval(lxTimer),{once:true});
+}
+
+update();if(embedded){requestSupplyStock(false);lxInit();}
