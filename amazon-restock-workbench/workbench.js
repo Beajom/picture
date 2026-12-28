@@ -220,13 +220,39 @@ function monthlyCurve(id,end){
  const total=sums.reduce((a,b)=>a+b,0),n=days.reduce((a,b)=>a+b,0);
  return {count,curve:days.every(x=>x>0)&&total>0?sums.map((v,i)=>Math.min(5,Math.max(.1,v/days[i]/(total/n)))):null};
 }
+/* Annual coverage is a display filter only; stored historical data and forecasting remain unchanged. */
+function historyYearModel(day,reports={},selected=''){
+ const month=iso(day).slice(0,7),current=month.slice(0,4),latest=monthBack(day,1).slice(0,4);
+ const validMonths=Array.from({length:24},(_,i)=>monthBack(day,i+1));
+ const years=[...new Set([current,latest,...validMonths.filter(m=>reports[m]).map(m=>m.slice(0,4))])].sort().reverse();
+ const year=years.includes(selected)?selected:latest;
+ const cards=Array.from({length:12},(_,i)=>{
+  const m=year+'-'+String(i+1).padStart(2,'0'),report=reports[m],eligible=validMonths.includes(m);
+  const kind=m===month?'pending':m>month?'future':!eligible?'outside':report?(report.excluded?'excluded':'loaded'):'blank';
+  return {month:m,kind,eligible,report};
+ });
+ return {year,years,cards,eligible:cards.filter(c=>c.eligible).map(c=>c.month).reverse(),count:cards.filter(c=>c.kind==='loaded').length};
+}
+let historyYearChoice='';
 function renderHistoryHub(){
  if(!$('sxMonthPick'))return;
- const months=Array.from({length:24},(_,i)=>monthBack(today(),i+1)), old=$('sxMonthPick').value,reports=state.monthlyHistory||{};
- $('sxMonthPick').innerHTML=months.map(m=>sxOpt(m,m+(reports[m]?' · 已导入':''))).join('');
- $('sxMonthPick').value=months.includes(old)?old:months.find(m=>!reports[m])||months[0];
- $('sxMonthCoverage').innerHTML='<div class="historyCount"><b>'+months.filter(m=>reports[m]&&!reports[m].excluded).length+'</b> / 24 个月已导入且未排除</div><div class="historyMonths">'+months.map(m=>'<button type="button" class="'+(reports[m]?(reports[m].excluded?'excluded':'loaded'):'blank')+'" data-month="'+m+'" title="'+esc(reports[m]?.name||'未导入')+'">'+m+'<small>'+(reports[m]?(reports[m].excluded?'已排除':Object.keys(reports[m].sales||{}).length+' ASIN'):'未导入')+'</small></button>').join('')+'</div>';
- for(const b of $('sxMonthCoverage').querySelectorAll('[data-month]'))b.onclick=()=>{$('sxMonthPick').value=b.dataset.month;showMonthStatus()};
+ const old=$('sxMonthPick').value,reports=state.monthlyHistory||{},view=historyYearModel(today(),reports,historyYearChoice);
+ const {year,years,cards,eligible:months,count}=view;
+ const yearPick=$('sxHistoryYear');
+ yearPick.innerHTML=years.map(y=>sxOpt(y,y+' 年')).join('');
+ yearPick.value=year;yearPick.disabled=years.length===1;
+ yearPick.onchange=()=>{historyYearChoice=yearPick.value;renderHistoryHub()};
+ $('sxMonthPick').innerHTML=months.map(m=>sxOpt(m,m+(reports[m]?' · 已导入':''))).join('')||'<option value="">暂无已结束月份</option>';
+ $('sxMonthPick').value=months.includes(old)?old:(months.find(m=>!reports[m])||months[0]||'');
+ $('sxMonthPick').disabled=!months.length;
+ $('sxMonthUpload').disabled=!months.length;
+ $('sxAnomaly').disabled=!months.length;
+ const statuses={pending:'本月未结束',future:'未到月份',outside:'超出导入范围',blank:'未导入',excluded:'已排除'};
+ $('sxMonthCoverage').innerHTML='<div class="historyCount"><b>'+count+'</b> / 12 个月已导入且未排除</div><div class="historyMonths">'+cards.map(c=>{
+  const label=c.kind==='loaded'?Object.keys(c.report.sales||{}).length+' ASIN':statuses[c.kind];
+  return '<button type="button" class="'+c.kind+'" data-month="'+c.month+'" '+(c.eligible?'':'disabled')+' title="'+esc(c.eligible?(c.report?.name||label):label)+'">'+c.month+'<small>'+label+'</small></button>';
+ }).join('')+'</div>';
+ for(const b of $('sxMonthCoverage').querySelectorAll('button[data-month]:not([disabled])'))b.onclick=()=>{$('sxMonthPick').value=b.dataset.month;showMonthStatus()};
  $('sxMonthPick').onchange=showMonthStatus;
  showMonthStatus();
  $('sxDate').value=state.historyEnd||iso(today()-1);
@@ -236,7 +262,7 @@ function saveMonthFlag(){const m=$('sxMonthPick').value,r=state.monthlyHistory?.
 function showMonthStatus(){
  const r=state.monthlyHistory?.[$('sxMonthPick').value];
  $('sxAnomaly').checked=!!r?.excluded;$('sxSaveAnomaly').disabled=!r;
- $('sxMonthMsg').textContent=r?'当前：'+r.name+' · '+Object.keys(r.sales||{}).length+' 个 ASIN；重新上传会替换本月。':'未导入该月。请确认下载的报告时间为完整月份。';
+ $('sxMonthMsg').textContent=r?'当前：'+r.name+' · '+Object.keys(r.sales||{}).length+' 个 ASIN；重新上传会替换本月。':$('sxMonthPick').value?'未导入该月。请确认下载的报告时间为完整月份。':'本年度暂没有可导入的完整月份。';
 }
 function monthRecords(parsed,ids){
  const sales={};let ignored=0;
@@ -253,7 +279,7 @@ function monthRecords(parsed,ids){
 let monthlyBusy=false;
 async function readMonthFile(el){
  const file=el.files[0],month=$('sxMonthPick').value,excluded=$('sxAnomaly').checked;
- if(!file||monthlyBusy)return;
+ if(!file||monthlyBusy||!validHistoryMonths().includes(month)){el.value='';return;}
  monthlyBusy=true;
  try{
   const buf=await file.arrayBuffer();let raw;
@@ -493,7 +519,7 @@ restockStyle.textContent+=`
 .historyEntry select{max-width:330px}
 .sx .sxCheck{display:flex;align-items:center;font-weight:400;margin-top:14px;gap:8px}
 .sx .sxCheck input{width:auto}
-.historyCount{color:#58708e;font-size:13px;margin-bottom:10px}.historyCount b{font-size:22px;color:#174ea0}
+.historyCoverageHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.historyCoverageHead h3{margin:0}.historyCoverageHead select{width:auto;min-width:100px;border:1px solid #dce5ef;border-radius:8px;padding:7px 10px;background:white;color:#18334e}.historyMonths button.pending{background:#fff6e8;border-color:#ead4ab;color:#966019;opacity:1}.historyMonths button.future,.historyMonths button.outside{background:#f3f5f8;color:#8894a4}.historyMonths button:disabled{cursor:default}.historyCount{color:#58708e;font-size:13px;margin-bottom:10px}.historyCount b{font-size:22px;color:#174ea0}
 .historyMonths{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
 .historyMonths button{font-size:13px;padding:8px 4px;min-width:0;border-radius:8px;background:white;color:#63758a}
 .historyMonths button small{display:block;font-size:11px;white-space:nowrap}
@@ -542,16 +568,16 @@ $('dash').insertAdjacentHTML('afterend',`<section id="strategy" class="hide">
 </section>
 <section id="schedule" class="hide"><div class="sx" id="sxPlan"></div></section>`);
 $('import').firstElementChild.insertAdjacentHTML('afterend',`<div class="sx historyHub" id="historyHub">
-<div class="sxFlex sxHeader"><div><h2>历史销量 · 淡旺季分析</h2><p>支持一次导入 24 个月明细或批量导入月度报表。</p></div><button onclick="tab('strategy')">前往季节策略 →</button></div>
+<div class="sxFlex sxHeader"><div><h2>历史销量 · 淡旺季分析</h2><p>按年度查看历史销量，支持批量导入。</p></div><button onclick="tab('strategy')">前往季节策略 →</button></div>
 <div class="batchHistory">
- <div class="sxFlex"><div><h3>一次导入最近 24 个月</h3><p>选择一份带日期/月份的明细，或一次选择多份按月下载的业务报告。</p></div>
+ <div class="sxFlex"><div><h3>批量导入历史销量</h3><p>选择一份带日期/月份的明细，或一次选择多份按月下载的业务报告。</p></div>
  <button class="primary" onclick="$('sxBatchFiles').click()">批量选择文件</button><input type="file" id="sxBatchFiles" class="hide" multiple accept=".csv,.xlsx,.txt,.tsv" onchange="readHistoryBatch(this)"></div>
- <div class="sxFlex"><button onclick="csvOut('24个月历史销量模板.csv',[['月份','ASIN','销量件数']])">下载月度明细模板</button><button onclick="csvOut('日销量模板.csv',[['日期','ASIN','销量件数','异常']])">下载每日明细模板</button></div>
- <p class="small">单份汇总报告若只有 24 个月总销量、没有日期或月份，无法计算季节性。按月文件可命名为 2025-01.csv、2025-02.csv，系统会识别月份。</p>
+ <div class="sxFlex"><button onclick="csvOut('历史销量月度模板.csv',[['月份','ASIN','销量件数']])">下载月度明细模板</button><button onclick="csvOut('日销量模板.csv',[['日期','ASIN','销量件数','异常']])">下载每日明细模板</button></div>
+ <p class="small">汇总报表需含月份或日期。单月报表文件名可使用 YYYY-MM.csv 格式。</p>
  <div id="sxBatchStatus" aria-live="polite"></div><div id="sxBatchReview" class="hide"></div>
  </div><div class="historyLayout"><div class="historyEntry"><h3>按月导入 Amazon 原始报表</h3><p>业务报告选择“按子商品”，每次下载一个完整月份（CSV / XLSX）。</p><label>报告月份<select id="sxMonthPick"></select></label><label class="sxCheck"><input id="sxAnomaly" type="checkbox"> 该月存在明显断货或促销，排除整月预测</label><button type="button" id="sxSaveAnomaly" onclick="saveMonthFlag()">更新该月异常标记</button>
-<div class="sxFlex"><button class="primary" onclick="$('sxMonthFile').click()">选择月度销量报告</button><input id="sxMonthFile" type="file" accept=".csv,.txt,.xlsx,.tsv" class="hide" onchange="readMonthFile(this)"></div><p id="sxMonthMsg" aria-live="polite">相同月份重新导入会替换该月，其他月份保留。</p></div>
-<div class="historyCoverage"><h3>月份覆盖情况</h3><div id="sxMonthCoverage"></div><p>已排除月份和没有该 ASIN 销量记录的月份不计入有效覆盖。</p></div></div>
+<div class="sxFlex"><button class="primary" id="sxMonthUpload" onclick="$('sxMonthFile').click()">选择月度销量报告</button><input id="sxMonthFile" type="file" accept=".csv,.txt,.xlsx,.tsv" class="hide" onchange="readMonthFile(this)"></div><p id="sxMonthMsg" aria-live="polite">相同月份重新导入会替换该月，其他月份保留。</p></div>
+<div class="historyCoverage"><div class="historyCoverageHead"><h3>年度月份覆盖</h3><select id="sxHistoryYear" aria-label="历史销量年度"></select></div><div id="sxMonthCoverage"></div><p>已排除月份和没有该 ASIN 销量记录的月份不计入有效覆盖。</p></div></div>
 <details class="historyDaily"><summary>已有每日销量明细？导入日销量 CSV</summary><p>下载模板，按日期、ASIN、销量件数填写；异常可填断货、促销、正常或留空。每日记录更适合剔除异常日。</p>
 <div class="sxFlex"><button onclick="csvOut('日销量模板.csv',[['日期','ASIN','销量件数','异常']])">下载日销量模板</button><button onclick="$('sxFile').click()">选择日销量文件</button><input id="sxFile" type="file" accept=".csv,.tsv,.txt" class="hide" onchange="readSeasonFile(this)"></div><p id="sxHistory"></p></details></div>`);
 $('import').firstElementChild.querySelector('#uploads').insertAdjacentHTML('afterend',`<div class="sxCutoff"><label>当前销量报告截止日 <input id="sxDate" type="date"></label><button onclick="saveCutoff()">保存日期</button><small>应用最新三份报表后，核对并保存实际销量截止日。</small></div>`);
