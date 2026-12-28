@@ -481,7 +481,7 @@ function historyMatrix(a){
 
 restockStyle.textContent+=`
 
-#strategy .sx,#historyHub{padding:22px;border-radius:12px;box-shadow:0 3px 12px #102f5808}
+.sxGenSummary{display:grid;gap:4px;margin:12px 0;color:#24466c}.sxGenSummary span{font-size:12px;color:#65778e}.sxGenTable{max-height:420px}.sxGenTable th,.sxGenTable td{padding:8px 7px;text-align:center;vertical-align:top}.sxGenTable input[type=checkbox]{width:auto}.sxGenTable input[type=number]{width:65px;padding:7px 4px;border:1px solid #b8c8dd;border-radius:6px;background:white;text-align:center}.sxGenTable small{display:block;white-space:nowrap;font-size:11px;color:#64748b;margin-top:3px}.sxGenTable .sxGen-estimate{background:#fff6e5}.sxGenTable .sxGen-excluded,.sxGenTable .sxGen-missing,.sxGenTable .sxGen-future{background:#f2f4f7}.sxGenTable td:nth-child(2){text-align:left;min-width:145px}#strategy .sx,#historyHub{padding:22px;border-radius:12px;box-shadow:0 3px 12px #102f5808}
 #strategy .sxFlex:first-child,.sxHeader{margin:0 0 16px;justify-content:space-between}
 #strategy .sxFlex h2,.sxHeader h2{font-size:21px;letter-spacing:.01em}
 .sxHeader p{margin:3px 0}
@@ -553,6 +553,7 @@ restockStyle.textContent+=`
 $('nav').querySelector('[data-tab="replenish"]').insertAdjacentHTML('afterend','<button data-tab="strategy">季节策略</button><button data-tab="schedule">补货计划</button>');
 $('dash').insertAdjacentHTML('beforeend','<div id="sxOverview" class="sx"></div>');
 $('dash').insertAdjacentHTML('afterend',`<section id="strategy" class="hide">
+<div class="sx" id="sxGen"><div class="sxFlex sxHeader"><div><h2>一键生成型号季节策略</h2><p>从已导入的年度月报生成各型号指数，核对后一次保存。</p></div><button class="primary" onclick="previewGeneratedSeason()">根据历史销量生成</button></div><div id="sxGenReview" class="hide" aria-live="polite"></div></div>
 <div class="sx"><div class="sxFlex"><h2>季节策略</h2><button onclick="tab('schedule')">查看补货计划 →</button></div>
 <div class="sxSelectRow"><label>适用范围<select id="sxScope" onchange="loadEditor()"></select></label><label>试算商品<select id="sxSku" onchange="previewSeason()"></select></label><div class="sxDataBadge" id="sxDataBadge"></div></div>
 <div class="sxNote" id="sxApplied"></div></div>
@@ -605,6 +606,79 @@ async function readSeasonFile(el){
 }
 const sxOpt=(k,t)=>'<option value="'+esc(k)+'">'+esc(t)+'</option>';
 const sxLabel=r=>[r.model,r.color,r.size,r.asin].join(' · ');
+
+/* Read-only seasonal index proposal: comparable ASIN cohort, no invented historical sales. */
+function suggestModelIndices({year,todayDay,endDay,salesDays,reports={},products=[]}){
+ const ok=n=>Number.isSafeInteger(n)&&n>=0,nowMonth=iso(todayDay).slice(0,7);
+ const periods=Array.from({length:12},(_,i)=>{const m=year+'-'+String(i+1).padStart(2,'0');return {m,days:monthDays(m),report:reports[m]}});
+ const models=new Map();
+ for(const p of products){
+  if(!valid(p.asin)||typeof p.model!=='string'||!p.model.trim()||p.model==='待确认')continue;
+  const group=models.get(p.model)||new Map();group.set(p.asin,p);models.set(p.model,group);
+ }
+ const useRecent=Number.isInteger(endDay)&&Number.isInteger(salesDays)&&salesDays>0&&salesDays<=365&&endDay<todayDay&&todayDay-endDay<=7&&iso(endDay).slice(0,7)===nowMonth&&nowMonth.startsWith(year+'-')&&
+  (endDay-Math.max(endDay-salesDays+1,dayOf(nowMonth+'-01'))+1)/salesDays>=2/3&&endDay-dayOf(nowMonth+'-01')+1>=Math.ceil(monthDays(nowMonth)*2/3);
+ const proposals=[];
+ for(const [model,group] of [...models].sort((a,b)=>a[0].localeCompare(b[0],'zh',{numeric:true}))){
+  const ids=[...group.keys()],eligible=periods.filter(p=>p.m<nowMonth&&p.report&&!p.report.excluded&&p.days&&ids.some(id=>ok(p.report.sales?.[id])));
+  const all=ids.filter(id=>eligible.every(p=>ok(p.report.sales?.[id])));
+  let cohort=eligible.length?all:[];
+  const recentIds=cohort.filter(id=>{const r=group.get(id);return ok(r.sales)&&!r.salesConflict});
+  const proxy=useRecent&&recentIds.length>=Math.max(1,Math.ceil(cohort.length/2));
+  if(proxy)cohort=recentIds;
+  const sampled=periods.map(p=>{
+   if(eligible.includes(p)&&cohort.length){const q=cohort.reduce((n,id)=>n+p.report.sales[id],0);return {month:p.m,status:'actual',daily:q/p.days,days:p.days,quantity:q}}
+   if(p.report?.excluded)return {month:p.m,status:'excluded',daily:null,days:0,quantity:null};
+   if(p.m===nowMonth&&proxy&&cohort.length){const q=cohort.reduce((n,id)=>n+group.get(id).sales,0);return {month:p.m,status:'estimate',daily:q/salesDays,days:0,quantity:Math.round(q/salesDays*p.days)}}
+   return {month:p.m,status:p.m>nowMonth?'future':'missing',daily:null,days:0,quantity:null};
+  });
+  const actual=sampled.filter(p=>p.status==='actual'),total=actual.reduce((n,p)=>n+p.quantity,0),days=actual.reduce((n,p)=>n+p.days,0);
+  const baseline=days?total/days:0,ready=actual.length>=6&&cohort.length>0&&baseline>0;
+  const months=sampled.map(p=>({...p,index:ready&&p.daily!==null?Math.min(5,Math.max(.1,Math.round(p.daily/baseline*20)/20)):1}));
+  proposals.push({model,mapped:ids.length,cohort:cohort.length,actual:actual.length,ready,months,reason:ready?'':!cohort.length?'没有跨月可比 ASIN':actual.length<6?'至少需要6个可比完整月份':'有效销量为零'});
+ }
+ return proposals;
+}
+// End seasonal index proposal
+
+let generatedSeason=null;
+function resetGeneratedSeason(){
+ generatedSeason=null;const panel=$('sxGenReview');if(panel){panel.innerHTML='';panel.classList.add('hide')}
+}
+function previewGeneratedSeason(){
+ const end=dayOf(state.historyEnd),year=historyYearModel(today(),state.monthlyHistory||{},historyYearChoice).year;
+ const data=suggestModelIndices({year,todayDay:today(),endDay:end,salesDays:state.settings.days,reports:state.monthlyHistory||{},products:rows});
+ generatedSeason={data,year,rowsRef:rows,historyRef:state.monthlyHistory,salesRef:state.sales,mapRef:state.map,days:state.settings.days,historyEnd:state.historyEnd};
+ const panel=$('sxGenReview');panel.classList.remove('hide');
+ const labels={actual:'实绩',estimate:'预估',excluded:'已排除',missing:'缺数据',future:'未到月份'};
+ const overrides=model=>rows.filter(r=>r.model===model&&seasonKeys(r).slice(0,2).some(k=>validRule(rulesFor()[k]))).length;
+ const num=n=>Number(n).toFixed(2);
+ panel.innerHTML='<div class="sxGenSummary"><b>'+year+' 年 · '+data.filter(r=>r.ready).length+' 个型号可生成</b><span>按同一批有完整记录的 ASIN 日均销量计算；当月预估仅使用已确认截止日、以本月为主的近期报表；缺失、未到或排除月份暂置 1.00（非实际销量）。</span></div>'+
+ '<div class="tablebox sxGenTable"><table><thead><tr><th>应用</th><th>型号 / 有效样本</th>'+Array.from({length:12},(_,i)=>'<th>'+(i+1)+'月</th>').join('')+'</tr></thead><tbody>'+
+ data.map((r,i)=>'<tr data-model-row="'+i+'"><td><input type="checkbox" aria-label="应用 '+esc(r.model)+'" '+(r.ready?'checked':'disabled')+'></td><td><b>'+esc(r.model)+'</b><small>'+r.cohort+' / '+r.mapped+' ASIN · '+r.actual+'个月'+(overrides(r.model)?' · '+overrides(r.model)+'个独立策略优先':'')+'</small>'+(!r.ready?'<small class="amber">'+esc(r.reason)+'</small>':'')+'</td>'+
+ r.months.map(m=>'<td class="sxGen-'+m.status+'"><input type="number" aria-label="'+esc(r.model)+' '+m.month+' 指数" min="0.1" max="5" step=".05" value="'+num(m.index)+'" '+(!r.ready?'disabled':'')+'><small>'+labels[m.status]+'</small><small>'+ (m.daily===null?'待核对':fmt(m.daily)+'件/日')+'</small></td>').join('')+'</tr>').join('')+
+ (!data.length?'<tr><td colspan="14">暂无已匹配的型号，请先导入最新三份报表并核对 ASIN 档案。</td></tr>':'')+'</tbody></table></div><div class="sxFlex"><button class="primary" onclick="applyGeneratedSeason()" '+(data.some(r=>r.ready)?'':'disabled')+'>保存选中型号并重算</button><button onclick="resetGeneratedSeason()">取消</button><small>保存前可以修改指数。不会生成采购或出库单。</small></div>';
+}
+function applyGeneratedSeason(){
+ const g=generatedSeason;if(!g)return;
+ if(g.rowsRef!==rows||g.historyRef!==state.monthlyHistory||g.salesRef!==state.sales||g.mapRef!==state.map||g.days!==state.settings.days||g.historyEnd!==state.historyEnd){resetGeneratedSeason();return toast('数据已变化，请重新生成')}
+ const selected=[],next={...rulesFor()};
+ for(const row of $('sxGenReview').querySelectorAll('[data-model-row]')){
+  const r=g.data[Number(row.dataset.modelRow)],check=row.querySelector('input[type=checkbox]');
+  if(!check.checked||!r?.ready)continue;
+  const fields=[...row.querySelectorAll('input[type=number]')],months=fields.map(el=>el.value.trim()===''?NaN:Number(el.value));
+  if(months.length!==12||months.some(v=>!Number.isFinite(v)||v<.1||v>5))return toast('请检查 '+r.model+' 的月度指数（0.1–5）');
+  const prior=next['m:'+r.model],fallback=next['*'],cfg=validRule(prior)?prior:validRule(fallback)?fallback:{prod:0,buffer:0,box:0};
+  const p={mode:'month',start:iso(today()),end:'',rate:1,months,prod:cfg.prod,buffer:cfg.buffer,box:cfg.box};
+  if(!validRule(p))return toast('请核对 '+r.model+' 的备货参数');
+  next['m:'+r.model]=p;selected.push(r);
+ }
+ if(!selected.length)return toast('请选择需要保存的型号');
+ const provisional=selected.reduce((n,r)=>n+r.months.filter(m=>m.status!=='actual').length,0);
+ if(!confirm('保存 '+selected.map(r=>r.model).join('、')+' 的月度指数？'+(provisional?'共有 '+provisional+' 个预估或待核对月份，请确认已检查。':'')+' 原型号策略会更新，生产/预留/箱规参数及颜色、ASIN独立策略保留。不会生成单据。'))return;
+ if(sxSave({seasons:next})){resetGeneratedSeason();renderStrategy();toast('已保存 '+selected.length+' 个型号策略并重算')}
+}
+
 function renderStrategy(){
  const prev=$('sxScope').value,opts=new Map([['*','本店全部商品']]);
  for(const level of [2,1,0])for(const r of rows)opts.set(seasonKeys(r)[level],level===2?'型号 · '+r.model:level===1?'颜色 · '+r.model+' / '+r.color:sxLabel(r));

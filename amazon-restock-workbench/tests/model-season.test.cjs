@@ -1,0 +1,24 @@
+/* Synthetic regression tests; no store data. Run: node amazon-restock-workbench/tests/model-season.test.cjs */
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../workbench.js'),'utf8');
+const context=vm.createContext({Date,console});
+vm.runInContext("const valid=x=>/^[A-Z0-9]{10}$/.test(x);"+source.slice(source.indexOf('const DAY=86400000'),source.indexOf('function monthlyCurve'))+source.slice(source.indexOf('function suggestModelIndices'),source.indexOf('// End seasonal index proposal')),context);
+const get=vm.runInContext('suggestModelIndices',context),day=vm.runInContext('dayOf',context),monthDays=vm.runInContext('monthDays',context);
+const one='B000000001',two='B000000002',three='B000000003';
+const make=(n=11)=>Object.fromEntries(Array.from({length:n},(_,i)=>{const m='2026-'+String(i+1).padStart(2,'0'),d=monthDays(m);return [m,{sales:{[one]:d*(i>=5&&i<=8?20:10),[two]:d*(i>=5&&i<=8?40:20),...(i===1?{[three]:9999}:{})}}]}));
+const products=[{asin:one,model:'1697',sales:300},{asin:two,model:'1697',sales:600},{asin:three,model:'1697',sales:99999}];
+const opts={year:'2026',todayDay:day('2026-12-28'),endDay:day('2026-12-27'),salesDays:30,reports:make(),products};
+const run=(patch={})=>get({...opts,...patch})[0];
+let r=run();assert.equal(r.ready,true);assert.equal(r.cohort,2);assert.equal(r.mapped,3);assert.equal(r.actual,11);assert.equal(r.months[11].status,'estimate');assert.equal(r.months[11].daily,30);assert.equal(r.months[11].quantity,930);assert.ok(r.months[5].index>r.months[0].index);
+r=run({endDay:null});assert.equal(r.months[11].status,'missing');assert.equal(r.months[11].index,1);
+r=run({endDay:day('2026-12-12')});assert.equal(r.months[11].status,'missing');
+r=run({todayDay:day('2026-12-10'),endDay:day('2026-12-09'),salesDays:7});assert.equal(r.months[11].status,'missing');
+r=run({salesDays:90});assert.equal(r.months[11].status,'missing');
+let reports=make();reports['2026-06'].excluded=true;delete reports['2026-03'];r=run({reports});assert.equal(r.actual,9);assert.equal(r.months[5].status,'excluded');assert.equal(r.months[2].status,'missing');assert.equal(r.months[2].index,1);
+r=run({reports:make(5)});assert.equal(r.ready,false);assert.equal(r.months[0].index,1);
+reports=make();reports['2026-01'].sales={[one]:0,[two]:0};r=run({reports});assert.equal(r.months[0].status,'actual');assert.equal(r.months[0].index,.1);
+reports=make();for(const p of Object.values(reports))p.sales={[one]:0,[two]:0};r=run({reports});assert.equal(r.ready,false);
+reports=make();reports['2026-01'].sales={[one]:10};reports['2026-02'].sales={[two]:20};r=run({reports});assert.equal(r.ready,false);assert.equal(r.cohort,0);
+r=run({products:products.map(p=>({...p,salesConflict:true}))});assert.equal(r.months[11].status,'missing');
+assert.ok(source.includes('onclick="previewGeneratedSeason()"')&&source.includes('onclick="applyGeneratedSeason()"'));
+console.log('model season: 11 regression cases passed');
