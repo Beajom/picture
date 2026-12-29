@@ -10,7 +10,6 @@ const db=window.__supplyDB;
 const current=()=>window.__supplyCurrentStore?.()||OLD;
 const physicalStore=(id=current())=>id===OLD?PRIMARY_STORE_ID:id;
 window.__supplyPrimaryMigrated=true;
-let originalSnapshot=null;
 let loading=null, loadingStore=null;
 const SNAPSHOT_PREFIX='asw_secondary_snapshot_v1_';
 const SNAPSHOT_TTL=30*24*60*60*1000;
@@ -73,7 +72,6 @@ const moneyValue=x=>{const n=Number(x);if(!Number.isFinite(n)||n<0)throw Error("
 const fail=e=>{throw e instanceof Error?e:new Error(e?.message||String(e))};
 const check=o=>{if(o.error)fail(o.error);return o.data};
 const sectionType=s=>["suppliers","materials","purchase_orders","production_orders","outbound_orders","ledger","material_purchase_orders","material_contracts","samples"].includes(s);
-const main=()=>document.querySelector("#root");
 function adaptedProduct(p){
  return {...p, product_name:p.name||"",archived:p.archived_at?1:0,hidden:p.hidden?1:0,
   image_url:p.image_url||"",parent_image_url:p.image_url||"",taxed_price:Number(p.untaxed_price||0)*(1+Number(p.tax_rate||0)/100),
@@ -84,9 +82,10 @@ function inventoryRecord(p){
 }
 async function fetchSection(store,section){
  let all=[];
+ const sharedOwner=sharedSection(section)?(await user()).id:null;
  for(let start=0;start<10000;start+=500){
   let query=db.from("supply_v2_business_records").select("id,data").eq("section",section);
-  query=sharedSection(section)?query.eq("owner_id",(await user()).id):query.eq("store_id",store);
+  query=sharedOwner?query.eq("owner_id",sharedOwner):query.eq("store_id",store);
   let r=check(await query.order("created_at",{ascending:false}).order("id").range(start,start+499))||[];
   all.push(...r.map(x=>({...x.data,id:x.id})));
   if(r.length<500)break;
