@@ -90,7 +90,7 @@ root.SupplyFbaExport={build,workbook};
 if(typeof document==='undefined')return;
 const fmt=n=>Number(n).toLocaleString('zh-CN');
 const h=s=>xml(s);
-root.exportAmazonShipmentTemplate=async function(id){
+root.exportAmazonShipmentTemplate=async function(id,fromList=false){
  try{
   const order=await api('/outbound-orders/'+id),catalog=Array.isArray(cache?.products)?cache.products:[];
   let initial;try{initial=build(order,catalog,'auto')}catch(err){toastMsg('无法导出：'+err.message);return}
@@ -102,7 +102,7 @@ root.exportAmazonShipmentTemplate=async function(id){
   '<div class="table" style="max-height:45vh;overflow:auto"><table style="min-width:690px"><thead><tr><th>Merchant SKU</th><th>双/件</th><th>Quantity</th><th>国内双数</th><th>每箱件数 / 箱数</th><th>箱规 / 重量</th></tr></thead><tbody>'+sample+'</tbody></table></div><p class="small muted" id="fba-summary"></p><div id="fba-error" style="color:#b91c1c" hidden></div><div class="actions"><button class="btn" type="button" id="fba-back">返回</button><button class="btn primary" type="button" id="fba-download">下载 Amazon XLSX</button></div></div>');
   const $=s=>document.querySelector(s),summary=$('#fba-summary'),err=$('#fba-error'),button=$('#fba-download');
   function refreshPreview(){try{const plan=build(order,catalog,$('#fba-mode').value);summary.textContent='模板将写入 '+plan.rows.length+' 行，合计 '+fmt(plan.totalQty)+' 件；完整整箱 '+plan.caseRows+' 行，无箱规 '+plan.looseRows+' 行。';button.disabled=false;err.hidden=true;return plan}catch(e){err.textContent=e.message;err.hidden=false;button.disabled=true;return null}}
-  $('#fba-mode').onchange=refreshPreview;$('#fba-back').onclick=()=>root.viewOutbound(id);refreshPreview();
+  $('#fba-mode').onchange=refreshPreview;$('#fba-back').onclick=()=>fromList?closeModal():root.viewOutbound(id);refreshPreview();
   button.onclick=()=>{try{const plan=refreshPreview();if(!plan)return;const data=workbook(plan,$('#fba-prep').value,$('#fba-label').value);const blob=new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=String(order.outbound_no||'Outbound').replace(/[^a-zA-Z0-9_-]/g,'_')+'_Amazon_Send_to_Amazon.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toastMsg('已生成亚马逊模板：'+fmt(plan.totalQty)+' 件')}catch(e){err.textContent='导出失败：'+e.message;err.hidden=false}};
  }catch(e){toastMsg('无法读取出库单：'+e.message)}
 };
