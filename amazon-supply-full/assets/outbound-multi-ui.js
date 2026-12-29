@@ -435,31 +435,31 @@ window.editOutbound=async function(id){
   }catch(ex){toastMsg('编辑出库单失败：'+ex.message)}
 };
 let amazonExportLoad=null;
-window.openAmazonOutboundExport=async function(id){
+window.openAmazonOutboundExport=async function(id,fromList=false){
  try{
   if(typeof window.exportAmazonShipmentTemplate!=='function'){
    if(!amazonExportLoad)amazonExportLoad=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-amazon-export.js?v=20261229-fba1';
+    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-amazon-export.js?v=20261229-outbound-quick2';
     script.onload=()=>typeof window.exportAmazonShipmentTemplate==='function'?resolve():reject(Error('模板模块未初始化'));
     script.onerror=()=>reject(Error('模板模块加载失败'));document.head.appendChild(script);
    }).catch(err=>{amazonExportLoad=null;throw err});
    await amazonExportLoad;
   }
-  await window.exportAmazonShipmentTemplate(id);
+  await window.exportAmazonShipmentTemplate(id,fromList);
  }catch(err){toastMsg('无法打开亚马逊发货模板：'+err.message)}
 };
 let ttInvoiceLoad=null;
-window.openTianTuoForwarder=async function(id){
+window.openTianTuoForwarder=async function(id,fromList=false){
  try{
   if(typeof window.openForwarderInvoice!=='function'){
    if(!ttInvoiceLoad)ttInvoiceLoad=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-forwarder-invoice.js?v=20261229-ttcloud3';
+    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-forwarder-invoice.js?v=20261229-outbound-quick2';
     script.onload=()=>typeof window.openForwarderInvoice==='function'?resolve():reject(Error('发票模块未初始化'));
     script.onerror=()=>reject(Error('发票模块加载失败'));document.head.appendChild(script);
    }).catch(err=>{ttInvoiceLoad=null;throw err});
    await ttInvoiceLoad;
   }
-  await window.openForwarderInvoice(id);
+  await window.openForwarderInvoice(id,fromList);
  }catch(err){toastMsg('无法打开货代发票：'+err.message)}
 };
 window.viewOutbound=async function(id){
