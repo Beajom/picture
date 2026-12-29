@@ -816,6 +816,8 @@ const cloudLabel=document.createElement('span');cloudBar.append(cloudLabel);
 const cloudBackup=document.createElement('button');cloudBackup.textContent='下载未同步备份';cloudBackup.hidden=true;cloudBackup.onclick=()=>{try{const raw=localStorage.getItem(cloudDraftKey);if(raw)download('Amazon补货未同步备份.json',raw,'application/json');else backup()}catch{backup()}};
 cloudBar.append(cloudBackup);if(embedded)document.querySelector('main').before(cloudBar);
 function cloudStatus(message,problem=false){cloudLabel.textContent=message;cloudBar.style.background=problem?'#fff3e0':'#eaf2ff';cloudBar.style.color=problem?'#875711':'#244d83';try{cloudBackup.hidden=!localStorage.getItem(cloudDraftKey)}catch{cloudBackup.hidden=false}}
+// The primary shop uses a legacy UI alias in Supply, but its records live under the migrated store UUID.
+const cloudStore=hostShop==='__legacy__'&&embedded&&parent.__supplyPrimaryMigrated?'1abf992f-8b73-4faa-9465-ff0b3569148f':hostShop;
 function cloudClient(){if(parent.__supplyAuthUserId!==hostOwner||String(parent.__supplyCurrentStore?.()||'__legacy__')!==hostShop)throw Error('店铺或账号已切换');const db=parent.__supplyDB;if(!db)throw Error('云端连接未就绪');return db}
 function cloudValid(v){return v&&['sales','inv','listing','domestic'].every(k=>Array.isArray(v[k]))&&v.map&&v.names&&validPolicy(v.settings)}
 function cloudHasData(v){return ['sales','inv','listing','domestic'].some(k=>v[k]?.length)||Object.keys(v.monthlyHistory||{}).length||Object.keys(v.dailyHistory||{}).length||Object.keys(v.seasons||{}).length||Object.keys(v.map||{}).length}
@@ -831,7 +833,7 @@ function queueCloudSave(){
   if(cloudStopped)return;
   try{
    const db=cloudClient(),next=cloudRevision+1;
-   const {error}=await db.from('supply_restock_snapshots').insert({owner_id:hostOwner,store_id:hostShop,revision:next,payload:snapshot});
+   const {error}=await db.from('supply_restock_snapshots').insert({owner_id:hostOwner,store_id:cloudStore,revision:next,payload:snapshot});
    if(error)throw error;
    cloudRevision=next;
    if(seq===cloudSeq){try{localStorage.removeItem(cloudDraftKey)}catch{}cloudStatus('云端已保存 · 版本 '+next+recoveredNotice())}
@@ -841,9 +843,9 @@ function queueCloudSave(){
 async function initCloud(){
  const main=document.querySelector('main');main.inert=true;cloudStatus('正在读取本店云端报表…');
  try{
-  if(!/^[0-9a-f-]{36}$/i.test(hostShop))throw Error('请选择已迁移的店铺');
+  if(!/^[0-9a-f-]{36}$/i.test(cloudStore))throw Error('请选择已迁移的店铺');
   const db=cloudClient();
-  const {data,error}=await db.from('supply_restock_snapshots').select('revision,payload,updated_at').eq('owner_id',hostOwner).eq('store_id',hostShop).order('revision',{ascending:false}).limit(1).maybeSingle();
+  const {data,error}=await db.from('supply_restock_snapshots').select('revision,payload,updated_at').eq('owner_id',hostOwner) .eq('store_id',cloudStore).order('revision',{ascending:false}).limit(1).maybeSingle();
   if(error)throw error;cloudClient();
   if(data){if(!cloudValid(data.payload)||!Number.isSafeInteger(Number(data.revision)))throw Error('云端数据格式异常');cloudRevision=Number(data.revision);state={...clone(SEED),...data.payload};cacheCloud(state)}
   cloudReady=true;main.inert=false;update();requestSupplyStock(false);
