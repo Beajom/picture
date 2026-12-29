@@ -251,6 +251,20 @@ async function saveSharedDoc(section,data,id){
 }
 async function saveDoc(section,data,id){
  if(sharedSection(section))return saveSharedDoc(section,data,id);
+ // Compare and swap against cloud revision: a concurrent receipt must not be overwritten by a material form.
+ if(section==="materials"&&id){
+   const selectedShop=current(),store=physicalStore(selectedShop),owner=(await user()).id;
+   const prior=check(await db.from("supply_v2_business_records").select("id,data,updated_at").eq("id",id).eq("store_id",store).eq("owner_id",owner).eq("section","materials").single());
+   const patch={...data},expected=patch.expected_stock;delete patch.expected_stock;
+   if(Object.hasOwn(patch,"current_stock")){
+     if(expected===undefined||!Number.isFinite(Number(expected))||Number(expected)!==Number(prior.data.current_stock))throw Error("包材库存已变化，请刷新后重新编辑，避免覆盖收货或耗用");
+     if(!Number.isSafeInteger(Number(patch.current_stock))||Number(patch.current_stock)<0)throw Error("包材库存必须为非负整数");
+   }
+   const merged={...prior.data,...patch,id};
+   const saved=check(await db.from("supply_v2_business_records").update({data:merged,updated_at:new Date().toISOString()}).eq("id",id).eq("store_id",store).eq("owner_id",owner).eq("section","materials").eq("updated_at",prior.updated_at).select("id,data").maybeSingle());
+   if(!saved)throw Error("包材已被其他操作更新，请刷新后再试");
+   const record={...saved.data,id:saved.id};applyConfirmedDoc(section,record,selectedShop);return record;
+ }
  const selectedShop=current(),store=physicalStore(selectedShop);
  if(!sectionType(section))throw Error("不支持的业务记录类型");
  if(id){
@@ -640,15 +654,13 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
    const selectedShop=current(),id=route.split("/")[2];
    const result=check(await db.rpc("supply_v2_advance_production",{p_store:store,p_production:id}));
    if(current()===selectedShop){
-     const prod=cache.production_orders.find(x=>x.id===id);
-     if(prod)prod.status=result.status;
+     if(result.production)applyConfirmedDoc("production_orders",result.production,selectedShop);
+     if(result.purchase)applyConfirmedDoc("purchase_orders",result.purchase,selectedShop);
      if(result.status==="已入库"){
-       const order=cache.purchase_orders.find(x=>x.id===prod?.purchase_order_id);
-       if(order)order.status="已入库";
-       try{await fastUpdateAffectedStock((order?.items||[]).map(x=>x.product_id),selectedShop)}
+       try{await window.__supplyWorkspaceRefresh()}
        catch(error){
          supplyCloudFresh=false;setCloudSyncStatus(false);result.needs_inventory_refresh=true;
-         console.warn("生产入库已完成，增量同步失败",error);
+         console.warn("生产入库已完成，库存和包材需要重新同步",error);
        }
      }
      window.__supplyWorkspacePersistCurrentSnapshot?.();
@@ -728,8 +740,7 @@ window.uploadImage=async function(file,meta={}){
    if(meta.product_id)check(await q.eq('id',meta.product_id).select('id'));
    else check(await q.eq('parent_asin',meta.parent_asin).eq('color',meta.color).select('id'));
  }else if(meta.type==='material'&&meta.material_id){
-   const old=await readDoc('materials',meta.material_id);
-   await saveDoc('materials',{...old,image_url:link},meta.material_id);
+   await saveDoc('materials',{image_url:link},meta.material_id);
  }
  return {url:link,public_url:link};
 };
