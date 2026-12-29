@@ -810,7 +810,7 @@ main{padding:14px 18px}.embedded main{padding:0 2px 16px}.panel,.sx,#strategy .s
 @media(max-width:420px){.historyMonths{grid-template-columns:repeat(3,minmax(0,1fr))}.compactFoldBody .settings{grid-template-columns:1fr}.panel,.sx,#strategy .sx,#historyHub{padding:12px}.compactFold{padding:0}.sxModes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
 compactRestockLayout();
-let cloudRevision=0,cloudReady=false,cloudStopped=false,cloudQueue=Promise.resolve(),cloudDraftKey=key+':unsynced-v1',cloudSeq=0;
+let cloudStore=hostShop,cloudRevision=0,cloudReady=false,cloudStopped=false,cloudQueue=Promise.resolve(),cloudDraftKey=key+':unsynced-v1',cloudSeq=0;
 const cloudBar=document.createElement('div');cloudBar.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 2px 10px;padding:9px 12px;border-radius:8px;background:#eaf2ff;color:#244d83;font-size:13px';
 const cloudLabel=document.createElement('span');cloudBar.append(cloudLabel);
 const cloudBackup=document.createElement('button');cloudBackup.textContent='下载未同步备份';cloudBackup.hidden=true;cloudBackup.onclick=()=>{try{const raw=localStorage.getItem(cloudDraftKey);if(raw)download('Amazon补货未同步备份.json',raw,'application/json');else backup()}catch{backup()}};
@@ -831,7 +831,7 @@ function queueCloudSave(){
   if(cloudStopped)return;
   try{
    const db=cloudClient(),next=cloudRevision+1;
-   const {error}=await db.from('supply_restock_snapshots').insert({owner_id:hostOwner,store_id:hostShop,revision:next,payload:snapshot});
+   const {error}=await db.from('supply_restock_snapshots').insert({owner_id:hostOwner,store_id:cloudStore,revision:next,payload:snapshot});
    if(error)throw error;
    cloudRevision=next;
    if(seq===cloudSeq){try{localStorage.removeItem(cloudDraftKey)}catch{}cloudStatus('云端已保存 · 版本 '+next+recoveredNotice())}
@@ -841,9 +841,13 @@ function queueCloudSave(){
 async function initCloud(){
  const main=document.querySelector('main');main.inert=true;cloudStatus('正在读取本店云端报表…');
  try{
-  if(!/^[0-9a-f-]{36}$/i.test(hostShop))throw Error('请选择已迁移的店铺');
   const db=cloudClient();
-  const {data,error}=await db.from('supply_restock_snapshots').select('revision,payload,updated_at').eq('owner_id',hostOwner).eq('store_id',hostShop).order('revision',{ascending:false}).limit(1).maybeSingle();
+  if(hostShop==='__legacy__'){
+   const {data:shop,error:shopError}=await db.from('supply_v2_stores').select('id').eq('owner_id',hostOwner).eq('name','BSERA 美国站（原有商品）').eq('marketplace','US').is('archived_at',null).maybeSingle();
+   if(shopError||!shop?.id)throw Error('原有店铺未匹配正式云端店铺');cloudStore=shop.id;
+  }
+  if(!/^[0-9a-f-]{36}$/i.test(cloudStore))throw Error('请选择已迁移的店铺');
+  const {data,error}=await db.from('supply_restock_snapshots').select('revision,payload,updated_at').eq('owner_id',hostOwner).eq('store_id',cloudStore).order('revision',{ascending:false}).limit(1).maybeSingle();
   if(error)throw error;cloudClient();
   if(data){if(!cloudValid(data.payload)||!Number.isSafeInteger(Number(data.revision)))throw Error('云端数据格式异常');cloudRevision=Number(data.revision);state={...clone(SEED),...data.payload};cacheCloud(state)}
   cloudReady=true;main.inert=false;update();requestSupplyStock(false);
