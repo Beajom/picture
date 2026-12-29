@@ -1205,7 +1205,7 @@ function restockScope(){return String(window.__supplyAuthUserId||'')+':'+String(
 function restockTitle(){return '<div class="title" style="margin:8px 0 12px"><div><h1>智能补货</h1></div><a class="btn" href="https://beajom.github.io/picture/amazon-restock-workbench/" target="_blank" rel="noopener noreferrer">独立工作台</a></div>'}
 function restockView(){
  if(!window.__supplyAuthUserId)return '<div class="panel">登录后即可打开智能补货。</div>';
- return restockTitle()+'<iframe id="supplyRestockFrame" data-scope="'+esc(restockScope())+'" title="智能补货工作台" src="https://beajom.github.io/picture/amazon-supply-full/assets/restock-workbench.html?v=20261228-compact1" onload="verifyRestockFrame(this)" style="display:block;border:0;width:100%;height:calc(100dvh - 170px);min-height:520px;background:transparent;border-radius:10px"></iframe>';
+ return restockTitle()+'<iframe id="supplyRestockFrame" data-scope="'+esc(restockScope())+'" title="智能补货工作台" src="https://beajom.github.io/picture/amazon-supply-full/assets/restock-workbench.html?v=20261229-cloud1" onload="verifyRestockFrame(this)" style="display:block;border:0;width:100%;height:calc(100dvh - 170px);min-height:520px;background:transparent;border-radius:10px"></iframe>';
 }
 function verifyRestockFrame(frame){
  if(!frame.isConnected||frame.dataset.scope!==restockScope())return;
