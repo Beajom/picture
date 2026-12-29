@@ -434,6 +434,20 @@ window.editOutbound=async function(id){
     editSummary();
   }catch(ex){toastMsg('编辑出库单失败：'+ex.message)}
 };
+let amazonExportLoad=null;
+window.openAmazonOutboundExport=async function(id){
+ try{
+  if(typeof window.exportAmazonShipmentTemplate!=='function'){
+   if(!amazonExportLoad)amazonExportLoad=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-amazon-export.js?v=20261229-fba1';
+    script.onload=()=>typeof window.exportAmazonShipmentTemplate==='function'?resolve():reject(Error('模板模块未初始化'));
+    script.onerror=()=>reject(Error('模板模块加载失败'));document.head.appendChild(script);
+   }).catch(err=>{amazonExportLoad=null;throw err});
+   await amazonExportLoad;
+  }
+  await window.exportAmazonShipmentTemplate(id);
+ }catch(err){toastMsg('无法打开亚马逊发货模板：'+err.message)}
+};
 window.viewOutbound=async function(id){
   try{
     const o=await api('/outbound-orders/'+id);
@@ -445,6 +459,7 @@ window.viewOutbound=async function(id){
       table(o)+(o.notes?'<p class="outedit-saved-notes"><b>备注：</b>'+e(o.notes)+'</p>':'')+
       '<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
       '<button class="btn" onclick="editOutbound(\''+e(o.id)+'\')">直接编辑 / 补充</button>'+
+      '<button class="btn" onclick="openAmazonOutboundExport(\''+e(o.id)+'\')">亚马逊批量发货模板</button>'+
       '<button class="btn primary" onclick="printOutbound(\''+e(o.id)+'\')">A4 打印 / PDF</button></div></div>')
   }catch(err){toastMsg('无法查看出库单：'+err.message)}
 };
