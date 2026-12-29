@@ -921,11 +921,24 @@ body .app .main #root.content[data-page]{padding:14px clamp(12px,1.2vw,24px) 28p
  #root .table .link{white-space:nowrap}
  #root #outboundTable td:last-child{white-space:normal!important;min-width:215px;line-height:1.9}
  #root #outboundTable td:last-child .link{margin-right:5px}
- .dashboard-hero{background:#fff;border-color:#dfe5ed;box-shadow:none}
+ .dashboard-hero{background:#fff;border:1px solid #dfe5ed;box-shadow:none;color:#17273e}
+ .dashboard-hero::after{display:none}
+ .dashboard-hero h1{color:#17273e;letter-spacing:-.025em}
+ .dashboard-hero .dashboard-sync{color:#65758b}
+ #root .dashboard-hero-actions .btn:not(.primary){color:#334b6b;background:white;border:1px solid #d5dde7}
+ #root .dashboard-hero-actions .btn:not(.primary):hover{background:#edf4ff;border-color:#a5bcec}
+ #root .dashboard-hero-actions .btn.primary{color:#fff;background:#2459c8;border-color:#2459c8}
+ #root .dashboard-hero-actions .btn.primary:hover{background:#1c479f}
  .dashboard-metric:hover{transform:none;box-shadow:none;border-color:#9fb9e9}
  .dashboard-metric-icon,.dashboard-shortcut i{border-radius:8px;box-shadow:none}
  .dashboard-sync-dot{box-shadow:none}
- .dashboard-grid{align-items:start}
+ .dashboard-grid{align-items:stretch}
+ .dashboard-grid .dashboard-panel:has(.dashboard-stock-composition){display:flex;flex-direction:column}
+ .dashboard-stock-composition{flex:1;align-content:center}
+ .dashboard-shortcut{display:flex;align-items:center;gap:12px;min-height:62px;box-shadow:none}
+ .dashboard-shortcut b{align-self:center;flex:1}
+ .dashboard-shortcut::after{margin-left:auto;align-self:center}
+ .dashboard-shortcut:hover{transform:none;box-shadow:none}
  .dashboard-panel .dashboard-task:last-child{border-bottom:0}
  .ledger-tools{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:12px}
  .ledger-tools .field{flex:1;min-width:200px}
