@@ -453,7 +453,7 @@ window.openTianTuoForwarder=async function(id){
  try{
   if(typeof window.openForwarderInvoice!=='function'){
    if(!ttInvoiceLoad)ttInvoiceLoad=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-forwarder-invoice.js?v=20261229-ttcloud2';
+    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-forwarder-invoice.js?v=20261229-ttcloud3';
     script.onload=()=>typeof window.openForwarderInvoice==='function'?resolve():reject(Error('发票模块未初始化'));
     script.onerror=()=>reject(Error('发票模块加载失败'));document.head.appendChild(script);
    }).catch(err=>{ttInvoiceLoad=null;throw err});
