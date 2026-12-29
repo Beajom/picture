@@ -983,6 +983,21 @@ body .app .main #root.content[data-page]{padding:14px clamp(12px,1.2vw,24px) 28p
 .mp-alert{background:#fffbeb;border:1px solid #f2d99b;border-radius:9px;padding:12px 15px;margin:12px 0;color:#80591b;font-size:12px;line-height:1.65}.mp-alert b{display:block;margin-bottom:4px}.mp-note{color:#68778a;font-size:11px;margin:10px 2px;line-height:1.6}.mp-detail-table{width:100%;border-collapse:collapse}.mp-detail-table td,.mp-detail-table th{padding:10px;border-bottom:1px solid #e9edf2;text-align:left}
 @media(max-width:900px){#root[data-page="materials"] .mp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<style id="stockWarningPolish">
+.stock-chip{display:inline-block;font-size:11px;padding:4px 7px;border-radius:5px;line-height:1.35;white-space:nowrap;font-weight:600}
+.stock-inline{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.stock-incoming{color:#2459c8;background:#edf4ff}.stock-covered{color:#067647;background:#ecfdf3}.stock-caution{color:#b54708;background:#fff7ed}.stock-gap{color:#b42318}
+.modal:has(#stockWarnPanel){width:min(1330px,96vw);max-width:96vw}
+.stock-warn-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.stock-warn-kpis>div{padding:12px 14px;background:#f7f9fc;border:1px solid #e2e8f0;border-radius:9px}
+.stock-warn-kpis span{color:#64748b;font-size:12px;display:block}.stock-warn-kpis strong{display:block;font-size:24px;margin-top:4px;font-variant-numeric:tabular-nums}
+.stock-warn-toolbar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.stock-warn-note{font-size:12px;line-height:1.6;padding:9px 10px;margin-bottom:10px;border-radius:7px;background:#f8fafc;color:#53657d}
+.stock-warn-note.stock-caution{background:#fff7ed;color:#b54708}.stock-warn-note summary{cursor:pointer;font-weight:600}
+.stock-warn-table{max-height:55vh;overflow:auto}.stock-warn-table table{min-width:1080px}.stock-warn-table th{white-space:nowrap;position:sticky;top:0;background:#f1f5f9;z-index:1}.stock-warn-table td{font-variant-numeric:tabular-nums;vertical-align:middle}.stock-warn-table .link{font-size:12px}
+.stock-warn-actions{white-space:nowrap}.stock-warn-actions button{margin:0 2px}
+@media(max-width:650px){.stock-warn-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-warn-kpis strong{font-size:20px}.modal:has(#stockWarnPanel){max-width:98vw;width:98vw}}
+</style>
 </head>
 <body>
 <div id="mobileNavBackdrop" onclick="closeMobileMenu()" aria-hidden="true"></div>
@@ -1414,7 +1429,7 @@ function buildSupplyViewLookup(){
  for(const x of cache.inventory)if(!inventory.has(x.product_id))inventory.set(x.product_id,x);
  for(const p of cache.purchase_orders){const id=String(p.id),no=String(p.order_no);if(!purchaseById.has(id))purchaseById.set(id,p);purchaseByNo.set(no,purchaseByNo.has(no)?null:p)}
  for(const p of cache.products){const key=p.parent_asin||'未设置父ASIN';if(!parents.has(key))parents.set(key,[]);parents.get(key).push(p)}
- return {inventory,purchaseById,purchaseByNo,parents}
+ return {inventory,purchaseById,purchaseByNo,parents,pendingPlan:buildPendingPurchasePlan(cache.products,cache.purchase_orders,cache.production_orders)}
 }
 function withSupplyViewLookup(fn){
  if(supplyViewLookup)return fn();
@@ -1490,6 +1505,64 @@ function showInventoryValueBreakdown(){
 }
 function inventoryRecord(pid){return (supplyViewLookup?supplyViewLookup.inventory.get(pid):cache.inventory.find(x=>x.product_id===pid))||{}}
 function inventorySafety(pid){return Math.max(0,Number(inventoryRecord(pid).safety_stock||0))}
+
+// Read-only purchase supply index: one count per purchase line, production records supply status only.
+function buildPendingPurchasePlan(products,orders,productions){
+ const active=new Set(['待生产','生产中','待质检','待包装','生产完成','已下单','待入库','部分入库','部分到货','待收货','已确认','采购中']);
+ const closed=new Set(['已入库','已取消','已关闭','已完成','已收货','已作废','取消']);
+ const valid=v=>v!==null&&v!==undefined&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0;
+ const ids=new Map(),sources=new Map(),byId=new Map(),byNo=new Map(),orderNumbers=new Map(),result=new Map(),warnings=[],orderState=new Map(),seen=new Set();
+ for(const p of products){const id=String(p.id||'');if(!id)continue;ids.set(id,p);result.set(id,{pending:0,details:[],issues:[]});if(p.source_product_id){const src=String(p.source_product_id);sources.set(src,sources.has(src)?null:id)}}
+ for(const o of orders){const no=String(o.order_no||'');if(no)orderNumbers.set(no,(orderNumbers.get(no)||0)+1)}
+ for(const t of productions){const id=String(t.purchase_order_id||''),no=String(t.purchase_order_no||'');const map=id?byId:byNo,k=id||no;if(!k)continue;if(!map.has(k))map.set(k,[]);map.get(k).push(t)}
+ const stages={'生产完成':'待入库','待入库':'待入库','生产中':'生产中','待质检':'待质检','待包装':'待包装','部分入库':'部分到货','部分到货':'部分到货','待收货':'待到货','待生产':'已下单','已下单':'已下单','已确认':'已下单','采购中':'采购中'};
+ for(const o of orders){
+   const id=String(o.id||''),no=String(o.order_no||id||'未编号采购单'),st=String(o.status||'');
+   if(closed.has(st))continue;
+   if(!id||seen.has(id)){warnings.push(no+' · 采购单编号异常或重复，请核对');continue}seen.add(id);
+   const linked=[...(byId.get(id)||[]),...(orderNumbers.get(no)===1?(byNo.get(no)||[]):[])];
+   const tasks=linked.filter(t=>!['已取消','已作废','取消'].includes(String(t.status)));
+   const orderIssues=[];
+   if(!active.has(st))orderIssues.push('采购状态未确认');
+   if(linked.length&&!tasks.length)orderIssues.push('关联生产已取消');
+   if(tasks.some(t=>t.status==='已入库'||(t.inbound_at&&!String(t.status||'').startsWith('部分')))|| (o.inbound_at&&!st.startsWith('部分')))orderIssues.push('入库状态不一致');
+   if(tasks.length>1)orderIssues.push('关联多张生产单，需核对');
+   if(tasks.some(t=>!active.has(String(t.status||''))))orderIssues.push('生产状态未确认');
+   const partial=st.startsWith('部分')||Number(o.received_qty||0)>0||tasks.some(t=>String(t.status||'').startsWith('部分')||Number(t.received_qty||0)>0);
+   const stage=partial?'部分到货':(stages[tasks[0]?.status]||stages[st]||'待核对');
+   const lines=Array.isArray(o.items)&&o.items.length?o.items:(o.product_id?[o]:[]);
+   if(!lines.length){warnings.push(no+' · 无采购明细');orderState.set(id,{stage:'待核对',pending:null});continue}
+   if(partial){
+     const sum=lines.reduce((n,l)=>n+(valid(l.received_qty)?Number(l.received_qty):0),0);
+     if(lines.some(l=>!valid(l.received_qty))||(valid(o.received_qty)&&Number(o.received_qty)!==sum)||tasks.some(t=>valid(t.received_qty)&&Number(t.received_qty)!==sum))orderIssues.push('部分到货明细未核对');
+   }
+   let orderPending=0,orderUnknown=false;
+   for(const l of lines){
+     const ref=String(l.product_id||''),pid=ids.has(ref)?ref:sources.get(ref),row=result.get(pid);
+     if(!row){warnings.push(no+' · 商品未匹配 '+(l.sku||l.internal_code||'未知SKU'));orderUnknown=true;continue}
+     const problems=[...orderIssues];
+     if(!valid(l.quantity)||Number(l.quantity)<=0)problems.push('采购数量无效');
+     if(l.received_qty!=null&&l.received_qty!==''&&(!valid(l.received_qty)||Number(l.received_qty)>Number(l.quantity)))problems.push('已收货数量无效');
+     if(problems.length){const msg=no+' · '+[...new Set(problems)].join('、');row.issues.push(msg);warnings.push(msg);orderUnknown=true;continue}
+     const pending=Number(l.quantity)-Number(l.received_qty||0);if(pending<=0)continue;
+     row.pending+=pending;row.details.push({id,no,stage,qty:pending,expected:o.expected_date||tasks[0]?.planned_finish_date||''});orderPending+=pending;
+   }
+   orderState.set(id,{stage:orderUnknown?'待核对':stage,pending:orderUnknown?null:orderPending});
+ }
+ return {byProduct:result,orderState,warnings:[...new Set(warnings)]};
+}
+function pendingPurchasePlan(){return supplyViewLookup?.pendingPlan||buildPendingPurchasePlan(cache.products||[],cache.purchase_orders||[],cache.production_orders||[])}
+function pendingPurchaseInfo(pid){return pendingPurchasePlan().byProduct.get(String(pid))||{pending:0,details:[],issues:[]}}
+function stockPurchaseAssessment(p){
+ const qty=inventoryQty(p.id),safety=inventorySafety(p.id),info=pendingPurchaseInfo(p.id),pending=info.pending;
+ const target=safety>0?safety*2:null,projected=qty+pending,unknown=info.issues.length>0;
+ const suggested=target===null||unknown?null:Math.max(0,Math.ceil(target-projected));
+ const alert=inventoryAlertInfo(p);
+ const stage=[...new Set(info.details.map(x=>x.stage))].join(' / ');
+ const status=unknown?'采购待核对':target===null?'未设置预警':pending>0?(suggested>0?'采购不足':'采购充足'):(suggested>0?'待新增采购':'库存充足');
+ return {p,qty,safety,target,pending,projected,unknown,suggested,alert,stage,status,details:info.details,issues:info.issues};
+}
+
 function inventoryAlertInfo(p){
   const qty=inventoryQty(p.id),safety=inventorySafety(p.id);
   if(qty<=0)return {low:true,label:safety>0?'缺货':'缺货 · 未设置预警',bg:'#fef2f2',color:'#b42318',priority:4};
@@ -1552,41 +1625,64 @@ function openInventoryVisibilityManager(){
 }
 
 function lowStockRows(){
-  return cache.products.filter(p=>!Number(p.archived)).map(p=>{
-    const qty=inventoryQty(p.id),safety=inventorySafety(p.id),alert=inventoryAlertInfo(p);
-    const suggested=safety>0?Math.max(0,Math.ceil(safety*2-qty)):null;
-    return {p,qty,safety,alert,suggested}
-  }).filter(x=>x.alert.low&&!isProductHidden(x.p)).sort((a,b)=>b.alert.priority-a.alert.priority||(b.safety-b.qty)-(a.safety-a.qty)||model(a.p).localeCompare(model(b.p),'zh-CN',{numeric:true}))
+ return withSupplyViewLookup(()=>cache.products.filter(p=>!Number(p.archived)&&!p.archived_at&&!isProductHidden(p)).map(stockPurchaseAssessment).filter(x=>x.alert.low)
+  .sort((a,b)=>Number(b.unknown)-Number(a.unknown)||Number(b.suggested>0)-Number(a.suggested>0)||b.alert.priority-a.alert.priority||(b.suggested||0)-(a.suggested||0)||model(a.p).localeCompare(model(b.p),'zh-CN',{numeric:true})));
 }
 function lowStockCardHTML(){
-  const n=lowStockRows().length;
-  return '<div class="card kpi-link" onclick="showLowStockModal()" style="'+(n?'border-color:#fda29b;background:#fffafa':'')+'"><span>低库存SKU</span><b>'+n.toLocaleString()+'</b><div class="small" style="margin-top:6px;color:'+(n?'#b42318':'#667085')+'">'+(n?'点击查看预警与建议采购':'当前无低库存预警')+'</div></div>'
+ const rows=lowStockRows(),n=rows.length,buy=rows.filter(x=>x.suggested>0).length;
+ return '<div class="card kpi-link" onclick="showLowStockModal()" style="'+(n?'border-color:#fda29b;background:#fffafa':'')+'"><span>低库存 SKU</span><b>'+n.toLocaleString()+'</b><div class="small" style="margin-top:6px;color:'+(buy?'#b42318':'#667085')+'">'+(n?'需新增采购 '+buy+' 种 · 点击明细':'当前无低库存预警')+'</div></div>';
 }
 function inventoryAlertInline(p){
-  if(isProductHidden(p))return '<span style="font-size:10px;padding:3px 6px;border-radius:999px;background:#f2f4f7;color:#667085;white-space:nowrap">已隐藏</span>';
-  const a=inventoryAlertInfo(p),safety=inventorySafety(p.id),qty=inventoryQty(p.id);
-  if(!a.low&&a.label!=='接近预警')return '';
-  const suggested=safety>0?Math.max(0,Math.ceil(safety*2-qty)):null;
-  return '<span style="font-size:10px;padding:3px 6px;border-radius:999px;background:'+a.bg+';color:'+a.color+';white-space:nowrap">'+esc(a.label)+(suggested!==null&&suggested>0?' · 建议+'+suggested:'')+'</span>'
+ if(isProductHidden(p))return '<span class="stock-chip" style="background:#f2f4f7;color:#667085">已隐藏</span>';
+ const x=stockPurchaseAssessment(p),a=x.alert;
+ if(!a.low&&a.label!=='接近预警'&&!x.pending&&!x.unknown)return '';
+ return '<span class="stock-inline"><span class="stock-chip" style="background:'+a.bg+';color:'+a.color+'">'+esc(a.label)+'</span>'+
+ (x.pending>0?'<span class="stock-chip stock-incoming" title="'+esc(x.stage)+'">待入库 '+x.pending.toLocaleString()+'</span>':'')+
+ (x.unknown?'<span class="stock-chip stock-caution">采购待核对</span>':a.low&&x.suggested!==null?(x.suggested>0?'<span class="stock-chip stock-caution">建议采购 '+x.suggested.toLocaleString()+'</span>':'<span class="stock-chip stock-covered">采购充足</span>'):'')+'</span>';
 }
-function showLowStockModal(){
-  const rows=lowStockRows();
-  if(!rows.length){
-    openModal('低库存SKU / 库存预警','<div class="empty">当前没有低库存SKU。</div>');
-    return
-  }
-  const body=rows.map(x=>{
-    const p=x.p;
-    const suggest=x.suggested===null?'<span class="muted">先设置安全库存</span>':'<b>'+Number(x.suggested).toLocaleString()+' 双</b>';
-    return '<tr><td><b>'+esc(model(p))+'</b></td><td>'+esc(p.sku||'-')+'<div class="small muted">'+esc(p.child_asin||'')+'</div></td><td>'+esc(p.color||'-')+'</td><td>'+esc(p.size||'-')+'</td><td><b>'+x.qty.toLocaleString()+'</b> 双</td><td>'+x.safety.toLocaleString()+' 双</td><td><span style="font-size:11px;padding:4px 7px;border-radius:999px;background:'+x.alert.bg+';color:'+x.alert.color+'">'+esc(x.alert.label)+'</span></td><td>'+suggest+'</td><td style="white-space:nowrap"><button class="link" onclick="setSafetyStock(\''+p.id+'\')">设置预警</button><button class="link" onclick="closeModal();adjustStock(\''+p.id+'\')">调整库存</button></td></tr>'
-  }).join('');
-  openModal('低库存SKU / 库存预警','<div style="margin-bottom:12px;padding:10px 12px;border:1px solid #dbe5f0;border-radius:9px;background:#f8fafc;font-size:12px;color:#475467">预警规则：当前库存 ≤ 安全库存即进入预警；0库存直接标记缺货。<b>建议采购量 = 安全库存 × 2 − 当前库存</b>。未设置安全库存的SKU可直接在此设置。</div><div class="table" style="overflow:auto;max-height:62vh"><table><thead><tr><th>型号</th><th>SKU / ASIN</th><th>颜色</th><th>尺码</th><th>当前库存</th><th>安全库存</th><th>库存预警</th><th>建议采购数量</th><th>操作</th></tr></thead><tbody>'+body+'</tbody></table></div>')
+function stockWarnStatus(x){
+ const color=x.unknown||x.suggested===null?'stock-caution':x.suggested>0?'stock-caution':'stock-covered';
+ return '<span class="stock-chip '+color+'">'+esc(x.status)+'</span>'+(x.stage?'<div class="small muted" style="margin-top:4px">'+esc(x.stage)+'</div>':'');
+}
+function showLowStockModal(filter='all',auto=true){
+ return withSupplyViewLookup(()=>{
+ const rows=lowStockRows(),plan=pendingPurchasePlan(),buy=rows.filter(x=>x.suggested>0),covered=rows.filter(x=>x.suggested===0),review=rows.filter(x=>x.suggested===null);
+ const displayed=filter==='buy'?buy:filter==='covered'?covered:filter==='review'?review:rows;
+ const badge=(key,label,n)=>'<button type="button" class="btn '+(key===filter?'primary':'')+'" onclick="showLowStockModal(\''+key+'\',false)">'+label+' '+n+'</button>';
+ const body=displayed.map(x=>{
+  const p=x.p,id=esc(p.id);
+  const suggest=x.suggested===null?'<span class="stock-caution">'+(x.unknown?'待核对':'先设置预警')+'</span>':x.suggested===0?'<b class="stock-covered stock-chip">0 双</b>':'<b class="stock-gap">'+x.suggested.toLocaleString()+' 双</b>';
+  return '<tr><td><b>'+esc(model(p))+'</b></td><td>'+esc(p.sku||'-')+'<div class="small muted">'+esc(p.child_asin||'')+'</div></td><td>'+esc(p.color||'-')+' / '+esc(p.size||'-')+'</td><td><b>'+x.qty.toLocaleString()+'</b></td><td>'+x.safety.toLocaleString()+'</td><td><span class="stock-chip" style="background:'+x.alert.bg+';color:'+x.alert.color+'">'+esc(x.qty<=0?'现货缺货':x.alert.label)+'</span></td><td>'+ (x.pending||x.unknown?'<button type="button" class="link stock-incoming" data-pid="'+id+'" onclick="showStockPurchaseDetail(this.dataset.pid,\''+filter+'\')">'+x.pending.toLocaleString()+(x.unknown?' + ?':'')+'</button>':'0')+'</td><td>'+(x.unknown?'待核对':x.projected.toLocaleString())+'</td><td>'+stockWarnStatus(x)+'</td><td>'+suggest+'</td><td class="stock-warn-actions"><button class="link" onclick="setSafetyStock(\''+id+'\')">预警</button><button class="link" onclick="closeModal();adjustStock(\''+id+'\')">调整</button></td></tr>';
+ }).join('');
+ openModal('低库存 SKU / 库存预警','<div id="stockWarnPanel" data-filter="'+filter+'"><div class="stock-warn-kpis"><div><span>低库存 SKU</span><strong>'+rows.length+'</strong></div><div><span>需新增采购</span><strong class="stock-gap">'+buy.length+'</strong></div><div><span>采购已覆盖</span><strong style="color:#067647">'+covered.length+'</strong></div><div><span>待核对 / 未设预警</span><strong>'+review.length+'</strong></div></div>'+
+ '<div class="stock-warn-toolbar"><div class="row" style="gap:6px;flex-wrap:wrap">'+badge('all','全部',rows.length)+badge('buy','需采购',buy.length)+badge('covered','已覆盖',covered.length)+badge('review','待核对',review.length)+'</div><button class="btn" onclick="refreshStockWarnings()">刷新云端</button></div>'+
+ '<div class="stock-warn-note">建议采购量 = max(0，安全库存 × 2 − 国内现货 − 已采购待入库)。待入库不计入现货；已入库、已取消单据不重复计算。'+(!supplyCloudFresh?' 当前为本地快照，请刷新确认。':'')+'</div>'+
+ (plan.warnings.length?'<details class="stock-warn-note stock-caution" style="margin-bottom:8px"><summary>有 '+plan.warnings.length+' 项采购资料需要核对</summary>'+plan.warnings.map(x=>'<div>'+esc(x)+'</div>').join('')+'</details>':'')+
+ '<div class="table stock-warn-table"><table><thead><tr><th>型号</th><th>SKU / ASIN</th><th>颜色 / 尺码</th><th>现货（双）</th><th>安全库存</th><th>现货状态</th><th>待入库（双）</th><th>预计库存</th><th>采购状态</th><th>建议新增采购</th><th>操作</th></tr></thead><tbody>'+(body||'<tr><td colspan="11" class="muted">当前筛选没有符合条件的 SKU。</td></tr>')+'</tbody></table></div></div>');
+ if(auto&&!supplyCloudFresh)setTimeout(()=>{if(document.getElementById('stockWarnPanel'))refreshStockWarnings()},0);
+ });
+}
+let stockWarningRefresh=null;
+async function refreshStockWarnings(){
+ const panel=document.getElementById('stockWarnPanel');if(!panel)return;const scope=restockScope();
+ if(stockWarningRefresh?.scope===scope)return;
+ const flight={scope};stockWarningRefresh=flight;
+ const btn=panel.querySelector('.stock-warn-toolbar>button');if(btn){btn.disabled=true;btn.textContent='核对中…'}
+ try{await load(true);if(scope!==restockScope())return;const current=document.getElementById('stockWarnPanel');if(current&&mb.classList.contains('open'))showLowStockModal(current.dataset.filter||'all',false);render()}
+ catch(e){toastMsg('库存核对失败，请重试');if(btn?.isConnected){btn.disabled=false;btn.textContent='刷新云端'}}
+ finally{if(stockWarningRefresh===flight)stockWarningRefresh=null}
+}
+function showStockPurchaseDetail(pid,filter='all'){
+ const x=withSupplyViewLookup(()=>{const p=cache.products.find(p=>String(p.id)===String(pid));return p?stockPurchaseAssessment(p):null});if(!x)return;
+ openModal('待入库采购 · '+(x.p.sku||model(x.p)),'<div class="stock-warn-note">实际现货 '+x.qty.toLocaleString()+' 双；已确认待入库 '+x.pending.toLocaleString()+' 双。只统计采购单剩余数量，不按生产单重复累加。</div>'+
+ (x.issues.length?'<div class="stock-caution">'+x.issues.map(esc).join('<br>')+'</div>':'')+
+ '<div class="table"><table><thead><tr><th>采购单号</th><th>生产 / 到货状态</th><th>待入库（双）</th><th>预计交期</th></tr></thead><tbody>'+ (x.details.map(d=>'<tr><td>'+esc(d.no)+'</td><td>'+esc(d.stage)+'</td><td>'+d.qty.toLocaleString()+'</td><td>'+esc(d.expected||'—')+'</td></tr>').join('')||'<tr><td colspan="4">暂无确认待入库明细</td></tr>')+'</tbody></table></div><div class="actions"><button class="btn" onclick="showLowStockModal(\''+filter+'\',false)">返回预警</button></div>');
 }
 function setSafetyStock(pid,fromList=false){
   const p=cache.products.find(x=>x.id===pid);
   if(!p)return;
   const current=inventorySafety(pid);
-  openModal('设置库存预警','<form id="f" class="form"><div class="full" style="padding:10px 12px;background:#f8fafc;border-radius:9px"><b>'+esc(model(p)+' · '+(p.color||'')+' · '+(p.size||''))+'</b><div class="small muted">SKU：'+esc(p.sku||'-')+'　当前库存：'+inventoryQty(pid).toLocaleString()+' 双</div></div><label class="full">安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+current+'" required><span class="small muted">库存达到或低于此数值时触发预警；建议采购量会按“安全库存×2−当前库存”自动计算。</span></label><div class="actions full"><button type="button" class="btn" onclick="closeModal();'+(fromList?'':'showLowStockModal()')+'">取消</button><button class="btn primary">保存预警</button></div></form>');
+  openModal('设置库存预警','<form id="f" class="form"><div class="full" style="padding:10px 12px;background:#f8fafc;border-radius:9px"><b>'+esc(model(p)+' · '+(p.color||'')+' · '+(p.size||''))+'</b><div class="small muted">SKU：'+esc(p.sku||'-')+'　当前库存：'+inventoryQty(pid).toLocaleString()+' 双</div></div><label class="full">安全库存（双）<input class="field" type="number" min="0" step="1" name="safety_stock" value="'+current+'" required><span class="small muted">库存达到或低于此数值时触发预警；建议采购量会按“安全库存×2−当前库存−待入库采购”自动计算。</span></label><div class="actions full"><button type="button" class="btn" onclick="closeModal();'+(fromList?'':'showLowStockModal()')+'">取消</button><button class="btn primary">保存预警</button></div></form>');
   f.onsubmit=async e=>{
     e.preventDefault();
     const safety=Math.max(0,Math.trunc(Number(new FormData(f).get('safety_stock')||0)));
@@ -1812,7 +1908,7 @@ async function runImageMigrationInBackground(){
 }
 
 function dashboardMetric(t,v,u,note,route,symbol,tone=''){
-  return '<button class="dashboard-metric '+tone+'" type="button" onclick="go(\''+route+'\')">'+
+  return '<button class="dashboard-metric '+tone+'" type="button" onclick="'+(route==='stockWarning'?'showLowStockModal()':'go(\''+route+'\')')+'">'+
     '<span class="dashboard-metric-head"><span>'+esc(t)+'</span><span class="dashboard-metric-icon" aria-hidden="true">'+esc(symbol)+'</span></span>'+
     '<strong class="dashboard-metric-value">'+esc(v)+(u?'<small>'+esc(u)+'</small>':'')+'</strong>'+
     '<span class="dashboard-metric-foot">'+esc(note)+'</span></button>';
@@ -1854,9 +1950,9 @@ function renderDashboardHome(){
   const costKnown=cache.products.filter(x=>Number(x.untaxed_price||0)>0).length;
   const synced=lastCloudSync?new Date(lastCloudSync).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}):'等待同步';
   const tasks=[];
-  low.slice(0,4).forEach(x=>tasks.push({title:(x.qty<=0?'缺货':'低库存')+' · '+[model(x.p)||x.p.internal_code||'未设置型号',x.p.color,x.p.size].filter(Boolean).join(' / '),
-    description:'现有 '+x.qty.toLocaleString()+' 双'+(x.safety>0?' · 安全库存 '+x.safety.toLocaleString()+' 双':' · 未设置安全库存'),
-    tone:'red',route:'inventory',action:'查看库存'}));
+  low.slice(0,4).forEach(x=>tasks.push({title:(x.qty<=0?'现货缺货':'低库存')+' · '+[model(x.p)||x.p.internal_code||'未设置型号',x.p.color,x.p.size].filter(Boolean).join(' / '),
+    description:'现货 '+x.qty.toLocaleString()+' 双 · 待入库 '+x.pending.toLocaleString()+' 双 · '+(x.suggested===null?'待核对':x.suggested>0?'建议采购 '+x.suggested.toLocaleString()+' 双':'采购已覆盖'),
+    tone:x.suggested>0||x.suggested===null?'red':'blue',route:'inventory',action:'查看库存'}));
   ready.slice(0,2).forEach(x=>tasks.push({title:'生产完成 · 待确认入库',description:(x.production_no||'生产任务')+' · '+(x.supplier_name||'核对生产数量'),tone:'blue',route:'production',action:'办理入库'}));
   po.slice(0,3).forEach(x=>tasks.push({title:'待跟进采购 · '+(x.order_no||'采购单'),description:'当前状态：'+(x.status||'待确认')+(x.expected_date?' · 预计 '+x.expected_date:''),tone:'blue',route:'purchase',action:'查看采购'}));
   const topTasks=tasks.slice(0,7);
@@ -1870,7 +1966,7 @@ function renderDashboardHome(){
   const remainder=models.slice(6).reduce((v,x)=>v+x[1],0);
   if(remainder)bars+='<div class="dashboard-model-row"><div class="dashboard-model-line"><b>其他型号</b><span>'+remainder.toLocaleString()+' 双</span></div><div class="dashboard-meter"><span style="width:'+(sum?Math.min(remainder/sum*100,100).toFixed(2):'0')+'%"></span></div></div>';
   const metrics=dashboardMetric('国内成品库存',sum.toLocaleString(),'双','','inventory','▤')+
-    dashboardMetric('低库存预警',low.length.toLocaleString(),'个 SKU',low.length?'不含已隐藏变体':'当前没有低库存预警','inventory','!',low.length?'alert':'')+
+    dashboardMetric('低库存预警',low.length.toLocaleString(),'个 SKU',low.length?'需新增采购 '+low.filter(x=>x.suggested>0).length+' 种 · 点击查看':'当前没有低库存预警','stockWarning','!',low.some(x=>x.suggested>0)?'alert':'')+
     dashboardMetric('待跟进采购',po.length.toLocaleString(),'单','不含已入库及已取消','purchase','⌕')+
     dashboardMetric('生产任务',prod.length.toLocaleString(),'单','','production','▣')+
     dashboardMetric('生产完成待入库',ready.length.toLocaleString(),'单','需要核对实际到货数量','production','⇣')+
@@ -2053,7 +2149,7 @@ suppliers(){return supplierDirectory()},
 samples(){return samplePageHTML()},
 productionSpecs(){return window.supplySpecs?.view()||'<div class="panel"><div class="empty">生产规格组件加载失败，请强制刷新页面。</div></div>'},
 payments(){setTimeout(()=>window.supplyPaymentsPage?.(),0);return '<div class="title"><div><h1>采购付款管理</h1><p>定金、尾款及财务核销</p></div></div><div id="supplyPaymentPage" class="panel" style="padding:16px">加载采购付款记录…</div>'},
-purchase(){return '<div class="title"><div><h1>采购中心</h1><p>成品采购单 · 包材独立管理</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" onclick="go(\'payments\')">采购付款管理</button><button class="btn" onclick="go(\'materialPurchase\')">查看包材采购单</button><button class="btn" onclick="newMaterialPO()">＋ 新建辅料采购单</button><button class="btn" onclick="exportSupplyFinanceSnapshot()">导出财务核对数据</button><button class="btn primary" onclick="openBatchPurchase()">＋ 多规格批量下单</button></div></div>'+table(cache.purchase_orders.map(o=>({...o,line_count:(o.items||[]).length||1,source_label:o.source||'历史/手工采购',total_amount:money((o.items||[]).reduce((n,i)=>n+Number(i.quantity||0)*Number(i.unit_price||0),0)+Number(o.shipping_fee||0))})),['order_no','order_date','supplier_name','source_label','line_count','total_qty','total_amount','status'],['采购单号','日期','供应商','来源','SKU数','总双数','采购总额','状态'],o=>'<div class="small muted" data-supply-pay-order="'+esc(o.id)+'">付款待核对</div><button class="link" onclick="supplyPaymentOpen(\''+esc(o.id)+'\')">付款</button><button class="link" onclick="viewPO(\''+o.id+'\')">查看</button>'+(o.status==='待生产'?'<button class="link" onclick="editPO(\''+o.id+'\')">编辑</button>':'')+'<button class="btn primary" style="padding:6px 10px;margin:0 6px" onclick="openProfessionalPurchaseContract(\''+o.id+'\')">正式购货合同 / PDF</button><button class="btn" style="padding:6px 10px;margin-right:6px" onclick="previewSimplePOPDF(\''+o.id+'\')">采购清单</button><button class="link red" onclick="delPO(\''+o.id+'\')">删除</button>')},
+purchase(){return '<div class="title"><div><h1>采购中心</h1><p>成品采购单 · 包材独立管理</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" onclick="showLowStockModal(\'buy\')">采购缺口 / 预警</button><button class="btn" onclick="go(\'payments\')">采购付款管理</button><button class="btn" onclick="go(\'materialPurchase\')">查看包材采购单</button><button class="btn" onclick="newMaterialPO()">＋ 新建辅料采购单</button><button class="btn" onclick="exportSupplyFinanceSnapshot()">导出财务核对数据</button><button class="btn primary" onclick="openBatchPurchase()">＋ 多规格批量下单</button></div></div>'+table(cache.purchase_orders.map(o=>({...o,incoming_state:pendingPurchasePlan().orderState.get(String(o.id))?.stage||o.status,incoming_qty:pendingPurchasePlan().orderState.has(String(o.id))?(pendingPurchasePlan().orderState.get(String(o.id)).pending??'待核对'):0,line_count:(o.items||[]).length||1,source_label:o.source||'历史/手工采购',total_amount:money((o.items||[]).reduce((n,i)=>n+Number(i.quantity||0)*Number(i.unit_price||0),0)+Number(o.shipping_fee||0))})),['order_no','order_date','supplier_name','source_label','line_count','total_qty','total_amount','incoming_qty','incoming_state'],['采购单号','日期','供应商','来源','SKU数','总双数','采购总额','待入库（双）','生产 / 到货状态'],o=>'<div class="small muted" data-supply-pay-order="'+esc(o.id)+'">付款待核对</div><button class="link" onclick="supplyPaymentOpen(\''+esc(o.id)+'\')">付款</button><button class="link" onclick="viewPO(\''+o.id+'\')">查看</button>'+(o.status==='待生产'?'<button class="link" onclick="editPO(\''+o.id+'\')">编辑</button>':'')+'<button class="btn primary" style="padding:6px 10px;margin:0 6px" onclick="openProfessionalPurchaseContract(\''+o.id+'\')">正式购货合同 / PDF</button><button class="btn" style="padding:6px 10px;margin-right:6px" onclick="previewSimplePOPDF(\''+o.id+'\')">采购清单</button><button class="link red" onclick="delPO(\''+o.id+'\')">删除</button>')},
 materials(){return materialPlanningView()},
 production(){return '<div class="title"><div><h1>生产进度</h1><p>多规格采购单整单入库；包材按实际用量核对。</p></div></div>'+productionTableHTML()},
 inventory(){
@@ -2061,8 +2157,8 @@ inventory(){
   const allGroups=parentGroups();
   const groups=allGroups.map(g=>({...g,displayRows:showHidden?g.rows:g.rows.filter(p=>!isProductHidden(p))})).filter(g=>g.displayRows.length);
   const hiddenBtn=hiddenVariants?'<button class="btn" onclick="toggleHiddenInventoryVariants()">'+(showHidden?'隐藏已停用变体':'显示已隐藏变体')+' ('+hiddenVariants+')</button>':'';
-  return '<div class="title"><div><h1>库存中心</h1><p>隐藏变体计入库存，不参与预警</p></div><div class="row" style="gap:8px"><button class="btn" onclick="exportSupplyFinanceSnapshot()">导出财务核对数据</button><button class="btn" onclick="collapseAllInventory()">全部收起</button><button class="btn" onclick="expandAllInventory()">全部展开</button><button class="btn primary" onclick="adjustStock()">＋ 库存调整</button></div></div>'+
-    '<div class="cards">'+card('库存总双数',cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0),'inventory')+inventoryValueCardHTML()+card('父体 / 型号',allGroups.length,'inventory')+lowStockCardHTML()+card('库存流水',cache.ledger.length,'ledger')+card('待入库',cache.production_orders.filter(x=>productionActive(x)&&x.status==='生产完成').length,'production')+'</div>'+
+  return '<div class="title"><div><h1>库存中心</h1><p>隐藏变体计入库存，不参与预警；待入库采购不计入现货</p></div><div class="row" style="gap:8px"><button class="btn" onclick="exportSupplyFinanceSnapshot()">导出财务核对数据</button><button class="btn" onclick="collapseAllInventory()">全部收起</button><button class="btn" onclick="expandAllInventory()">全部展开</button><button class="btn primary" onclick="adjustStock()">＋ 库存调整</button></div></div>'+
+    '<div class="cards">'+card('库存总双数',cache.inventory.reduce((s,x)=>s+Number(x.available_qty||0),0),'inventory')+inventoryValueCardHTML()+card('父体 / 型号',allGroups.length,'inventory')+lowStockCardHTML()+card('库存流水',cache.ledger.length,'ledger')+card('生产完成待入库单',cache.production_orders.filter(x=>productionActive(x)&&x.status==='生产完成').length,'production')+'</div>'+
     '<div class="inventory-visibility-toolbar"><div><b>⚙ 变体显示管理</b><div class="hint"></div></div><div class="row" style="gap:8px"><button class="btn primary" type="button" onclick="openInventoryVisibilityManager()">管理隐藏变体</button>'+hiddenBtn+'</div></div>'+
     groups.map(g=>{
       const colors={};g.displayRows.forEach(p=>(colors[p.color]??=[]).push(p));
