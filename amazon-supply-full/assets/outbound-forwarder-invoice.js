@@ -1,0 +1,106 @@
+(function(root){
+'use strict';
+const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',enc=new TextEncoder(),dec=new TextDecoder();
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const val=s=>String(s??'').trim(),round=n=>Math.round(n*100)/100;
+const positive=n=>Number.isFinite(Number(n))&&Number(n)>0;
+const int=n=>positive(n)&&Number.isSafeInteger(Number(n));
+const parse=s=>{const d=new DOMParser().parseFromString(s,'application/xml');if(d.querySelector('parsererror'))throw Error('模板 XML 无法读取');return d};
+const all=(d,n)=>[...d.getElementsByTagNameNS(ns,n)];
+const one=(d,n)=>all(d,n)[0];
+const serial=d=>enc.encode(new XMLSerializer().serializeToString(d));
+async function unzip(data){
+ const b=new Uint8Array(data),v=new DataView(b.buffer);if(b.length>15000000)throw Error('模板文件过大');
+ let e=b.length-22;while(e>=Math.max(0,b.length-65557)&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0||v.getUint32(e,true)!==0x06054b50)throw Error('不是有效 XLSX');
+ let pos=v.getUint32(e+16,true),count=v.getUint16(e+10,true),total=0;const out={};
+ for(let i=0;i<count;i++){
+  if(v.getUint32(pos,true)!==0x02014b50)throw Error('ZIP目录异常');
+  const method=v.getUint16(pos+10,true),size=v.getUint32(pos+20,true),len=v.getUint32(pos+24,true),nl=v.getUint16(pos+28,true),xl=v.getUint16(pos+30,true),cl=v.getUint16(pos+32,true),off=v.getUint32(pos+42,true),name=dec.decode(b.slice(pos+46,pos+46+nl));pos+=46+nl+xl+cl;
+  if(name.endsWith('/'))continue;total+=len;if(total>50000000||name.includes('..')||v.getUint32(off,true)!==0x04034b50)throw Error('模板压缩包异常');
+  const start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true),raw=b.slice(start,start+size);
+  if(method===0)out[name]=raw;else if(method===8)out[name]=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());else throw Error('不支持的压缩方式');
+  if(out[name].length!==len)throw Error('模板压缩长度不一致');
+ }return out;
+}
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});
+function crc32(b){let c=0xffffffff;for(const n of b)c=crcTable[(c^n)&255]^(c>>>8);return(c^0xffffffff)>>>0}
+function zip(parts){
+ const local=[],central=[];let offset=0,cs=0;
+ for(const [name,data] of Object.entries(parts)){const p=enc.encode(name),crc=crc32(data),a=new Uint8Array(30+p.length),v=new DataView(a.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,p.length,true);a.set(p,30);local.push(a,data);
+ const c=new Uint8Array(46+p.length),w=new DataView(c.buffer);w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint16(8,0x800,true);w.setUint32(16,crc,true);w.setUint32(20,data.length,true);w.setUint32(24,data.length,true);w.setUint16(28,p.length,true);w.setUint32(42,offset,true);c.set(p,46);central.push(c);cs+=c.length;offset+=a.length+data.length}
+ const z=new Uint8Array(22),v=new DataView(z.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,central.length,true);v.setUint16(10,central.length,true);v.setUint32(12,cs,true);v.setUint32(16,offset,true);return new Blob([...local,...central,z],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const readPart=(p,k)=>{if(!p[k])throw Error('模板缺少 '+k);return parse(dec.decode(p[k]))};
+function readTemplate(parts){
+ const wb=readPart(parts,'xl/workbook.xml'),sheets=all(wb,'sheet').map(s=>s.getAttribute('name'));
+ if(sheets.join('|')!=='模板|亚马逊地址库|下拉表')throw Error('请选择天拓原始三工作表模板');
+ const ss=all(readPart(parts,'xl/sharedStrings.xml'),'si').map(s=>all(s,'t').map(t=>t.textContent).join(''));
+ const value=c=>c?.getAttribute('t')==='s'?ss[Number(one(c,'v')?.textContent)]??'':c?.getAttribute('t')==='inlineStr'?all(c,'t').map(t=>t.textContent).join(''):one(c,'v')?.textContent??'';
+ const rows=path=>all(readPart(parts,path),'row').map(r=>({n:Number(r.getAttribute('r')),cells:Object.fromEntries(all(r,'c').map(c=>[c.getAttribute('r').replace(/\d+$/,''),value(c)]))}));
+ const a=rows('xl/worksheets/sheet1.xml'),d=rows('xl/worksheets/sheet2.xml'),c=rows('xl/worksheets/sheet3.xml');
+ const profiles={};for(const {n,cells:x} of a)if(n>=17&&val(x.P)&&positive(x.I)&&x.G&&x.H&&x.K&&x.L&&x.M){const m=val(x.P);if(profiles[m]&&['G','H','I','K','L','M'].some(k=>profiles[m].cells[k]!==x[k]))throw Error(m+' 有多套不同申报资料，先在模板中确认');profiles[m]={row:n,cells:x}}
+ const addresses={};for(const {n,cells:x} of d)if(n>1&&x.B&&x.H&&x.K&&x.M&&x.N){const code=val(x.B).toUpperCase();(addresses[code]??=[]).push(x)}
+ const disabled=new Set(c.filter(r=>r.n>1).map(r=>val(r.cells.H)).filter(Boolean)),channels=[...new Set(c.filter(r=>r.n>1).map(r=>val(r.cells.A)).filter(x=>x&&!disabled.has(x)))];
+ if(!channels.length||!Object.keys(addresses).length||!Object.keys(profiles).length)throw Error('地址库、运输渠道或历史申报资料为空');
+ return {parts,profiles,addresses,channels};
+}
+function plan(order,t){
+ if(order.packing_mode!=='独立装箱')throw Error('混装或未知装箱方式需先确认每箱实际商品');
+ const groups=new Map();let pairs=0,qty=0,boxes=0,amount=0;
+ for(const i of order.items||[]){
+  const model=val(i.model||i.model_no||i.internal_code).match(/^\d+/)?.[0];
+  const p=t.profiles[model];if(!p)throw Error('模板没有型号 '+(model||i.sku)+' 的完整历史申报资料');
+  const q=Number(i.fba_units),rr=Number(i.pairs_per_sale_unit),b=Number(i.number_of_boxes??i.source_box_count),u=Number(i.fba_units_per_box),dim=[i.box_length_in,i.box_width_in,i.box_height_in,i.box_weight_lb].map(Number);
+  if(![q,rr,b,u].every(int)||q!==b*u||q*rr!==Number(i.quantity)||Number(i.units_per_box)!==u*rr||!dim.every(positive)||(i.number_of_boxes!=null&&i.source_box_count!=null&&Number(i.number_of_boxes)!==Number(i.source_box_count)))throw Error('SKU '+i.sku+' 箱规、套数或箱数不一致');
+  const dims=dim.map((n,k)=>round(n*(k===3?.45359237:2.54))),key=JSON.stringify([model,u,...dims]),g=groups.get(key)||{model,profile:p,perBox:u,boxes:0,qty:0,dims};g.boxes+=b;g.qty+=q;groups.set(key,g);qty+=q;pairs+=q*rr;boxes+=b;amount+=q*Number(p.cells.I);
+ }
+ if(!qty||boxes!==Number(order.box_count)||pairs!==Number(order.total_qty))throw Error('出库单箱数/双数合计不一致');
+ return {rows:[...groups.values()],qty,boxes,pairs,amount:round(amount)};
+}
+function findAddress(t,code){const rows=t.addresses[val(code).toUpperCase()]||[];if(rows.length!==1)throw Error(rows.length?'地址库有重复仓库编码，请核对':'地址库中未找到仓库 '+code);return rows[0]}
+function extract(text){
+ const m=(regex)=>val(text.match(regex)?.[1]);
+ return {shipment:m(/货件编号\s*[:：]\s*(FBA[A-Z0-9]+)/i),tracking:m(/货件追踪编号\s*[:：]\s*([A-Z0-9]+)/i),warehouse:m(/收货地址\s*[:：]\s*([A-Z0-9]{3,8})\s*[-－]/i)};
+}
+function exportFile(t,p,fields,allowDraft=false){
+ const {shipment,tracking,warehouse,channel,customs,outbound}=fields;
+ if(!/^FBA[A-Z0-9]+$/i.test(shipment)||!val(tracking)||!val(warehouse))throw Error('请核对货件编号、追踪编号、仓库代码');
+ if((!allowDraft||channel)&&!t.channels.includes(channel))throw Error('请选择启用运输渠道');
+ if((!allowDraft||customs)&&!['买单报关','报关退税'].includes(customs))throw Error('请选择报关方式');
+ const a=findAddress(t,warehouse),parts={...t.parts},path='xl/worksheets/sheet1.xml',doc=readPart(parts,path),data=one(doc,'sheetData');
+ const getRow=n=>all(data,'row').find(r=>Number(r.getAttribute('r'))===n);
+ function write(row,col,value,numeric=false){const k=row.getAttribute('r'),ref=col+k;let c=all(row,'c').find(x=>x.getAttribute('r')===ref);if(!c){c=doc.createElementNS(ns,'c');c.setAttribute('r',ref);const colNum=x=>[...x].reduce((v,y)=>v*26+y.charCodeAt(0)-64,0);const next=all(row,'c').find(x=>colNum(x.getAttribute('r').replace(/\d+$/,''))>colNum(col));row.insertBefore(c,next||null)}while(c.firstChild)c.removeChild(c.firstChild);c.removeAttribute('t');if(value===''||value==null)return;if(numeric){const v=doc.createElementNS(ns,'v');v.textContent=String(value);c.append(v)}else{c.setAttribute('t','inlineStr');const s=doc.createElementNS(ns,'is'),tt=doc.createElementNS(ns,'t');tt.textContent=String(value);s.append(tt);c.append(s)}}
+ const headers={B1:outbound||'',B2:channel||'',B3:warehouse,B4:a.D||warehouse,B5:a.E||'AMAZON',B6:a.H,B7:[a.I,a.J].filter(Boolean).join(' '),B8:a.K,B9:a.L,B10:a.N,B11:a.M,B12:a.F||'0',B13:'',B14:p.boxes,B15:'',F6:customs||'',F7:'美元'};
+ for(const [k,v] of Object.entries(headers)){const n=Number(k.match(/\d+/)[0]);write(getRow(n),k.replace(/\d+$/,''),v,k==='B14')}
+ const clones=p.rows.map(g=>getRow(g.profile.row).cloneNode(true));
+ for(const r of all(data,'row'))if(Number(r.getAttribute('r'))>=17)r.remove();
+ for(const [j,g] of p.rows.entries()){const r=clones[j],n=17+j;r.setAttribute('r',String(n));for(const c of all(r,'c'))c.setAttribute('r',c.getAttribute('r').replace(/\d+$/,String(n)));data.append(r);const values={A:shipment,B:tracking,C:g.dims[0],D:g.dims[1],E:g.dims[2],F:g.dims[3],G:g.profile.cells.G,H:g.profile.cells.H,I:Number(g.profile.cells.I),J:g.perBox,K:g.profile.cells.K,L:g.profile.cells.L,M:g.profile.cells.M,O:g.profile.cells.O||'',P:g.model,Q:'',R:'',S:'',T:'',U:g.boxes};for(const [k,v] of Object.entries(values))write(r,k,v,'CDEF IJU'.replace(/ /g,'').includes(k));}
+ for(const v of all(doc,'dataValidation'))if(v.getAttribute('sqref')==='R17'){const parent=v.parentNode;v.remove();parent.setAttribute('count',String(all(parent,'dataValidation').length))}
+ one(doc,'dimension')?.setAttribute('ref','A1:U'+(16+p.rows.length));
+ parts[path]=serial(doc);return zip(parts);
+}
+root.SupplyForwarder={unzip,readTemplate,plan,findAddress,extract,exportFile};
+if(typeof document==='undefined')return;
+async function templateCache(scope,buffer){
+ if(!scope||scope.startsWith('|')||scope.endsWith('|'))return null;
+ const db=await new Promise((ok,no)=>{const r=indexedDB.open('supply-forwarder-template-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('templates');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+ try{return await new Promise((ok,no)=>{const tx=db.transaction('templates',buffer?'readwrite':'readonly'),store=tx.objectStore('templates'),r=buffer?store.put(buffer,scope):store.get(scope);let result;r.onsuccess=()=>result=r.result;tx.oncomplete=()=>ok(result);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error)})}finally{db.close()}
+}
+
+root.openForwarderInvoice=async function(id){
+ try{
+ const o=await api('/outbound-orders/'+id);
+ openModal('货代发货发票 · '+h(o.outbound_no),'<div class="form"><label class="full">天拓 Excel 原始模板<input class="field" id="tt-file" type="file" accept=".xlsx"><span class="small muted" id="tt-template-status">首次选择原模板，之后在本机自动匹配。</span></label><label class="full">粘贴亚马逊货件信息<textarea class="field" id="tt-paste" rows="4" placeholder="粘贴货件编号、追踪编号和收货地址"></textarea></label><div class="full"><button class="btn" type="button" id="tt-parse">识别并匹配</button></div><label>货件编号<input class="field" id="tt-ship" value="'+h(o.fba_shipment_id||'')+'"></label><label>货件追踪编号<input class="field" id="tt-track" value="'+h(o.tracking_no||o.fba_tracking_id||'')+'"></label><label>仓库代码<input class="field" id="tt-warehouse" value="'+h(o.warehouse_code||'')+'"></label><label>运输渠道<select class="field" id="tt-channel"><option value="">请选择</option></select></label><label>报关方式<select class="field" id="tt-customs"><option value="">请选择</option><option>买单报关</option><option>报关退税</option></select></label><div class="full" id="tt-preview"></div><div class="full" id="tt-error" style="color:#b91c1c"></div><label class="full"><input type="checkbox" id="tt-confirm"> 已核对本货件全部箱数、历史申报资料、收货地址及实际运输/报关方式</label><div class="actions full"><button class="btn" type="button" id="tt-back">返回</button><button class="btn primary" type="button" id="tt-export" disabled>下载天拓发票 XLSX</button></div></div>');
+ const $=s=>document.querySelector('#tt-'+s),field=()=>({shipment:val($('ship').value).toUpperCase(),tracking:val($('track').value),warehouse:val($('warehouse').value).toUpperCase(),channel:$('channel').value,customs:$('customs').value,outbound:o.outbound_no});
+ let t,p,scope=val(root.__supplyAuthUserId)+'|'+val(root.__supplyCurrentStore?.());
+ function refresh(){try{const f=field();$('error').textContent='';$('export').disabled=true;if(!t)return;const a=f.warehouse?findAddress(t,f.warehouse):null;$('preview').innerHTML='<p class="small">启用渠道 '+t.channels.length+' 项 · 地址编码 '+Object.keys(t.addresses).length+' 个</p>'+(a?'<p><b>'+h(f.warehouse)+'</b> '+h([a.H,a.I,a.J,a.K,a.L,a.N,a.M].filter(Boolean).join(', '))+'</p>':'')+'<table><thead><tr><th>型号</th><th>套数</th><th>箱数</th><th>单价 USD</th><th>箱规 cm / kg</th></tr></thead><tbody>'+p.rows.map(g=>'<tr><td>'+h(g.model)+'</td><td>'+g.qty+'</td><td>'+g.boxes+'</td><td>'+h(g.profile.cells.I)+'</td><td>'+g.dims.slice(0,3).join(' × ')+' / '+g.dims[3]+'</td></tr>').join('')+'</tbody></table><p>共 '+p.boxes+' 箱 / '+p.qty+' 套 / USD '+p.amount.toFixed(2)+'</p>';$('export').disabled=!(a&&/^FBA[A-Z0-9]+$/.test(f.shipment)&&f.tracking&&f.channel&&f.customs&&$('confirm').checked)}catch(e){$('error').textContent=e.message;$('export').disabled=true}}
+ async function loadFile(buffer){const next=readTemplate(await unzip(buffer)),nextPlan=plan(o,next);t=next;p=nextPlan;$('confirm').checked=false;$('channel').innerHTML='<option value="">请选择</option>'+t.channels.map(s=>'<option>'+h(s)+'</option>').join('');refresh()}
+ $('file').onchange=async()=>{try{const f=$('file').files[0];if(!f)return;const buffer=await f.arrayBuffer();await loadFile(buffer);try{await templateCache(scope,buffer);$('template-status').textContent='已保存到本机，可直接复用。'}catch(e){$('template-status').textContent='已载入；本机无法记住模板，下次需重新选择。'}}catch(e){t=null;$('preview').textContent='';$('error').textContent=e.message;$('export').disabled=true}};
+ try{const saved=await templateCache(scope);if(saved&&$('file')){await loadFile(saved);$('template-status').textContent='已自动载入本机保存的天拓模板。'}}catch(e){if($('template-status'))$('template-status').textContent='请重新选择天拓模板。'}
+ $('parse').onclick=()=>{const f=extract($('paste').value);for(const [k,v] of Object.entries({ship:f.shipment,track:f.tracking,warehouse:f.warehouse}))if(v)$(k).value=v;$('confirm').checked=false;refresh()};
+ for(const k of ['ship','track','warehouse','channel','customs'])$(k).oninput=()=>{$('confirm').checked=false;refresh()};$('confirm').onchange=refresh;
+ $('back').onclick=()=>root.viewOutbound(id);
+ $('export').onclick=()=>{try{if(scope!==val(root.__supplyAuthUserId)+'|'+val(root.__supplyCurrentStore?.()))throw Error('店铺已切换，请重新打开');if(!$('confirm').checked)throw Error('请确认资料');const f=field(),b=exportFile(t,p,f),url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=f.shipment+'-'+f.warehouse+'-'+p.boxes+'箱-天拓发货发票.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toastMsg('发货发票已生成')}catch(e){$('error').textContent=e.message}};
+ }catch(e){toastMsg('无法生成货代发票：'+e.message)}
+};
+})(typeof window==='undefined'?globalThis:window);
