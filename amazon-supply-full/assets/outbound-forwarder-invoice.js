@@ -178,6 +178,11 @@ function writeShippingRows(parts,n,rows){
  for(const dv of all(d,'dataValidation')){const k=dv.getAttribute('sqref')[0];dv.setAttribute('sqref',n===2?'E4:E1048576':k+'4:'+k+'55')}
  parts[path]=serial(d)
 }
+function estimatedCustomsDates(now=Date.now()){
+ const bj=now+8*3600000;
+ const date=days=>new Date(bj+days*86400000).toISOString().slice(0,10);
+ return [date(1),date(2)+' '+new Date(bj).toISOString().slice(11,16)];
+}
 root.openShippingImport=async function(id){
  try{
  const owner=root.__supplyAuthUserId,shop=root.__supplyCurrentStore?.(),store=shop==='__legacy__'?'1abf992f-8b73-4faa-9465-ff0b3569148f':shop;
@@ -193,17 +198,25 @@ root.openShippingImport=async function(id){
  if(!active())return;
  if(history&&history.currency!=='美元')historyError='历史申报币种非美元或未明确，请核对';
  const {rows,boxes,sets,pairs,currency}=customsShippingRows(o,cfg,history);
- const head=[cfg.sender,'',o.fba_shipment_id,cfg.receiver,o.ship_to_address,'Amazon',({海运:'水路/海运',空运:'航空运输',铁路:'铁路运输',公路:'公路运输'})[o.transport_method],cfg.regime,cfg.terms,cfg.country,cfg.country,'',currency,'','',cfg.agent,'',''];
+ const head=[cfg.sender,'',o.fba_shipment_id,cfg.receiver,o.ship_to_address,'Amazon',({海运:'水路/海运',空运:'航空运输',铁路:'铁路运输',公路:'公路运输'})[o.transport_method],cfg.regime,cfg.terms,cfg.country,cfg.country,'',currency,'','',cfg.agent,...estimatedCustomsDates()];
  const missing=(names,lines)=>names.split('|').filter((x,i)=>x&&lines.some(r=>!val(r[i]))).join('、')||'已填齐';
  const a=missing('境内发货人||货件号|境外收货人|收货地址|平台|运输方式|监管方式|成交方式|贸易国|运抵国||报关商品币种|纯海运费/空运费|运费币种|货代|预估进仓时间|预估截单时间',[head]);
  const priceSummary=[...new Map(rows.map(r=>[r[6],positive(r[10])?'USD '+Number(r[10]).toFixed(2)+'/套':'待补'])).entries()].map(([m,p])=>m+'：'+p).join('；');
  const missingComposition=[...new Set(rows.map(r=>r[6]).filter(m=>cfg.declaration_profiles?.[m]&&!val(cfg.declaration_profiles[m].composition)))];
  const missingNet=rows.some(r=>!positive(r[12]));
  const b=missing('关联行|开票商品中文名||HS编码|品牌类型|品牌名|型号|箱数|数量|单位|报关单价||||用途|货源地（区县）',rows);
- writeShippingRows(parts,1,[head]);writeShippingRows(parts,2,rows);
- openModal('报关信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行（按型号及申报属性汇总）　'+sets+' 套 / '+pairs+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>报关信息　'+a+'<br>商品信息　'+b+(historyError?'<p class="muted">'+h(historyError)+'；未匹配字段请核对。</p>':'')+'<p><b>报关参考单价：</b>'+h(priceSummary)+'</p>'+(missingComposition.length?'<p class="muted">成分含量待确认：'+h(missingComposition.join('、'))+'。</p>':'')+(missingNet?'<p class="muted">未记录实测净重的商品留空，请按实际净重补充。</p>':'')+'<p class="muted">数量按套（原出库双数保留），优先使用本店设置的参考单价；请核实本票价格、申报币种、申报要素及采购发票计量单位。</p><button id="ship-dl" class="btn primary">下载报关信息 XLSX</button></div>');
+ writeShippingRows(parts,2,rows);
+ openModal('报关信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行（按型号及申报属性汇总）　'+sets+' 套 / '+pairs+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<div class="form"><label>预估进仓时间<input class="field" type="date" id="customs-arrive" value="'+head[16]+'"></label><label>预估截单时间（北京时间）<input class="field" type="datetime-local" id="customs-cutoff" value="'+head[17].replace(' ','T')+'"></label></div><hr><b>请在 Excel 补齐红色必填项</b><br>报关信息　'+a+'<br>商品信息　'+b+(historyError?'<p class="muted">'+h(historyError)+'；未匹配字段请核对。</p>':'')+'<p><b>报关参考单价：</b>'+h(priceSummary)+'</p>'+(missingComposition.length?'<p class="muted">成分含量待确认：'+h(missingComposition.join('、'))+'。</p>':'')+(missingNet?'<p class="muted">未记录实测净重的商品留空，请按实际净重补充。</p>':'')+'<p class="muted">数量按套（原出库双数保留），优先使用本店设置的参考单价；请核实本票价格、申报币种、申报要素及采购发票计量单位。</p><button id="ship-dl" class="btn primary">下载报关信息 XLSX</button></div>');
  document.querySelector('#ship-dl').onclick=()=>{
   if(!active())return toastMsg('请重新选择店铺');
+  const arrive=document.getElementById('customs-arrive'),cutoff=document.getElementById('customs-cutoff');
+  const fresh=estimatedCustomsDates();
+  if(fresh[0]===arrive.defaultValue)fresh[1]=cutoff.defaultValue.replace('T',' ');
+  head[16]=arrive.value===arrive.defaultValue?fresh[0]:arrive.value;
+  head[17]=cutoff.value===cutoff.defaultValue?fresh[1]:cutoff.value.replace('T',' ').slice(0,16);
+  if(!head[16]||!head[17])return toastMsg('请补齐预估进仓及截单时间');
+  arrive.value=head[16];cutoff.value=head[17].replace(' ','T');
+  try{writeShippingRows(parts,1,[head])}catch(e){return toastMsg('报关信息导出失败：'+e.message)}
   const url=URL.createObjectURL(zip(parts)),link=document.createElement('a');
   link.href=url;link.download=val(o.outbound_date).replace(/\D/g,'')+'-'+boxes+'箱-报关信息.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }
