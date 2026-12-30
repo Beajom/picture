@@ -126,7 +126,7 @@ root.openShippingImport=async function(id){
   const model=val(i.internal_code).split('-')[0],b=mixed?(j?0:boxes):Number(i.number_of_boxes||i.source_box_count);
   const english=({'1697':'Sheer compression stockings','3036':'Calf compression sleeves'})[model];
   const size=[i.box_length_in,i.box_width_in,i.box_height_in];
-  return [4,'',english,english?'6115960000':'','',english?cfg.brand:'',model,b,+i.quantity,'双','',!mixed&&positive(i.box_weight_lb)?round(b*i.box_weight_lb*.45359237):'','',!mixed&&size.every(positive)?+(b*size.reduce((a,v)=>a*v,1)*.0254**3).toFixed(4):'',english?'腿部支撑':'','',i.sku,'']
+  return [4,'',english,english?'6115960000':'','',english?cfg.brand:'',model,b,+i.quantity,'双','',!mixed&&positive(i.box_weight_lb)?round(b*i.box_weight_lb*.45359237):'','',!mixed&&size.every(positive)?+(b*size.reduce((a,v)=>a*v,1)*.0254**3).toFixed(4):'',english?'腿部支撑':'',['1697','3036','3037'].includes(model)?'浙江省金华市义乌市':'',i.sku,'']
  });
  if(rows.some(r=>!mixed&&!int(r[7]))||rows.reduce((a,r)=>a+r[7],0)!==boxes)throw Error('分行箱数与总箱数不符，请先核对');
  const missing=(names,lines)=>names.split('|').filter((x,i)=>x&&lines.some(r=>!val(r[i]))).join('、')||'已填齐';
