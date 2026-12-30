@@ -105,7 +105,7 @@ function customsShippingRows(o,cfg,history){
  const mixed=/混/.test(o.packing_mode),items=o.items,boxes=Number(mixed?(o.actual_box_count||o.box_count):o.box_count);
  if(!items?.length||!int(boxes)||items.some(i=>!int(i.quantity)))throw Error('请先核对出库数量与箱数');
  if(positive(o.actual_box_count)&&Number(o.actual_box_count)!==Number(o.box_count))throw Error('实际箱数与出库总箱数不一致，请先核对');
- const rows=items.map((i,j)=>{
+ const detailRows=items.map((i,j)=>{
   const model=val(i.model||i.model_no||i.internal_code).match(/^\d+/)?.[0]||val(i.internal_code).split('-')[0];
   const name=customsProductNames[model],profile=history?.profiles?.[model]?.cells,details=cfg.declaration_profiles?.[model];
   const qty=Number(i.quantity),storedSets=Number(i.fba_units),storedRatio=Number(i.pairs_per_sale_unit);
@@ -125,13 +125,38 @@ function customsShippingRows(o,cfg,history){
   const hs=/^\d{10}$/.test(val(details?.hs))?val(details.hs):/^\d{10}$/.test(val(profile?.M))?val(profile.M):(['1697','3036','3037'].includes(model)?'6115960000':'');
   const brand=val(profile?.O)||(['1697','3036','3037'].includes(model)?cfg.brand:'');
   const purpose=val(details?.purpose)||name?.[2]||'';
-  const gross=!mixed&&positive(i.box_weight_lb)?round(b*i.box_weight_lb*.45359237):'';
-  const actualNet=positive(i.net_weight_kg)?Number(i.net_weight_kg):!mixed&&positive(i.box_net_weight_kg)?round(b*i.box_net_weight_kg):'';
-  const net=positive(actualNet)&&(!positive(gross)||actualNet<=gross)?round(actualNet):'';
+  const gross=!mixed&&positive(i.box_weight_lb)?b*i.box_weight_lb*.45359237:'';
+  const actualNet=positive(i.net_weight_kg)?Number(i.net_weight_kg):!mixed&&positive(i.box_net_weight_kg)?b*i.box_net_weight_kg:'';
+  const net=positive(actualNet)&&(!positive(gross)||actualNet<=gross)?actualNet:'';
   const elements=details?['1.品牌类型：境内自主品牌','2.出口享惠情况：'+val(details.preferential),'3.品牌（中文或外文名称）：'+val(brand),'4.规格型号：'+model,'5.用途：'+purpose,'6.织造方法（针织、钩编）：'+val(details.knit),'7.种类（短袜、长袜、袜套等）：'+val(details.kind),'8.成分含量：'+val(details.composition),'9.货号：'+model].join('\n'):'';
-  return [4,name?.[0]||'',name?.[1]||'',hs,name?'境内自主品牌':'',brand,model,b,sets,'套',price,gross,net,!mixed&&size.every(positive)?+(b*size.reduce((a,v)=>a*v,1)*.0254**3).toFixed(4):'',purpose,['1697','3036','3037'].includes(model)?'浙江省金华市义乌市':'',i.sku,elements]
+  return {ratio,mergeable:!!name,cells:[4,name?.[0]||'',name?.[1]||'',hs,name?'境内自主品牌':'',brand,model,b,sets,'套',price,gross,net,!mixed&&size.every(positive)?b*size.reduce((a,v)=>a*v,1)*.0254**3:'',purpose,['1697','3036','3037'].includes(model)?'浙江省金华市义乌市':'',i.sku,elements]}
  });
- if(rows.reduce((a,r)=>a+r[7],0)!==boxes||items.reduce((a,i)=>a+Number(i.quantity),0)!==Number(o.total_qty))throw Error('出库总箱数或总双数与商品明细不一致，请先核对');
+ const originalRows=detailRows.map(r=>r.cells);
+ if(originalRows.reduce((a,r)=>a+r[7],0)!==boxes||items.reduce((a,i)=>a+Number(i.quantity),0)!==Number(o.total_qty))throw Error('出库总箱数或总双数与商品明细不一致，请先核对');
+ // Only consolidate known product models with identical declaration attributes and identical retail-pack units.
+ // Individual carton sizes can differ: accumulate their actual weights and volumes instead of averaging.
+ const groups=new Map();
+ detailRows.forEach(({ratio,mergeable,cells:r},index)=>{
+  const fields=[0,1,2,3,4,5,6,9,10,14,15,17].map(k=>r[k]??'');
+  const key=JSON.stringify([ratio,fields,mergeable?'':index]);
+  let g=groups.get(key);
+  if(!g){g={cells:r.slice(),ratio,mergeable};groups.set(key,g);return}
+  const out=g.cells;
+  out[7]+=r[7];out[8]+=r[8];
+  // An incomplete group must not report a partial amount as its full weight or volume.
+  for(const k of [11,12,13])out[k]=positive(out[k])&&positive(r[k])?Number(out[k])+Number(r[k]):'';
+ });
+ const modelCounts=new Map();
+ for(const g of groups.values())modelCounts.set(g.cells[6],(modelCounts.get(g.cells[6])||0)+1);
+ const rows=[...groups.values()].map(({cells:r,ratio,mergeable})=>{
+  if(mergeable)r[16]=modelCounts.get(r[6])===1?'':r[6]+'-'+ratio+'双每套-'+val(r[16]);
+  for(const k of [11,12])if(positive(r[k]))r[k]=round(r[k]);
+  if(positive(r[13]))r[13]=+r[13].toFixed(4);
+  return r;
+ });
+ const sum=(list,k)=>list.reduce((a,r)=>a+Number(r[k]||0),0);
+ const value=list=>round(list.reduce((a,r)=>a+r[8]*Number(r[10]||0),0));
+ if(sum(rows,7)!==boxes||sum(rows,8)!==sum(originalRows,8)||value(rows)!==value(originalRows))throw Error('报关汇总数量、箱数或金额不一致，请先核对');
  return {rows,boxes,sets:rows.reduce((a,r)=>a+r[8],0),pairs:items.reduce((a,i)=>a+Number(i.quantity),0),currency:rows.some(r=>positive(r[10]))?'美元':''};
 }
 root.SupplyForwarder.customsShippingRows=customsShippingRows;
@@ -176,7 +201,7 @@ root.openShippingImport=async function(id){
  const missingNet=rows.some(r=>!positive(r[12]));
  const b=missing('关联行|开票商品中文名||HS编码|品牌类型|品牌名|型号|箱数|数量|单位|报关单价||||用途|货源地（区县）',rows);
  writeShippingRows(parts,1,[head]);writeShippingRows(parts,2,rows);
- openModal('报关信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行　'+sets+' 套 / '+pairs+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>报关信息　'+a+'<br>商品信息　'+b+(historyError?'<p class="muted">'+h(historyError)+'；未匹配字段请核对。</p>':'')+'<p><b>报关参考单价：</b>'+h(priceSummary)+'</p>'+(missingComposition.length?'<p class="muted">成分含量待确认：'+h(missingComposition.join('、'))+'。</p>':'')+(missingNet?'<p class="muted">未记录实测净重的商品留空，请按实际净重补充。</p>':'')+'<p class="muted">数量按套（原出库双数保留），优先使用本店设置的参考单价；请核实本票价格、申报币种、申报要素及采购发票计量单位。</p><button id="ship-dl" class="btn primary">下载报关信息 XLSX</button></div>');
+ openModal('报关信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行（按型号及申报属性汇总）　'+sets+' 套 / '+pairs+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>报关信息　'+a+'<br>商品信息　'+b+(historyError?'<p class="muted">'+h(historyError)+'；未匹配字段请核对。</p>':'')+'<p><b>报关参考单价：</b>'+h(priceSummary)+'</p>'+(missingComposition.length?'<p class="muted">成分含量待确认：'+h(missingComposition.join('、'))+'。</p>':'')+(missingNet?'<p class="muted">未记录实测净重的商品留空，请按实际净重补充。</p>':'')+'<p class="muted">数量按套（原出库双数保留），优先使用本店设置的参考单价；请核实本票价格、申报币种、申报要素及采购发票计量单位。</p><button id="ship-dl" class="btn primary">下载报关信息 XLSX</button></div>');
  document.querySelector('#ship-dl').onclick=()=>{
   if(!active())return toastMsg('请重新选择店铺');
   const url=URL.createObjectURL(zip(parts)),link=document.createElement('a');
