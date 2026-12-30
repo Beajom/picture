@@ -302,10 +302,10 @@ function materialPurchaseSummary(o){
  return {...o,line_count:items.length,total_qty,received_qty,subtotal,shipping_fee,total,total_amount:total};
 }
 async function readDoc(section,id){
- let q=db.from("supply_v2_business_records").select("id,data").eq("section",section).eq("id",id);
+ let q=db.from("supply_v2_business_records").select("id,data,updated_at").eq("section",section).eq("id",id);
  q=sharedSection(section)?q.eq("owner_id",(await user()).id):q.eq("store_id",physicalStore());
  const x=check(await q.single());
- return {...x.data,id:x.id};
+ return {...x.data,id:x.id,...(section==="outbound_orders"?{_edit_version:x.updated_at}:{})};
 }
 async function removeDoc(section,id){
  if(sharedSection(section))throw Error("公共资料不支持直接永久删除");
@@ -510,7 +510,7 @@ window.__supplyCanWriteWithoutBootstrap=function(path,method){
    (route==="/purchase-orders"&&verb==="POST")||
    (route.startsWith("/purchase-orders/")&&(verb==="DELETE"||verb==="PUT"&&!route.endsWith("/contract")))||
    (route==="/outbound-orders"&&verb==="POST")||
-   (route.startsWith("/outbound-orders/")&&verb==="DELETE")||
+   (route.startsWith("/outbound-orders/")&&["DELETE","PATCH"].includes(verb))||
    (route.startsWith("/production-orders/")&&route.endsWith("/advance")&&verb==="POST")||
    route.startsWith("/material-purchase-orders/")||
    (route==="/material-purchase-orders"&&verb==="POST");
@@ -646,6 +646,17 @@ window.__supplyWorkspaceApi=async(path,opt={})=>{
      }
    }
    return saved;
+ }
+ if(/^\/outbound-orders\/[^/]+$/.test(route)&&method==="PATCH"){
+   const selectedShop=current(),id=route.split("/")[2];
+   const result=check(await db.rpc("supply_v2_edit_outbound",{p_store:store,p_outbound:id,p_payload:d}));
+   if(!result?.ok||result.order?.id!==id)throw Error("未确认修改结果，请刷新后核对");
+   if(current()===selectedShop){
+     applyConfirmedDoc("outbound_orders",result.order,selectedShop);
+     try {await fastUpdateAffectedStock(Object.keys(result.stock_deltas||{}).filter(k=>Number(result.stock_deltas[k])!==0),selectedShop)}
+     catch(error){supplyCloudFresh=false;setCloudSyncStatus(false);result.needs_inventory_refresh=true;console.warn("出库更正已保存，库存刷新待重试",error)}
+   }
+   return result;
  }
  if(route.startsWith("/outbound-orders/")&&method==="DELETE"){
    return check(await db.rpc("supply_v2_cancel_outbound",{p_store:store,p_outbound:route.split("/")[2]}));
