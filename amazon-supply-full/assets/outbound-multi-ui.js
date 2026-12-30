@@ -246,7 +246,7 @@ window.newOutbound=function(prefill=[],reportRef=""){
     '<button class="btn primary" type="submit" id="outmulti-submit">确认整票出库</button></div></form>'
   );setup(Array.isArray(prefill)?prefill:[],reportRef)
 };
-const boxText=(o,i)=>o.packing_mode==='混装'?'混装':fmt(i.number_of_boxes??Math.ceil(n(i.quantity)/Math.max(1,n(i.units_per_box))));
+const boxText=(o,i)=>o.packing_mode==='混装'?'混装':fmt(i.number_of_boxes??Math.ceil(n(i.quantity)/Math.max(1,n(i.units_per_box||200))));
 const dimensions=i=>[i.box_length_in,i.box_width_in,i.box_height_in].every(x=>x!==null&&x!==undefined&&x!=='')?
   [i.box_length_in,i.box_width_in,i.box_height_in].join(' × '):'—';
 // Documents are shared with warehouses and freight partners: internal Merchant SKU
@@ -499,7 +499,7 @@ window.viewOutbound=async function(id){
       '<span>合计双数 <b>'+fmt(o.total_qty)+' 双</b></span>'+
       '<span>总箱数 <b>'+fmt(o.box_count)+' 箱</b></span><span>模式 <b>'+e(o.packing_mode)+'</b></span></div>'+
       '<p>货件：'+e(o.fba_shipment_id||'—')+'　仓库：'+e(o.warehouse_code||'—')+'　日期：'+e(o.outbound_date)+'</p>'+
-      table(o)+(o.notes?'<p class="outedit-saved-notes"><b>备注：</b>'+e(o.notes)+'</p>':'')+
+      table(o).replace('<th>产品图片</th>','<th>图片</th>').replace('<th>每箱装量(双)</th>','<th>每箱双数</th>').replace('<th>重量(lb)</th>','<th>箱重(lb)</th>')+(o.notes?'<p class="outedit-saved-notes"><b>备注：</b>'+e(o.notes)+'</p>':'')+
       '<div class="actions"><button class="btn" onclick="closeModal()">关闭</button>'+
       '<button class="btn" onclick="editOutbound(\''+e(o.id)+'\')">直接编辑 / 补充</button>'+
       '<button class="btn" onclick="openAmazonOutboundExport(\''+e(o.id)+'\')">亚马逊批量发货模板</button>'+
@@ -507,7 +507,67 @@ window.viewOutbound=async function(id){
       '<button class="btn primary" onclick="printOutbound(\''+e(o.id)+'\')">A4 打印 / PDF</button></div></div>')
   }catch(err){toastMsg('无法查看出库单：'+err.message)}
 };
-const OUTBOUND_PRINT_CSS="/* A4 landscape printable multi-SKU outbound record */\n:root{font-family:\"Microsoft YaHei\",\"Noto Sans CJK SC\",Arial,sans-serif;color:#182437}\n*{box-sizing:border-box}\nhtml,body{margin:0;background:#eef2f7}\n.outmulti-print-bar{position:sticky;top:0;z-index:5;background:white;border-bottom:1px solid #d9e0ec;box-shadow:0 2px 12px #243a5b12;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px}\n.outmulti-print-bar strong{font-size:15px;color:#223957}\n.outmulti-print-bar button{background:#fff;border:1px solid #cfdaec;border-radius:7px;color:#233e60;font-size:12px;padding:9px 13px;margin-left:6px;cursor:pointer}\n.outmulti-print-bar .primary{background:#245ccd;color:#fff;border-color:#245ccd}\n.outmulti-print-page{width:297mm;min-height:210mm;padding:13mm 14mm;margin:22px auto 36px;background:#fff;box-shadow:0 6px 30px #253b571a;color:#20242d;font-size:9.4pt}\n.outmulti-print-page header{display:flex;justify-content:space-between;align-items:end;border-bottom:1.4pt solid #334155;padding-bottom:5mm;gap:10mm}\n.outmulti-print-page header small{letter-spacing:1px;color:#5b7895;font-size:8pt;font-weight:700}\n.outmulti-print-page header h1{font-size:19pt;margin:1mm 0 0;letter-spacing:1.2pt}\n.outmulti-print-page header b{font-size:10.5pt}\n.outmulti-print-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm 6mm;margin:5mm 0 4mm;font-size:9pt}\n.outmulti-print-meta span{min-width:0;overflow-wrap:anywhere}\n.outmulti-print-stats{display:flex;flex-wrap:wrap;justify-content:space-between;gap:9px;background:#f3f7fd;border:1px solid #dce5f2;padding:2.8mm 4mm;font-size:9pt;margin:0 0 4mm}\n.outmulti-print-page .table{overflow:visible}\n.outmulti-print-table{table-layout:auto;width:100%;border-collapse:collapse;font-size:8.2pt}\n.outmulti-print-table th,.outmulti-print-table td{border:.2mm solid #7e8b9a;padding:2.1mm 1.1mm;text-align:center;vertical-align:middle;overflow-wrap:anywhere}\n.outmulti-print-table thead th{background:#eaf0f7;color:#26384f;font-weight:750;white-space:normal}\n.outmulti-print-table tbody td:nth-child(2){text-align:left;font-size:7.9pt;max-width:39mm}\n.outmulti-print-table thead{display:table-header-group}\n.outmulti-print-table tfoot{display:table-row-group;font-weight:750;background:#f2f5fa}\n.outmulti-print-table tr{break-inside:avoid;page-break-inside:avoid}\n.outmulti-print-address{border:1px solid #d9e0e8;padding:3mm 4mm;margin-top:5mm;line-height:1.6;overflow-wrap:anywhere}\n.outmulti-print-address p{margin:1mm 0 0}\n.outmulti-print-footer{display:flex;justify-content:space-around;gap:10mm;margin-top:9mm;font-size:9pt}\n@page{size:A4 landscape;margin:0}\n@media print{\n html,body{background:#fff!important;margin:0!important;padding:0!important}\n .outmulti-print-bar{display:none!important}\n .outmulti-print-page{width:297mm;min-height:0;margin:0!important;padding:11mm 13mm!important;box-shadow:none!important;break-after:auto}\n .outmulti-print-table thead th,.outmulti-print-stats{\n   -webkit-print-color-adjust:exact;print-color-adjust:exact;\n }\n}\n@media(max-width:1000px){.outmulti-print-page{margin:12px 10px}}\n\n.outmulti-fba-qty{font-size:7pt;color:#526783;line-height:1.4;margin-top:2px}\n.outmulti-forwarder{border:1px solid #d5dde7;padding:2.8mm 3mm;margin-top:4mm;font-size:8pt;line-height:1.5;break-inside:avoid}\n.outmulti-forwarder strong{font-weight:700}\n.outmulti-forwarder p{margin:1mm 0 0}\n\n\n/* OUTBOUND_PHOTO_SETS_PRINT_V3\n   Target the table actually rendered by outbound-multi-ui.js; previous\n   .outmulti-print-table styles never applied to that markup. */\n.outmulti-print-page .table{\n  width:100%;\n  max-width:100%;\n  overflow:visible!important;\n  margin:0;\n}\n.outmulti-print-page table.outmulti-table{\n  border-collapse:collapse;\n  table-layout:fixed;\n  width:100%;\n  min-width:0!important;\n  font-size:8pt;\n  line-height:1.35;\n  border:.22mm solid #8b96a6;\n}\n.outmulti-print-page .outmulti-table th,\n.outmulti-print-page .outmulti-table td{\n  border:.22mm solid #8b96a6;\n  vertical-align:middle;\n  text-align:center;\n  padding:1mm .7mm;\n  overflow-wrap:anywhere;\n  font-variant-numeric:tabular-nums;\n}\n.outmulti-print-page .outmulti-table thead{\n  display:table-header-group;\n}\n.outmulti-print-page .outmulti-table thead th{\n  background:#edf2f8;\n  color:#253951;\n  font-weight:750;\n  font-size:7.9pt;\n  line-height:1.24;\n  padding:2mm .6mm;\n  white-space:normal;\n}\n.outmulti-print-page .outmulti-table tbody tr{\n  break-inside:avoid;\n  page-break-inside:avoid;\n}\n.outmulti-print-page .outmulti-table th:nth-child(1){width:5%}\n.outmulti-print-page .outmulti-table th:nth-child(2){width:9%}\n.outmulti-print-page .outmulti-table th:nth-child(3){width:16%}\n.outmulti-print-page .outmulti-table th:nth-child(4){width:9%}\n.outmulti-print-page .outmulti-table th:nth-child(5){width:7%}\n.outmulti-print-page .outmulti-table th:nth-child(6){width:8%}\n.outmulti-print-page .outmulti-table th:nth-child(7){width:9%}\n.outmulti-print-page .outmulti-table th:nth-child(8){width:10%}\n.outmulti-print-page .outmulti-table th:nth-child(9){width:6%}\n.outmulti-print-page .outmulti-table th:nth-child(10){width:13%}\n.outmulti-print-page .outmulti-table th:nth-child(11){width:8%}\n.outmulti-print-page .outmulti-table td:nth-child(3){text-align:left}\n.outmulti-print-page .outmulti-table .outmulti-photo-cell{padding:.65mm .5mm}\n.outmulti-print-page .outmulti-photo-wrap{\n  display:block;\n  width:12mm;\n  height:12mm;\n  margin:0 auto;\n}\n.outmulti-print-page .outmulti-product-photo{\n  display:block;\n  width:12mm;\n  height:12mm;\n  max-width:100%;\n  object-fit:contain;\n  object-position:center;\n  margin:auto;\n}\n.outmulti-print-page .outmulti-photo-placeholder{\n  display:inline-block;\n  color:#7e8b9b;\n  font-size:7pt;\n  line-height:1.3;\n}\n.outmulti-print-page .outmulti-photo-placeholder[hidden],\n.outmulti-print-page .outmulti-product-photo[hidden]{display:none!important}\n.outmulti-print-page .outmulti-product-name{\n  display:block;\n  color:#526783;\n  font-weight:400;\n  font-size:7.2pt;\n  line-height:1.3;\n  margin-top:1mm;\n}\n.outmulti-print-page .outmulti-number{font-weight:750;white-space:nowrap}\n.outmulti-print-page .outmulti-total{font-weight:750;background:#edf2f8}\n.outmulti-print-page .outmulti-print-stats{font-size:8.2pt;gap:6px}\n@media print{\n  .outmulti-print-page .outmulti-table thead th,\n  .outmulti-print-page .outmulti-total{\n    -webkit-print-color-adjust:exact!important;\n    print-color-adjust:exact!important;\n  }\n}\n\n/* OUTBOUND_EDIT_PRINT_NOTES_V6 */\n.outedit-saved-notes{\n border:1px solid #dae1eb;\n padding:2.5mm 3mm;\n margin:4mm 0;\n font-size:8.5pt;\n line-height:1.55;\n white-space:pre-wrap;\n overflow-wrap:anywhere;\n break-inside:avoid;\n}\n\n/* Self-contained A4 preview; identical print and screen table sizing. */\n.outmulti-print-page{width:min(297mm,calc(100% - 24px));min-height:210mm;padding:9mm;margin:16px auto 24px}\n.outmulti-print-page header{gap:6mm;padding-bottom:2.5mm;align-items:center}\n.outmulti-print-page header h1{font-size:17pt;letter-spacing:.5pt}\n.outmulti-print-meta{margin:3mm 0 2.5mm;gap:1.2mm 4mm;font-size:8.5pt}\n.outmulti-print-page .outmulti-print-stats{padding:2mm 3mm;margin:0 0 2.5mm;gap:4px;font-size:8.2pt}\n.outmulti-print-page .outmulti-table th,.outmulti-print-page .outmulti-table td{padding:.7mm .6mm}\n.outmulti-print-page .outmulti-table thead th{padding:1.5mm .6mm}\n.outmulti-print-page .outmulti-photo-wrap,.outmulti-print-page .outmulti-product-photo{width:9mm;height:9mm}\n.outmulti-print-page .outmulti-product-name{margin-top:.5mm}\n.outmulti-print-page .outmulti-table tr{break-inside:avoid;page-break-inside:avoid}\n.outmulti-print-address{margin-top:3mm;padding:2mm 3mm;font-size:8pt;break-inside:avoid}\n.outmulti-print-footer{margin-top:4mm;font-size:8pt;break-inside:avoid}\n.outedit-saved-notes{margin:2.5mm 0;padding:1.5mm 2mm}\n@page{size:A4 landscape;margin:9mm}\n@media print{\n .outmulti-print-page{width:100%!important;min-height:0!important;padding:0!important;margin:0!important;box-shadow:none!important}\n html,body{width:auto!important;height:auto!important}\n}\n@media(max-width:760px){.outmulti-print-page{padding:5mm}.outmulti-print-page header{flex-wrap:wrap}.outmulti-print-stats{justify-content:flex-start}.outmulti-print-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}\n\n@media print{\n .outmulti-print-page .outmulti-photo-wrap,.outmulti-print-page .outmulti-product-photo{width:8.5mm;height:8.5mm}\n .outmulti-print-page .outmulti-table .outmulti-photo-cell{padding:.45mm .5mm}\n .outmulti-print-address{padding:1.5mm 3mm;margin-top:2mm}\n .outmulti-print-footer{margin-top:2.5mm}\n}\n";
+const OUTBOUND_PRINT_CSS="*{box-sizing:border-box}\nbody{margin:0;background:#edf1f6;font:14px \"Microsoft YaHei\",\"Noto Sans CJK SC\",sans-serif}\n.outmulti-print-bar{display:flex;position:sticky;top:0;z-index:2;align-items:center;justify-content:space-between;background:white;padding:12px 4%;border-bottom:1px solid #d9e2ec;flex-wrap:wrap}\nbutton{padding:8px 16px;margin:3px;border-radius:6px;background:white;color:#243955;border:1px solid #ccdae8;cursor:pointer}\n.primary{background:#215ac8;color:white;border-color:#215ac8}\nbutton:disabled{opacity:.55}\n.sheet{width:297mm;min-height:209mm;margin:18px auto;padding:12mm 16mm;background:white;color:#16263b;font:9pt/1.5 \"Microsoft YaHei\",\"Noto Sans CJK SC\",Arial,sans-serif;box-shadow:0 4px 22px #192d471a;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}\n.sheet header{display:flex;justify-content:space-between;align-items:end;border-bottom:.5mm solid #203955;padding-bottom:3mm;gap:5mm}\n.sheet header small{font-size:8pt;letter-spacing:1pt;color:#435e7b;font-weight:bold}\n.sheet h1{margin:1mm 0 0;font-size:17pt;line-height:1.3}\n.outmulti-print-meta{display:grid;grid-template-columns:1fr 1.4fr .85fr;gap:1mm 3mm;margin:3mm 0;font-size:9pt}\n.outmulti-print-meta span:last-child{grid-column:span 2}\n.outmulti-print-stats{display:flex;justify-content:space-between;flex-wrap:wrap;padding:1.8mm;background:#edf4fa;margin-bottom:3mm;font-size:9pt}\n.outmulti-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9.5pt;line-height:1.3}\n.outmulti-table td,.outmulti-table th{border:.22mm solid #9aaabd;text-align:center;padding:1mm .4mm;vertical-align:middle}\n.outmulti-table th,.outmulti-total{background:#e9f0f8;font-weight:bold;height:7.5mm}\n.outmulti-table th{font-size:8.6pt}\n.outmulti-table th:nth-child(1){width:5.5%}\n.outmulti-table th:nth-child(2){width:9%}\n.outmulti-table th:nth-child(3){width:16%}\n.outmulti-table th:nth-child(4){width:8%}\n.outmulti-table th:nth-child(5){width:7%}\n.outmulti-table th:nth-child(6),.outmulti-table th:nth-child(7){width:8%}\n.outmulti-table th:nth-child(8){width:9%}\n.outmulti-table th:nth-child(9){width:6%}\n.outmulti-table th:nth-child(10){width:15%}\n.outmulti-table td:nth-child(10){font-size:8.6pt}\n.outmulti-table tbody tr:not(.outmulti-total){height:10mm}\n.outmulti-product-name{display:block;color:#455a72;font-size:7.3pt;margin-top:.6mm}\n.outmulti-product-photo{width:8.8mm;height:8.8mm;object-fit:contain;vertical-align:middle}\n.outmulti-photo-placeholder{font-size:7pt}\n.outmulti-number{font-weight:bold}\n.outmulti-print-address,.outedit-saved-notes{margin:2mm 0 0;padding:1mm 3mm;border:1px solid #cdd8e5;white-space:pre-wrap;font-size:8.5pt}\n.outmulti-print-address p{margin:1mm 0 0}\n.outmulti-print-footer{display:flex;justify-content:space-around;margin-top:3mm}\n.sheet .folio{text-align:right;font-size:8pt;color:#58708d;margin-top:2mm}\n@page{size:A4 landscape;margin:0}\n@media print{\nhtml,body{margin:0!important;padding:0!important;background:white}\n.outmulti-print-bar{display:none}\n.sheet{width:100%;min-height:0;margin:0 auto;box-shadow:none;break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}\n.sheet:last-child{break-after:auto}\ntr,.outmulti-print-footer{break-inside:avoid}\n}\n.outmulti-table td.outmulti-photo-cell{padding:.35mm}.sheet .folio:only-child{display:none}\n";
+function splitSheets(d){
+  const first=d.querySelector('.sheet'),rows=[...first.querySelectorAll('tbody tr')],tail=[...first.querySelectorAll('.outedit-saved-notes,.outmulti-print-address,.outmulti-print-footer')];
+  [...rows,...tail].forEach(x=>x.remove());
+  const template=first.cloneNode(true),pages=[first],limit=first.getBoundingClientRect().width*202/297;
+  let page=first;
+  const next=()=>{page=template.cloneNode(true);d.body.append(page);pages.push(page)};
+  const full=()=>page.lastElementChild.getBoundingClientRect().bottom-page.getBoundingClientRect().top>limit-12*limit/204;
+  for(let j=0;j<rows.length;j++){
+    page.querySelector('tbody').append(rows[j]);
+    if(j===rows.length-1)page.append(...tail);
+    if(full()&&page.querySelectorAll('tbody tr').length>1){
+      const take=j===rows.length-1?[rows[j-1],rows[j]]:[rows[j]];
+      next();page.querySelector('tbody').append(...take);
+      if(j===rows.length-1)page.append(...tail);
+    }
+  }
+  if(pages.length>1)pages.forEach((p,i)=>{const f=d.createElement('div');f.className='folio';f.textContent=(i+1)+' / '+pages.length;p.append(f)});
+}
+async function downloadSheets(w){
+  const d=w.document, pages=[...d.querySelectorAll('.sheet')],images=new Map();
+  const parts=[],offsets=[0];let size=0;
+  function add(x){const b=typeof x==='string'?new TextEncoder().encode(x):x;parts.push(b);size+=b.length}
+  function obj(id,x){offsets[id]=size;add(id+' 0 obj\n'+x+'\n')}
+  add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>\nendobj');
+  obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,j)=>(3+j*3)+' 0 R').join(' ')+'] >>\nendobj');
+  for(const [j,page] of pages.entries()){
+    if(page.scrollHeight>page.offsetWidth*210/297+1)throw Error('内容超长，请使用打印分页保存');
+    const clone=page.cloneNode(true);
+    clone.style.cssText='margin:0;box-shadow:none;width:297mm';
+    for(const img of clone.querySelectorAll('img')){
+      if(img.hidden){img.remove();continue}
+      const url=img.src;
+      if(!images.has(url)){
+        const r=await fetch(url,{credentials:'same-origin',signal:AbortSignal.timeout(15000)});
+        if(!r.ok)throw Error('图片下载失败');
+        const bm=await createImageBitmap(await r.blob()),c=d.createElement('canvas');
+        const scale=Math.min(1,360/Math.max(bm.width,bm.height));
+        c.width=Math.max(1,Math.round(bm.width*scale));c.height=Math.max(1,Math.round(bm.height*scale));
+        c.getContext('2d').drawImage(bm,0,0,c.width,c.height);bm.close();images.set(url,c.toDataURL());
+      }
+      img.removeAttribute('onerror');img.src=images.get(url);
+    }
+    const style=d.createElement('style');style.textContent=OUTBOUND_PRINT_CSS;clone.prepend(style);
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="3508" height="2480" viewBox="0 0 1122.52 793.71"><foreignObject width="100%" height="100%">'+new XMLSerializer().serializeToString(clone)+'</foreignObject></svg>';
+    const pic=new w.Image();pic.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await pic.decode();
+    const canvas=d.createElement('canvas');canvas.width=3508;canvas.height=2480;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,3508,2480);ctx.drawImage(pic,0,0);
+    const jpeg=new Uint8Array(await (await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95))).arrayBuffer());
+    const id=3+3*j,cmd='q 841.89 0 0 595.276 0 0 cm /Photo Do Q\n';
+    obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.276] /Resources << /XObject << /Photo '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>\nendobj');
+    obj(id+1,'<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream\nendobj');
+    obj(id+2,'<< /Type /XObject /Subtype /Image /Width 3508 /Height 2480 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream');
+    add(jpeg);add('\nendstream\nendobj\n');
+  }
+  const start=size;
+  add('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+  offsets.slice(1).forEach(x=>add(String(x).padStart(10,'0')+' 00000 n \n'));
+  add('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF');
+  const a=d.createElement('a');a.href=w.URL.createObjectURL(new Blob(parts,{type:'application/pdf'}));a.download=d.title+'.pdf';d.body.append(a);a.click();a.remove();w.setTimeout(()=>w.URL.revokeObjectURL(a.href),60000);
+}
 window.printOutbound=function(id){
   const w=window.open('','_blank','width=1260,height=880');
   if(!w)return toastMsg('请允许浏览器弹窗预览出库单');
@@ -515,12 +575,12 @@ window.printOutbound=function(id){
   api('/outbound-orders/'+id).then(o=>{
     if(w.closed)return;
     const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'+
-      '<title>出库单 '+e(o.outbound_no)+' · A4</title>'+
+      '<title>'+e((String(o.outbound_date||'').replace(/[^0-9]/g,'').slice(0,8)||o.outbound_no)+'-'+Number(o.box_count)+'箱')+'</title>'+
       '<style>'+OUTBOUND_PRINT_CSS+'</style></head><body>'+
-      '<nav class="outmulti-print-bar"><strong>Amazon Supply · 出库明细预览</strong>'+
+      '<nav class="outmulti-print-bar"><strong>A4 横向 · 出库单预览</strong>'+
       '<div><button onclick="window.close()">关闭</button>'+
-      '<button class="primary" onclick="window.printWithImages()">打印 / 保存PDF</button></div></nav>'+
-      '<main class="outmulti-print-page"><header><div><small>AMAZON SUPPLY / FBA</small><h1>出库单 · 产品装箱明细</h1></div>'+
+      '<button onclick="window.printWithImages()">打印</button><button id="savePdf" class="primary" onclick="window.printWithImages(true)">下载 PDF</button></div></nav>'+
+      '<main class="sheet"><header><div><small>AMAZON SUPPLY / FBA</small><h1>出库单 · 产品装箱明细</h1></div>'+
       '<div>单号：<b>'+e(o.outbound_no)+'</b></div></header>'+
       '<div class="outmulti-print-meta"><span>日期：'+e(o.outbound_date)+'</span>'+
       '<span>货件：'+e(o.fba_shipment_id||'—')+'</span>'+
@@ -529,13 +589,15 @@ window.printOutbound=function(id){
       '<span>承运商：'+e(o.carrier||'—')+'</span></div>'+
       '<div class="outmulti-print-stats"><b>产品 '+o.items.length+' 行</b><b>合计 '+outboundSetTotal(o)+' 套</b><b>总数量 '+fmt(o.total_qty)+' 双</b>'+
       '<b>总箱数 '+fmt(o.box_count)+' 箱</b><b>装箱方式 '+e(o.packing_mode)+'</b></div>'+
-      table(o)+(o.notes?'<p class="outedit-saved-notes"><b>备注：</b>'+e(o.notes)+'</p>':'')+
+      table(o).replace('<th>产品图片</th>','<th>图片</th>').replace('<th>每箱装量(双)</th>','<th>每箱双数</th>').replace('<th>重量(lb)</th>','<th>箱重(lb)</th>')+(o.notes?'<p class="outedit-saved-notes"><b>备注：</b>'+e(o.notes)+'</p>':'')+
       '<div class="outmulti-print-address">发货：'+e(o.ship_from_address||'—')+
       '<p>收货：'+e(o.ship_to_address||'—')+'</p></div>'+
-      '<div class="outmulti-print-footer">制单人：____________　　复核人：____________</div>'+
+      '<div class="outmulti-print-footer"><span>制单人：____________</span><span>复核人：____________</span></div>'+
       '</main></body></html>';
     w.document.open();w.document.write(html);w.document.close();
-    w.printWithImages=async function(){
+    const ready=w.document.fonts.ready.then(()=>splitSheets(w.document));
+    w.printWithImages=async function(download=false){
+      await ready;
       const images=[...w.document.querySelectorAll('img.outmulti-product-photo')];
       await Promise.all(images.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{
         img.addEventListener('load',resolve,{once:true});
@@ -545,7 +607,10 @@ window.printOutbound=function(id){
       const bad=images.filter(img=>!img.naturalWidth).length,
         missing=w.document.querySelectorAll('.outmulti-photo-placeholder:not([hidden])').length;
       if((bad||missing)&&!w.confirm('部分商品图片没有上传或加载失败，PDF 中对应位置会显示缺图提示。是否仍要打印？'))return;
-      w.focus();w.print();
+      if(!download){w.focus();w.print();return}
+      const btn=w.document.getElementById('savePdf');btn.disabled=true;btn.textContent='正在生成…';
+      try{await downloadSheets(w)}catch(err){w.alert('无法直接生成 PDF，请点击打印并选择另存为 PDF。'+err.message)}
+      finally{btn.disabled=false;btn.textContent='下载 PDF'}
     };
   }).catch(err=>{if(!w.closed)w.document.body.textContent='预览失败：'+err.message})
 };
