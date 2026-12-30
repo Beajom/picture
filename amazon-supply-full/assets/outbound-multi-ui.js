@@ -482,7 +482,7 @@ window.openTianTuoForwarder=async function(id,fromList=false,shipping=false){
  try{
   if(typeof window.openForwarderInvoice!=='function'){
    if(!ttInvoiceLoad)ttInvoiceLoad=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-forwarder-invoice.js?v=20261230-ship1';
+    const script=document.createElement('script');script.src=location.origin+'/picture/amazon-supply-full/assets/outbound-forwarder-invoice.js?v=20261230-customs-sync2';
     script.onload=()=>typeof window.openForwarderInvoice==='function'?resolve():reject(Error('发票模块未初始化'));
     script.onerror=()=>reject(Error('发票模块加载失败'));document.head.appendChild(script);
    }).catch(err=>{ttInvoiceLoad=null;throw err});
@@ -505,7 +505,7 @@ window.viewOutbound=async function(id){
       '<button class="btn" onclick="editOutbound(\''+e(o.id)+'\')">直接编辑 / 补充</button>'+
       '<button class="btn" onclick="openAmazonOutboundExport(\''+e(o.id)+'\')">亚马逊批量发货模板</button>'+
       '<button class="btn" onclick="openTianTuoForwarder(\''+e(o.id)+'\')">货代发货发票</button>'+
-      '<button class="btn" onclick="openTianTuoForwarder(\''+e(o.id)+'\',false,true)">发货信息</button>'+
+      '<button class="btn" onclick="openTianTuoForwarder(\''+e(o.id)+'\',false,true)">报关信息</button>'+
       '<button class="btn primary" onclick="printOutbound(\''+e(o.id)+'\')">A4 打印 / PDF</button></div></div>')
   }catch(err){toastMsg('无法查看出库单：'+err.message)}
 };
