@@ -1473,6 +1473,7 @@ function renderSupplyPage(){
     if(route==='purchase')setTimeout(()=>window.supplyPaymentChips?.(),0);
     if(route==='samples')bindSampleListPhotos();
     if(route==='productionSpecs')window.supplySpecs?.mount();
+    if(route==='outbound')queueOutboundListSync();
 
   }catch(e){
     try{root.dataset.page='dashboard';root.innerHTML=views.dashboard()}catch(_){
@@ -2182,7 +2183,7 @@ inventory(){
         '</div></div>'
     }).join('')
 },
-outbound(){return '<div class="title"><div><h1>出库单</h1><p>支持多 SKU、箱规及 Excel 粘贴。</p></div><button class="btn primary" onclick="newOutbound()">＋ 新建出库单</button></div><div class="toolbar" style="margin-bottom:12px"><input class="field" style="width:100%" oninput="filterOutboundRows(this.value)" placeholder="搜索出库单号 / FBA货件编号 / 追踪编号 / 亚马逊仓库号"></div>'+outboundTableHTML(cache.outbound_orders)},
+outbound(){return '<div class="title"><div><h1>出库单</h1><p id="outboundSyncStatus" role="status">正在核对云端出库单…</p></div><button class="btn primary" onclick="newOutbound()">＋ 新建出库单</button></div><div class="toolbar" style="margin-bottom:12px"><input id="outboundSearch" class="field" style="width:100%" oninput="filterOutboundRows(this.value)" placeholder="搜索出库单号 / FBA货件编号 / 追踪编号 / 亚马逊仓库号"></div><div id="outboundList">'+outboundTableHTML(cache.outbound_orders)+'</div>'},
 ledger(){return ledgerViewHTML()},
 inventoryReports(){
   setTimeout(loadInventoryReportPage,0);
@@ -3272,13 +3273,43 @@ function applyAmazonShipmentText(){
     p.innerHTML=found.length?'<span style="color:#047857">✓ 已识别：'+esc(found.join(' · '))+'</span>':'<span class="muted">粘贴后将自动识别货件编号、追踪编号、仓库号及地址</span>'
   }
 }
+// Read only the outbound section when opening this page; local snapshots are not authoritative.
+let outboundListRequests=new Map();
+function outboundListScope(){return String(window.__supplyAuthUserId||'')+'|'+String(window.__supplyCurrentStore?.()||'__legacy__')}
+function queueOutboundListSync(){
+  if(route!=='outbound'||!window.__supplyAuthUserId||!window.__supplyWorkspaceReady)return;
+  const scope=outboundListScope(),status=()=>document.getElementById('outboundSyncStatus');
+  const active=()=>route==='outbound'&&outboundListScope()===scope;
+  if(outboundListRequests.has(scope))return;
+  const original=JSON.stringify(cache.outbound_orders);
+  if(status())status().textContent='正在核对云端出库单…';
+  let retry=false;
+  const promise=(async()=>{
+    try{
+      const rows=await api('/outbound-orders');
+      if(!active())return;
+      if(!Array.isArray(rows))throw Error('云端返回的出库记录格式不正确');
+      // A write or full refresh may have completed during this request. Never overwrite it with an earlier response.
+      if(JSON.stringify(cache.outbound_orders)!==original){retry=true;return}
+      const bySource=new Map(cache.products.map(p=>[p.source_product_id||p.id,p.id]));
+      cache.outbound_orders=rows.map(o=>({...o,...(Array.isArray(o.items)?{items:o.items.map(i=>({...i,product_id:bySource.get(i.product_id)||i.product_id}))}:{})}));
+      window.__supplyWorkspacePersistCurrentSnapshot?.();
+      const list=document.getElementById('outboundList'),search=document.getElementById('outboundSearch');
+      if(list){list.innerHTML=outboundTableHTML(cache.outbound_orders);filterOutboundRows(search?.value||'')}
+      if(status())status().textContent='出库单已同步云端';
+    }catch(err){if(active()&&status())status().textContent='云端核对失败 · 当前显示上次记录，请点击刷新';console.warn('出库列表同步失败',err)}
+    finally{outboundListRequests.delete(scope);if(retry&&active())queueOutboundListSync()}
+  })();
+  outboundListRequests.set(scope,promise);
+}
+window.addEventListener('focus',()=>{if(route==='outbound')queueOutboundListSync()});
 function outboundSearchText(o){
   return [o.outbound_no,o.fba_shipment_id,o.tracking_no,o.warehouse_code,o.destination,o.transport_method,o.outbound_date].join(' ').toLowerCase()
 }
 function outboundTableHTML(rows){
   if(!rows.length)return '<div class="panel"><div class="empty">暂无出库单</div></div>';
   return '<div class="panel"><div class="table"><table id="outboundTable"><thead><tr><th>出库单号</th><th>FBA货件编号</th><th>日期</th><th>运输方式</th><th>亚马逊仓库</th><th>总双数</th><th>箱数</th><th>状态</th><th>操作</th></tr></thead><tbody>'+
-    rows.map(o=>'<tr data-outbound-search="'+esc(outboundSearchText(o))+'"><td><b>'+esc(o.outbound_no||'')+'</b></td><td>'+esc(o.fba_shipment_id||'—')+(o.tracking_no?'<div class="small muted">追踪：'+esc(o.tracking_no)+'</div>':'')+'</td><td>'+esc(o.outbound_date||'')+'</td><td>'+esc(o.transport_method||'—')+'</td><td>'+esc(o.warehouse_code||o.destination||'—')+'</td><td>'+Number(o.total_qty||0).toLocaleString()+'</td><td>'+Number(o.box_count||0).toLocaleString()+'</td><td>'+esc(o.status||'')+'</td><td style="white-space:nowrap"><button class="link" onclick="viewOutbound(\''+o.id+'\')">查看</button><button class="link" onclick="printOutbound(\''+o.id+'\')">PDF预览</button><button class="link" onclick="openAmazonOutboundExport(\''+o.id+'\',true)">亚马逊批量发货模板</button><button class="link" onclick="openTianTuoForwarder(\''+o.id+'\',true)">货代发票</button><button class="link" onclick="openTianTuoForwarder(\''+o.id+'\',true,true)">发货信息</button><button class="link red" onclick="delOutbound(\''+o.id+'\')">删除</button></td></tr>').join('')+
+    rows.map(o=>'<tr data-outbound-search="'+esc(outboundSearchText(o))+'"><td><b>'+esc(o.outbound_no||'')+'</b></td><td>'+esc(o.fba_shipment_id||'—')+(o.tracking_no?'<div class="small muted">追踪：'+esc(o.tracking_no)+'</div>':'')+'</td><td>'+esc(o.outbound_date||'')+'</td><td>'+esc(o.transport_method||'—')+'</td><td>'+esc(o.warehouse_code||'待补充')+'</td><td>'+Number(o.total_qty||0).toLocaleString()+'</td><td>'+Number(o.box_count||0).toLocaleString()+'</td><td>'+esc(o.status||'')+'</td><td style="white-space:nowrap"><button class="link" onclick="viewOutbound(\''+o.id+'\')">查看</button><button class="link" onclick="printOutbound(\''+o.id+'\')">PDF预览</button><button class="link" onclick="openAmazonOutboundExport(\''+o.id+'\',true)">亚马逊批量发货模板</button><button class="link" onclick="openTianTuoForwarder(\''+o.id+'\',true)">货代发票</button><button class="link" onclick="openTianTuoForwarder(\''+o.id+'\',true,true)">报关信息</button><button class="link red" onclick="delOutbound(\''+o.id+'\')">删除</button></td></tr>').join('')+
     '</tbody></table></div><div id="outboundNoResult" class="empty" style="display:none">没有找到对应的出库单</div></div>'
 }
 function filterOutboundRows(v){
@@ -4166,7 +4197,7 @@ window.__supplyStartBoot=()=>supplyFastBoot();
 <link rel="stylesheet" href="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi.css?v=20261207-edit-v6"><style>
 .outedit-table{min-width:1190px!important}.outedit-table th:nth-child(12){width:70px}.outedit-operation{position:sticky;right:0;background:#fff;z-index:2;box-shadow:-3px 0 8px #172e4c0a}.outedit-table th.outedit-operation{background:#f3f7fc}.outedit-remove{border:1px solid #f3c5c5;background:#fff8f8;color:#c43e3e;font-size:12px;font-weight:600;border-radius:6px;padding:7px 10px;cursor:pointer;white-space:nowrap}.outedit-remove:hover{background:#fce7e7}.outedit-remove:disabled{opacity:.45;cursor:not-allowed}.outedit-removed td{background:#fff5f5;color:#8c6d6d}.outedit-removed td:not(:last-child){opacity:.65;text-decoration:line-through}.outedit-removed input{background:#f3f4f6!important;cursor:not-allowed}.outedit-removed .outedit-remove{color:#2463c5;background:#eff6ff;border-color:#cadcf7}.outedit-removed-hint{color:#b42318;white-space:nowrap}
 </style>
-<script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261230-ship1"></script>
+<script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-multi-ui.js?v=20261230-customs-sync2"></script>
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/outbound-xlsx-import.js?v=20261224-plan1"></script>
 <!-- PURCHASE_CONTRACT_DEFAULT_ENTRY_V2: primary PDF actions open formal contracts; procurement list remains separate. -->
 <script src="https://beajom.github.io/picture/amazon-supply-full/assets/professional-purchase-contract.js?v=20261224-payments1"></script>
