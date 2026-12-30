@@ -116,7 +116,7 @@ root.openShippingImport=async function(id){
  const active=()=>owner===root.__supplyAuthUserId&&shop===root.__supplyCurrentStore?.();
  const o=await api('/outbound-orders/'+id);
  const {data,error}=await root.__supplyDB.from('supply_forwarder_templates').select('xlsx_base64,shipping_defaults').eq('owner_id',owner).eq('store_id',store).eq('provider','shipping_import').maybeSingle();
- if(error||!data)throw Error(error?.message||'本店尚未配置发货信息模板');
+ if(error||!data)throw Error(error?.message||'本店尚未配置报关信息模板');
  const parts=await unzip(decode64(data.xlsx_base64)),cfg=data.shipping_defaults||{};
  if(!active())return;
  const boxes=Number(o.actual_box_count||o.box_count),mixed=/混/.test(o.packing_mode),items=o.items;
@@ -133,13 +133,13 @@ root.openShippingImport=async function(id){
  const a=missing('境内发货人||货件号|境外收货人|收货地址|平台|运输方式|监管方式|成交方式|贸易国|运抵国||报关商品币种|纯海运费/空运费|运费币种|货代|预估进仓时间|预估截单时间',[head]);
  const b=missing('关联行|开票商品中文名||HS编码|品牌类型|品牌名|型号|箱数|数量|单位|报关单价||||用途|货源地（区县）',rows);
  writeShippingRows(parts,1,[head]);writeShippingRows(parts,2,rows);
- openModal('发货信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行　'+rows.reduce((a,r)=>a+r[8],0)+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>发货信息　'+a+'<br>商品信息　'+b+'<p class="muted">请核实品牌、历史 HS 编码和监管方式。数量按双，单价请按相同单位填写。</p><button id="ship-dl" class="btn primary">下载发货信息 XLSX</button></div>');
+ openModal('报关信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行　'+rows.reduce((a,r)=>a+r[8],0)+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>报关信息　'+a+'<br>商品信息　'+b+'<p class="muted">请核实品牌、历史 HS 编码和监管方式。数量按双，单价请按相同单位填写。</p><button id="ship-dl" class="btn primary">下载报关信息 XLSX</button></div>');
  document.querySelector('#ship-dl').onclick=()=>{
   if(!active())return toastMsg('请重新选择店铺');
   const url=URL.createObjectURL(zip(parts)),link=document.createElement('a');
-  link.href=url;link.download=val(o.outbound_date).replace(/\D/g,'')+'-'+boxes+'箱-发货信息.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
+  link.href=url;link.download=val(o.outbound_date).replace(/\D/g,'')+'-'+boxes+'箱-报关信息.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }
- }catch(e){toastMsg('发货信息导出失败：'+e.message)}
+ }catch(e){toastMsg('报关信息导出失败：'+e.message)}
 };
 
 root.openForwarderInvoice=async function(id,fromList=false){
@@ -181,7 +181,14 @@ root.openForwarderInvoice=async function(id,fromList=false){
   if(!/^FBA[A-Z0-9]{7,16}$/.test(f.shipment))throw Error('请先填写有效的 FBA 货件编号');
   if(o.fba_shipment_id&&o.fba_shipment_id!==f.shipment)throw Error('与已关联货件不符。如需更换，请先在出库单编辑页核对并修改货件资料');
   const changed=Object.keys(patch).filter(k=>patch[k]&&patch[k]!==o[k]);
-  if(!changed.length){$('sync-status').textContent='已与出库单一致';return}
+  if(!changed.length){
+   const row=cache.outbound_orders?.find(r=>r.id===id);
+   if(row)Object.assign(row,o);else cache.outbound_orders?.unshift({...o,id});
+   root.__supplyWorkspacePersistCurrentSnapshot?.();
+   render();
+   if(active())$('sync-status').textContent='已与云端出库单一致';
+   return
+  }
   if(changed.some(k=>val(o[k]))&&!confirm('将更新出库单中已有的货件资料，请核对后确认：\n'+changed.map(k=>(o[k]||'空')+' → '+patch[k]).join('\n')))throw Error('已取消同步');
   syncing=true;$('sync-status').textContent='正在同步…';
   try{
@@ -190,7 +197,7 @@ root.openForwarderInvoice=async function(id,fromList=false){
    if(scope!==val(root.__supplyAuthUserId)+'|'+val(root.__supplyCurrentStore?.()))return;
    Object.assign(o,data.order,{_edit_version:data.version});
    const row=cache.outbound_orders?.find(r=>r.id===id);
-   if(row)Object.assign(row,o);
+   if(row)Object.assign(row,o);else cache.outbound_orders?.unshift({...o,id});
    root.__supplyWorkspacePersistCurrentSnapshot?.();
    render();
    if(active())$('sync-status').textContent='已同步到出库单'+(o.tracking_no?'':'，追踪编号待补')
