@@ -317,24 +317,28 @@ const editCell=(key,item,label,width='')=>'<label class="outedit-field">'+
 function editRow(item,index){
   const val=(key)=>item[key]??'';
   const sets=outboundSets(item);
-  return '<tr class="outedit-row" data-id="'+e(item.id)+'" data-original-qty="'+e(item.quantity)+'">'+
+  const ratio=Number(item.pairs_per_sale_unit)||(sets?Number(item.quantity)/sets:0);
+  return '<tr class="outedit-row" data-index="'+index+'" data-product-id="'+e(item.product_id)+'" data-ratio="'+e(ratio)+'" data-original-qty="'+e(item.quantity)+'">'+
     '<td>'+(index+1)+'</td><td class="outmulti-photo-cell">'+outboundPhoto(item)+'</td>'+
     '<td><strong>'+e(model(item))+'</strong><small class="outmulti-product-name">'+e(item.product_name||'')+'</small></td>'+
     '<td>'+e(item.color||'—')+'</td><td>'+e(item.size||'—')+'</td>'+
     '<td>'+editInput('sets',sets===null?'':sets,'number','min="1" step="1" required')+'</td>'+
     '<td>'+editInput('quantity',val('quantity'),'number','min="1" step="1" required')+'</td>'+
     '<td>'+editInput('units_per_box',val('units_per_box')||200,'number','min="1" step="1" required')+'</td>'+
-    '<td>'+editInput('number_of_boxes',val('number_of_boxes'),'number','min="0" step="1" required')+'</td>'+
+    '<td>'+editInput('number_of_boxes',(val('number_of_boxes')===''?Math.ceil(Number(item.quantity)/Math.max(1,Number(item.units_per_box)||200)):val('number_of_boxes')),'number','min="0" step="1" required')+'</td>'+
     '<td><div class="outedit-dimensions">'+
        editInput('box_length_in',val('box_length_in'),'number','min="0.001" step="0.001" placeholder="长"')+
        editInput('box_width_in',val('box_width_in'),'number','min="0.001" step="0.001" placeholder="宽"')+
        editInput('box_height_in',val('box_height_in'),'number','min="0.001" step="0.001" placeholder="高"')+
      '</div></td>'+
     '<td>'+editInput('box_weight_lb',val('box_weight_lb'),'number','min="0.001" step="0.001" placeholder="lb"')+'</td>'+
+    '<td class="outedit-operation"><button type="button" class="outedit-remove" aria-label="删除第'+(index+1)+'行">删除</button></td>'+
   '</tr>';
 }
 function editSummary(){
-  const rows=qs(document,'.outedit-row');
+  const all=qs(document,'.outedit-row'),rows=all.filter(x=>!x.classList.contains('outedit-removed'));
+  const removed=all.filter(x=>x.classList.contains('outedit-removed'));
+  const restored=removed.reduce((s,x)=>s+Number(x.dataset.originalQty||0),0);
   const qty=rows.reduce((sum,x)=>sum+(Number(x.querySelector('[name="quantity"]')?.value)||0),0);
   const sets=rows.reduce((sum,x)=>sum+(Number(x.querySelector('[name="sets"]')?.value)||0),0);
   const mode=document.querySelector('#outedit-mode')?.value;
@@ -343,7 +347,8 @@ function editSummary(){
   const sum=document.querySelector('#outedit-summary');
   if(sum)sum.innerHTML='<span>产品 <b>'+rows.length+' 行</b></span>'+
     '<span>合计 <b>'+fmt(sets)+' 套</b></span><span>合计 <b>'+fmt(qty)+' 双</b></span>'+
-    '<span>总箱数 <b>'+fmt(cartons)+' 箱</b></span>';
+    '<span>总箱数 <b>'+fmt(cartons)+' 箱</b></span>'+(removed.length?'<span class="outedit-removed-hint">待删除 <b>'+removed.length+' 行</b> · 恢复 '+fmt(restored)+' 双</span>':'');
+  all.forEach(row=>{const button=row.querySelector('.outedit-remove');if(button)button.disabled=rows.length<=1&&!row.classList.contains('outedit-removed');});
   const mixed=document.querySelector('#outedit-mixed-wrap');
   if(mixed)mixed.hidden=mode!=='混装';
 }
@@ -353,13 +358,13 @@ function collectEditOutbound(o){
   const values=Object.fromEntries(form.entries());
   const items=qs(f,'.outedit-row').map(row=>{
     const val=name=>row.querySelector('[name="'+name+'"]')?.value??'';
-    return {id:row.dataset.id,quantity:Number(val('quantity')),sets:Number(val('sets')),
+    return {row_index:Number(row.dataset.index),product_id:row.dataset.productId,original_quantity:Number(row.dataset.originalQty),removed:row.classList.contains('outedit-removed'),quantity:Number(val('quantity')),sets:Number(val('sets')),
       units_per_box:Number(val('units_per_box')),number_of_boxes:Number(val('number_of_boxes')),
       box_length_in:val('box_length_in'),box_width_in:val('box_width_in'),
       box_height_in:val('box_height_in'),box_weight_lb:val('box_weight_lb')};
   });
   const updated={
-    expected_revision:Number(o.edit_revision||0),
+    expected_revision:Number(o.edit_revision||0),expected_updated_at:o._edit_version,
     outbound_date:values.outbound_date,destination:values.destination,
     transport_method:values.transport_method,carrier:values.carrier,
     fba_shipment_id:values.fba_shipment_id,tracking_no:values.tracking_no,
@@ -367,11 +372,11 @@ function collectEditOutbound(o){
     ship_to_address:values.ship_to_address,notes:values.notes,
     packing_mode:values.packing_mode,actual_box_count:Number(values.actual_box_count||0),items
   };
-  const modified=items.some(row=>{
-    const orig=(o.items||[]).find(x=>x.id===row.id);
-    return orig&&row.quantity!==Number(orig.quantity)
-  });
-  return {updated,modified};
+  const removed=items.filter(row=>row.removed),kept=items.filter(row=>!row.removed);
+  if(!kept.length)throw Error('至少保留一行商品；如需撤销整单请在列表操作。');
+  const delta=items.reduce((s,row)=>s+row.original_quantity-(row.removed?0:row.quantity),0);
+  const modified=items.some(row=>row.removed||row.quantity!==row.original_quantity);
+  return {updated,modified,removed,delta};
 }
 window.editOutbound=async function(id){
   try{
@@ -390,7 +395,7 @@ window.editOutbound=async function(id){
       '<label>装箱方式<select id="outedit-mode" class="field" name="packing_mode">'+
         ['独立装箱','混装'].map(x=>'<option value="'+x+'"'+(o.packing_mode===x?' selected':'')+'>'+x+'</option>').join('')+
       '</select></label>'+
-      '<label id="outedit-mixed-wrap" hidden>混装总箱数'+editInput('actual_box_count',o.box_count,'number','min="1" step="1"')+'</label>'+
+      '<label id="outedit-mixed-wrap" hidden>混装总箱数'+editInput('actual_box_count',o.box_count,'number','id="outedit-actual" min="1" step="1"')+'</label>'+
     '</div>';
     const detail='<div class="outedit-addresses">'+
       '<label>发货地址<textarea class="field" name="ship_from_address" rows="2">'+e(o.ship_from_address||'')+'</textarea></label>'+
@@ -399,27 +404,51 @@ window.editOutbound=async function(id){
     '</div>';
     const tbl='<div class="table outedit-table-scroll"><table class="outmulti-table outedit-table">'+
       '<thead><tr><th>序号</th><th>图片</th><th>型号 / 品名</th><th>颜色</th><th>尺码</th>'+
-      '<th>套数</th><th>双数</th><th>每箱装量(双)</th><th>箱数</th><th>箱规 长×宽×高 (in)</th><th>重量(lb)</th>'+
+      '<th>套数</th><th>双数</th><th>每箱装量(双)</th><th>箱数</th><th>箱规 长×宽×高 (in)</th><th>重量(lb)</th><th class="outedit-operation">操作</th>'+
       '</tr></thead><tbody>'+(o.items||[]).map(editRow).join('')+'</tbody></table></div>';
     openModal('编辑出库单 '+e(o.outbound_no),
       '<form id="outedit-form" class="outedit-form">'+
-      '<p class="outedit-tip">直接在下表修改套数、双数、每箱装量、箱数、箱规和重量，保存后立即更新云端。商品图片及型号来自商品档案。</p>'+
+      '<p class="outedit-tip">直接修改数量、箱规；点击每行「删除」移除不发货的 SKU，保存前可撤销。已实际发运商品请勿删除。</p>'+
       summary+header+tbl+detail+
-      '<p class="outedit-inventory-note">只改装箱资料或备注不会扣减库存；如修改双数，会核对云端库存并自动记录更正流水。</p>'+
+      '<p class="outedit-inventory-note">删除仅适用于未实际发运或已取消发运的明细；保存后自动按数量差额更正国内库存并保留原始流水。亚马逊后台货件需另行同步调整。</p>'+
       '<div id="outedit-error" class="outedit-error" hidden></div>'+
       '<div class="actions outedit-actions"><button type="button" class="btn" id="outedit-cancel">取消</button>'+
       '<button type="submit" class="btn primary" id="outedit-save">保存修改到云端</button></div></form>');
     const form=document.querySelector('#outedit-form');
     document.querySelector('#outedit-cancel').addEventListener('click',()=>window.viewOutbound(id));
-    form.addEventListener('input',editSummary);
+    form.addEventListener('click',event=>{
+      const button=event.target.closest('.outedit-remove');if(!button)return;
+      const row=button.closest('.outedit-row'),removed=row.classList.contains('outedit-removed');
+      if(!removed&&qs(form,'.outedit-row:not(.outedit-removed)').length<=1)return toastMsg('至少保留一行商品');
+      row.classList.toggle('outedit-removed',!removed);
+      row.querySelectorAll('input').forEach(input=>input.disabled=!removed);
+      button.textContent=removed?'删除':'撤销';button.setAttribute('aria-label',(removed?'删除':'撤销删除')+'第'+(Number(row.dataset.index)+1)+'行');
+      if(form.elements.packing_mode.value==='混装'){
+        const actual=form.elements.actual_box_count;
+        if(!removed)actual.value='';else if(!qs(form,'.outedit-removed').length)actual.value=o.box_count;
+        actual.placeholder='请重新核对实际总箱数';
+      }
+      editSummary();
+    });
+    form.addEventListener('input',event=>{
+      const row=event.target.closest('.outedit-row'),key=event.target.name;
+      if(row&&!row.classList.contains('outedit-removed')){
+        const ratio=Number(row.dataset.ratio),q=row.querySelector('[name="quantity"]'),s=row.querySelector('[name="sets"]'),u=row.querySelector('[name="units_per_box"]'),b=row.querySelector('[name="number_of_boxes"]');
+        if(ratio>0&&key==='sets')q.value=Number(s.value)>0?Number(s.value)*ratio:'';
+        if(ratio>0&&key==='quantity')s.value=Number(q.value)>0&&Number(q.value)%ratio===0?Number(q.value)/ratio:'';
+        if(['sets','quantity','units_per_box'].includes(key)&&form.elements.packing_mode.value==='独立装箱'&&Number(q.value)>0&&Number(u.value)>0)b.value=Math.ceil(Number(q.value)/Number(u.value));
+      }
+      editSummary();
+    });
     form.addEventListener('change',editSummary);
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       const btn=document.querySelector('#outedit-save');
       if(!btn||btn.disabled)return;
-      const {updated,modified}=collectEditOutbound(o);
-      if(modified&&!confirm('你修改了出库双数。\n系统会自动重新核对库存并记录更正流水，确认继续保存吗？'))return;
       const error=document.querySelector('#outedit-error');
+      let updated,modified,removed,delta;
+      try{({updated,modified,removed,delta}=collectEditOutbound(o));if(updated.packing_mode==='混装'&&updated.actual_box_count<1)throw Error('请重新核对混装实际总箱数');}catch(ex){if(error){error.hidden=false;error.textContent=ex.message}return}
+      if(modified&&!confirm((removed.length?'本次将删除 '+removed.length+' 行 SKU。\n':'你修改了出库数量。\n')+'库存净变化：'+(delta>=0?'+':'')+fmt(delta)+' 双（按各 SKU 分别更正）。\n仅在确认未实际发运或已取消发运时保存；亚马逊货件需自行核对。确认继续？'))return;
       btn.disabled=true;btn.textContent='正在保存…';if(error)error.hidden=true;
       try{
         await api('/outbound-orders/'+id,{method:'PATCH',body:JSON.stringify(updated)});
