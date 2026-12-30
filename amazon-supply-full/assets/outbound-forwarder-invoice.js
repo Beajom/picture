@@ -63,7 +63,7 @@ function plan(order,t,defaults={}){
 function findAddress(t,code){const rows=t.addresses[val(code).toUpperCase()]||[];if(rows.length!==1)throw Error(rows.length?'地址库有重复仓库编码，请核对':'地址库中未找到仓库 '+code);return rows[0]}
 function extract(text){
  const m=(regex)=>val(text.match(regex)?.[1]);
- return {shipment:m(/(?:货件编号|shipment\s*id)\s*[:：]\s*(FBA[A-Z0-9]+)/i),tracking:m(/(?:货件追踪编号|追踪编号|Amazon Reference ID|Reference ID)\s*[:：][ \t]*([A-Z0-9-]+)/i),warehouse:m(/(?:收货地址|ship to)\s*[:：]\s*([A-Z0-9]{3,8})\s*[-－,，]/i)};
+ return {shipment:m(/(?:货件编号|shipment\s*id)\s*[:：]\s*(FBA[A-Z0-9]+)/i),tracking:m(/(?:货件追踪编号|追踪编号|Amazon Reference ID|Reference ID)\s*[:：][^\S\r\n]*([A-Z0-9-]+)/i),warehouse:m(/(?:收货地址|ship to)\s*[:：]\s*([A-Z0-9]{3,8})\s*[-－,，]/i)};
 }
 function exportFile(t,p,fields,allowDraft=false){
  const {shipment,tracking,warehouse,channel,customs,outbound}=fields;
