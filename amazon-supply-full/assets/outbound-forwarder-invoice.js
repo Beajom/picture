@@ -60,7 +60,7 @@ function plan(order,t){
 function findAddress(t,code){const rows=t.addresses[val(code).toUpperCase()]||[];if(rows.length!==1)throw Error(rows.length?'地址库有重复仓库编码，请核对':'地址库中未找到仓库 '+code);return rows[0]}
 function extract(text){
  const m=(regex)=>val(text.match(regex)?.[1]);
- return {shipment:m(/货件编号\s*[:：]\s*(FBA[A-Z0-9]+)/i),tracking:m(/货件追踪编号\s*[:：]\s*([A-Z0-9]+)/i),warehouse:m(/收货地址\s*[:：]\s*([A-Z0-9]{3,8})\s*[-－]/i)};
+ return {shipment:m(/(?:货件编号|shipment\s*id)\s*[:：]\s*(FBA[A-Z0-9]+)/i),tracking:m(/(?:货件追踪编号|追踪编号|Amazon Reference ID|Reference ID)\s*[:：][ \t]*([A-Z0-9-]+)/i),warehouse:m(/(?:收货地址|ship to)\s*[:：]\s*([A-Z0-9]{3,8})\s*[-－,，]/i)};
 }
 function exportFile(t,p,fields,allowDraft=false){
  const {shipment,tracking,warehouse,channel,customs,outbound}=fields;
@@ -91,10 +91,61 @@ async function cloudTemplate(owner,store,buffer,filename){
  const {data,error}=await db.from(cloudTable).select('filename,xlsx_base64').eq('owner_id',owner).eq('store_id',store).eq('provider','tiantuo').maybeSingle();
  if(error)throw Error('云端加载失败：'+error.message);return data?{filename:data.filename,buffer:decode64(data.xlsx_base64)}:null;
 }
+
+function writeShippingRows(parts,n,rows){
+ const path='xl/worksheets/sheet'+n+'.xml',d=readPart(parts,path),body=one(d,'sheetData'),old=all(body,'row').filter(r=>+r.getAttribute('r')>=4),sample=old[0];
+ if(!sample||all(sample,'c').length<18)throw Error('请检查发货模板列数');
+ old.forEach(r=>r.remove());
+ rows.forEach((values,i)=>{
+  const r=sample.cloneNode(true),number=String(i+4);r.setAttribute('r',number);
+  all(r,'c').forEach(c=>{
+   const col=c.getAttribute('r').replace(/\d/g,''),v=values[col.charCodeAt(0)-65];
+   c.setAttribute('r',col+number);c.replaceChildren();c.removeAttribute('t');
+   if(v==null||v==='')return;
+   if(typeof v==='number'){const x=d.createElementNS(ns,'v');x.textContent=String(v);c.append(x)}
+   else{c.setAttribute('t','inlineStr');const x=d.createElementNS(ns,'is'),t=d.createElementNS(ns,'t');t.textContent=String(v);x.append(t);c.append(x)}
+  });body.append(r)
+ });
+ one(d,'dimension')?.setAttribute('ref','A1:R'+(rows.length+3));
+ for(const dv of all(d,'dataValidation')){const k=dv.getAttribute('sqref')[0];dv.setAttribute('sqref',n===2?'E4:E1048576':k+'4:'+k+'55')}
+ parts[path]=serial(d)
+}
+root.openShippingImport=async function(id){
+ try{
+ const owner=root.__supplyAuthUserId,shop=root.__supplyCurrentStore?.(),store=shop==='__legacy__'?'1abf992f-8b73-4faa-9465-ff0b3569148f':shop;
+ const active=()=>owner===root.__supplyAuthUserId&&shop===root.__supplyCurrentStore?.();
+ const o=await api('/outbound-orders/'+id);
+ const {data,error}=await root.__supplyDB.from('supply_forwarder_templates').select('xlsx_base64,shipping_defaults').eq('owner_id',owner).eq('store_id',store).eq('provider','shipping_import').maybeSingle();
+ if(error||!data)throw Error(error?.message||'本店尚未配置发货信息模板');
+ const parts=await unzip(decode64(data.xlsx_base64)),cfg=data.shipping_defaults||{};
+ if(!active())return;
+ const boxes=Number(o.actual_box_count||o.box_count),mixed=/混/.test(o.packing_mode),items=o.items;
+ if(!items?.length||!int(boxes)||items.some(i=>!int(i.quantity)))throw Error('请先核对出库数量与箱数');
+ const head=[cfg.sender,'',o.fba_shipment_id,cfg.receiver,o.ship_to_address,'Amazon',({海运:'水路/海运',空运:'航空运输',铁路:'铁路运输',公路:'公路运输'})[o.transport_method],cfg.regime,cfg.terms,cfg.country,cfg.country,'','','','',cfg.agent,'',''];
+ const rows=items.map((i,j)=>{
+  const model=val(i.internal_code).split('-')[0],b=mixed?(j?0:boxes):Number(i.number_of_boxes||i.source_box_count);
+  const english=({'1697':'Sheer compression stockings','3036':'Calf compression sleeves'})[model];
+  const size=[i.box_length_in,i.box_width_in,i.box_height_in];
+  return [4,'',english,english?'6115960000':'','',english?cfg.brand:'',model,b,+i.quantity,'双','',!mixed&&positive(i.box_weight_lb)?round(b*i.box_weight_lb*.45359237):'','',!mixed&&size.every(positive)?+(b*size.reduce((a,v)=>a*v,1)*.0254**3).toFixed(4):'',english?'腿部支撑':'','',i.sku,'']
+ });
+ if(rows.some(r=>!mixed&&!int(r[7]))||rows.reduce((a,r)=>a+r[7],0)!==boxes)throw Error('分行箱数与总箱数不符，请先核对');
+ const missing=(names,lines)=>names.split('|').filter((x,i)=>x&&lines.some(r=>!val(r[i]))).join('、')||'已填齐';
+ const a=missing('境内发货人||货件号|境外收货人|收货地址|平台|运输方式|监管方式|成交方式|贸易国|运抵国||报关商品币种|纯海运费/空运费|运费币种|货代|预估进仓时间|预估截单时间',[head]);
+ const b=missing('关联行|开票商品中文名||HS编码|品牌类型|品牌名|型号|箱数|数量|单位|报关单价||||用途|货源地（区县）',rows);
+ writeShippingRows(parts,1,[head]);writeShippingRows(parts,2,rows);
+ openModal('发货信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行　'+rows.reduce((a,r)=>a+r[8],0)+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>发货信息　'+a+'<br>商品信息　'+b+'<p class="muted">请核实品牌、历史 HS 编码和监管方式。数量按双，单价请按相同单位填写。</p><button id="ship-dl" class="btn primary">下载发货信息 XLSX</button></div>');
+ document.querySelector('#ship-dl').onclick=()=>{
+  if(!active())return toastMsg('请重新选择店铺');
+  const url=URL.createObjectURL(zip(parts)),link=document.createElement('a');
+  link.href=url;link.download=val(o.outbound_date).replace(/\D/g,'')+'-'+boxes+'箱-发货信息.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
+ }
+ }catch(e){toastMsg('发货信息导出失败：'+e.message)}
+};
+
 root.openForwarderInvoice=async function(id,fromList=false){
  try{
  const o=await api('/outbound-orders/'+id);
- openModal('货代发货发票 · '+h(o.outbound_no),'<div class="form"><label class="full">更换天拓 Excel 模板（可选）<input class="field" id="tt-file" type="file" accept=".xlsx"><span class="small muted" id="tt-template-status">正在加载该店铺的云端模板…</span></label><label class="full">粘贴亚马逊货件信息<textarea class="field" id="tt-paste" rows="4" placeholder="粘贴货件编号、追踪编号和收货地址"></textarea></label><div class="full"><button class="btn" type="button" id="tt-parse">识别并匹配</button></div><label>货件编号<input class="field" id="tt-ship" value="'+h(o.fba_shipment_id||'')+'"></label><label>货件追踪编号<input class="field" id="tt-track" value="'+h(o.tracking_no||o.fba_tracking_id||'')+'"></label><label>仓库代码<input class="field" id="tt-warehouse" value="'+h(o.warehouse_code||'')+'"></label><div style="min-width:0"><label for="tt-channel">运输渠道</label><div style="position:relative"><input class="field" id="tt-channel" role="combobox" aria-autocomplete="list" aria-controls="tt-channel-results" aria-expanded="false" autocomplete="off" placeholder="正在加载渠道…" disabled style="width:100%;padding-right:34px"><button type="button" id="tt-channel-toggle" aria-label="展开运输渠道" disabled style="position:absolute;right:3px;top:5px;height:30px;width:30px;background:transparent;border:0;color:#526783;cursor:pointer">▾</button><div id="tt-channel-results" role="listbox" hidden style="position:absolute;top:100%;left:0;right:0;z-index:20;max-height:220px;overflow:auto;background:#fff;color:#24364b;border:1px solid #d3dbe6;border-radius:6px;box-shadow:0 6px 18px #1f293722"></div></div><div class="small muted" id="tt-channel-hint"></div></div><label>报关方式<select class="field" id="tt-customs"><option value="">请选择</option><option>买单报关</option><option>报关退税</option></select></label><div class="full" id="tt-preview"></div><div class="full" id="tt-error" style="color:#b91c1c"></div><label class="full"><input type="checkbox" id="tt-confirm"> 已核对本货件全部箱数、历史申报资料、收货地址及实际运输/报关方式</label><div class="actions full"><button class="btn" type="button" id="tt-back">返回</button><button class="btn primary" type="button" id="tt-export" disabled>下载天拓发票 XLSX</button></div></div>');
+ openModal('货代发货发票 · '+h(o.outbound_no),'<div class="form"><label class="full">更换天拓 Excel 模板（可选）<input class="field" id="tt-file" type="file" accept=".xlsx"><span class="small muted" id="tt-template-status">正在加载该店铺的云端模板…</span></label><label class="full">粘贴亚马逊货件信息<textarea class="field" id="tt-paste" rows="4" placeholder="粘贴货件编号、追踪编号和收货地址"></textarea></label><div class="full"><button class="btn" type="button" id="tt-parse">识别并匹配</button> <button type="button" class="btn" id="tt-sync">同步到出库单</button> <span id="tt-sync-status" role="status">识别后自动同步</span></div><label>货件编号<input class="field" id="tt-ship" value="'+h(o.fba_shipment_id||'')+'"></label><label>货件追踪编号<input class="field" id="tt-track" value="'+h(o.tracking_no||o.fba_tracking_id||'')+'"></label><label>仓库代码<input class="field" id="tt-warehouse" value="'+h(o.warehouse_code||'')+'"></label><div style="min-width:0"><label for="tt-channel">运输渠道</label><div style="position:relative"><input class="field" id="tt-channel" role="combobox" aria-autocomplete="list" aria-controls="tt-channel-results" aria-expanded="false" autocomplete="off" placeholder="正在加载渠道…" disabled style="width:100%;padding-right:34px"><button type="button" id="tt-channel-toggle" aria-label="展开运输渠道" disabled style="position:absolute;right:3px;top:5px;height:30px;width:30px;background:transparent;border:0;color:#526783;cursor:pointer">▾</button><div id="tt-channel-results" role="listbox" hidden style="position:absolute;top:100%;left:0;right:0;z-index:20;max-height:220px;overflow:auto;background:#fff;color:#24364b;border:1px solid #d3dbe6;border-radius:6px;box-shadow:0 6px 18px #1f293722"></div></div><div class="small muted" id="tt-channel-hint"></div></div><label>报关方式<select class="field" id="tt-customs"><option value="">请选择</option><option>买单报关</option><option>报关退税</option></select></label><div class="full" id="tt-preview"></div><div class="full" id="tt-error" style="color:#b91c1c"></div><label class="full"><input type="checkbox" id="tt-confirm"> 已核对本货件全部箱数、历史申报资料、收货地址及实际运输/报关方式</label><div class="actions full"><button class="btn" type="button" id="tt-back">返回</button><button class="btn primary" type="button" id="tt-export" disabled>下载天拓发票 XLSX</button></div></div>');
  const $=s=>document.querySelector('#tt-'+s),field=()=>({shipment:val($('ship').value).toUpperCase(),tracking:val($('track').value),warehouse:val($('warehouse').value).toUpperCase(),channel:$('channel').value,customs:$('customs').value,outbound:o.outbound_no});
  let t,p,importError='',owner=val(root.__supplyAuthUserId),logicalStore=val(root.__supplyCurrentStore?.()),store=logicalStore==='__legacy__'?'1abf992f-8b73-4faa-9465-ff0b3569148f':logicalStore,scope=owner+'|'+logicalStore;
  const fileEl=$('file'),active=()=>fileEl.isConnected&&fileEl===$('file')&&scope===val(root.__supplyAuthUserId)+'|'+val(root.__supplyCurrentStore?.());
@@ -122,10 +173,48 @@ root.openForwarderInvoice=async function(id,fromList=false){
  function applyTemplate(next,filename){if(!active())return;t=next;p=null;$('confirm').checked=false;if(!t.channels.includes(channelInput.value))channelInput.value='';channelClose();channelInput.disabled=false;channelToggle.disabled=false;channelInput.placeholder='输入关键词，如 洛杉矶、普船、海派';channelStatus();$('template-status').textContent='已加载云端模板 · '+filename+' · '+t.channels.length+' 个启用渠道';try{p=plan(o,t)}catch(e){importError='出库明细核验失败：'+e.message}refresh()}
  async function init(){try{const saved=await cloudTemplate(owner,store);if(!active())return;if(!saved){$('template-status').textContent='此店铺尚未保存天拓模板，请上传原始 Excel。';channelInput.placeholder='请先导入模板';return}const next=readTemplate(await unzip(saved.buffer));if(active())applyTemplate(next,saved.filename)}catch(e){if(active()){$('template-status').textContent='云端模板加载失败，请重新打开或上传有效原始模板。';importError=e.message;channelInput.placeholder='加载失败';refresh()}}}
  $('file').onchange=async()=>{try{const f=fileEl.files[0];if(!f)return;const buffer=await f.arrayBuffer(),next=readTemplate(await unzip(buffer));if(!active())return;plan(o,next);if(t&&!confirm('确定将此有效模板替换为当前店铺的云端天拓模板吗？'))return;await cloudTemplate(owner,store,buffer,f.name);if(!active())return;importError='';applyTemplate(next,f.name)}catch(e){if(active()){importError='所选模板未保存：'+e.message+(t?'；继续使用原云端模板。':'');refresh()}}finally{if(active())fileEl.value=''}};
- $('parse').onclick=()=>{const f=extract($('paste').value);for(const [k,v] of Object.entries({ship:f.shipment,track:f.tracking,warehouse:f.warehouse}))if(v)$(k).value=v;$('confirm').checked=false;refresh()};
- for(const k of ['ship','track','warehouse','customs'])$(k).oninput=()=>{$('confirm').checked=false;refresh()};channelInput.oninput=()=>{$('confirm').checked=false;channelShow();refresh()};$('confirm').onchange=refresh;
+
+ let syncing=false;
+ async function sync(extra={}){
+  if(!active()||syncing)throw Error('请等待同步完成或重新打开');
+  const f=field(),patch={fba_shipment_id:f.shipment,tracking_no:f.tracking.toUpperCase(),warehouse_code:f.warehouse,...extra};
+  if(!/^FBA[A-Z0-9]{7,16}$/.test(f.shipment))throw Error('请先填写有效的 FBA 货件编号');
+  if(o.fba_shipment_id&&o.fba_shipment_id!==f.shipment)throw Error('与已关联货件不符。如需更换，请先在出库单编辑页核对并修改货件资料');
+  const changed=Object.keys(patch).filter(k=>patch[k]&&patch[k]!==o[k]);
+  if(!changed.length){$('sync-status').textContent='已与出库单一致';return}
+  if(changed.some(k=>val(o[k]))&&!confirm('将更新出库单中已有的货件资料，请核对后确认：\n'+changed.map(k=>(o[k]||'空')+' → '+patch[k]).join('\n')))throw Error('已取消同步');
+  syncing=true;$('sync-status').textContent='正在同步…';
+  try{
+   const {data,error}=await root.__supplyDB.rpc('supply_sync_shipment',{p_store:store,p_id:id,p_version:o._edit_version,p_fields:patch});
+   if(error)throw Error(error.message);
+   if(scope!==val(root.__supplyAuthUserId)+'|'+val(root.__supplyCurrentStore?.()))return;
+   Object.assign(o,data.order,{_edit_version:data.version});
+   const row=cache.outbound_orders?.find(r=>r.id===id);
+   if(row)Object.assign(row,o);
+   root.__supplyWorkspacePersistCurrentSnapshot?.();
+   render();
+   if(active())$('sync-status').textContent='已同步到出库单'+(o.tracking_no?'':'，追踪编号待补')
+  }finally{syncing=false;if(active()&&$('sync-status').textContent==='正在同步…')$('sync-status').textContent='同步未完成'}
+ }
+ $('sync').onclick=()=>sync().catch(e=>{if(active())$('sync-status').textContent=e.message});
+ $('parse').onclick=async()=>{
+  if(syncing)return;
+  try{
+   const text=$('paste').value.replace(/\*/g,'').replace(/\r/g,''),f=extract(text);
+   if((text.match(/货件编号\s*[:：]|shipment\s*id\s*[:：]/gi)||[]).length>1)throw Error('请一次粘贴一个货件');
+   if(!f.shipment&&!f.tracking)throw Error('未识别到货件编号或追踪编号');
+   if(f.shipment&&o.fba_shipment_id&&f.shipment.toUpperCase()!==o.fba_shipment_id)throw Error('货件号不一致，未同步');
+   if(!f.shipment&&!o.fba_shipment_id)throw Error('请同时粘贴货件编号');
+   const address=val(text.match(/(?:收货地址|ship to)\s*[:：]\s*([^\n]+)/i)?.[1]);
+   if(f.shipment&&f.shipment.toUpperCase()!==field().shipment){$('track').value='';$('warehouse').value=''}
+   for(const [k,v] of Object.entries({ship:f.shipment,track:f.tracking,warehouse:f.warehouse}))if(v)$(k).value=v.toUpperCase();
+   $('confirm').checked=false;refresh();
+   await sync(f.warehouse&&address.length>14?{ship_to_address:address}:{})
+  }catch(e){if(active())$('sync-status').textContent=e.message}
+ };
+ for(const k of ['ship','track','warehouse','customs'])$(k).oninput=()=>{$('sync-status').textContent='修改后请同步';$('confirm').checked=false;refresh()};channelInput.oninput=()=>{$('confirm').checked=false;channelShow();refresh()};$('confirm').onchange=refresh;
  $('back').onclick=()=>fromList?closeModal():root.viewOutbound(id);init();
- $('export').onclick=()=>{try{if(scope!==val(root.__supplyAuthUserId)+'|'+val(root.__supplyCurrentStore?.()))throw Error('店铺已切换，请重新打开');if(!$('confirm').checked)throw Error('请确认资料');const f=field(),b=exportFile(t,p,f),url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=f.shipment+'-'+f.warehouse+'-'+p.boxes+'箱-天拓发货发票.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toastMsg('发货发票已生成')}catch(e){$('error').textContent=e.message}};
+ $('export').onclick=async()=>{try{if(scope!==val(root.__supplyAuthUserId)+'|'+val(root.__supplyCurrentStore?.()))throw Error('店铺已切换，请重新打开');if(!$('confirm').checked)throw Error('请确认资料');const f=field(),b=exportFile(t,p,f);await sync();if(!active())return;const url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=f.shipment+'-'+f.warehouse+'-'+p.boxes+'箱-天拓发货发票.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toastMsg('发货发票已生成')}catch(e){$('error').textContent=e.message}};
  }catch(e){toastMsg('无法生成货代发票：'+e.message)}
 };
 })(typeof window==='undefined'?globalThis:window);
