@@ -42,7 +42,7 @@ function readTemplate(parts){
  const addresses={};for(const {n,cells:x} of d)if(n>1&&x.B&&x.H&&x.K&&x.M&&x.N){const code=val(x.B).toUpperCase();(addresses[code]??=[]).push(x)}
  const disabled=new Set(c.filter(r=>r.n>1).map(r=>val(r.cells.H)).filter(Boolean)),channels=[...new Set(c.filter(r=>r.n>1).map(r=>val(r.cells.A)).filter(x=>x&&!disabled.has(x)))];
  if(!channels.length||!Object.keys(addresses).length||!Object.keys(profiles).length)throw Error('地址库、运输渠道或历史申报资料为空');
- return {parts,profiles,addresses,channels};
+ return {parts,profiles,addresses,channels,currency:val(a.find(r=>r.n===7)?.cells.F)};
 }
 function plan(order,t){
  if(order.packing_mode!=='独立装箱')throw Error('混装或未知装箱方式需先确认每箱实际商品');
@@ -92,6 +92,35 @@ async function cloudTemplate(owner,store,buffer,filename){
  if(error)throw Error('云端加载失败：'+error.message);return data?{filename:data.filename,buffer:decode64(data.xlsx_base64)}:null;
 }
 
+const customsProductNames={'3036':['压力腿套','Calf compression sleeves','腿部支撑'],'3037':['压力腿套','Calf compression sleeves','腿部支撑'],'1697':['压力袜','Sheer compression stockings','腿部支撑'],'3389':['压力袖套','Compression arm sleeves','手臂支撑'],'3405':['压力袖套','Compression arm sleeves','手臂支撑']};
+function customsShippingRows(o,cfg,history){
+ const mixed=/混/.test(o.packing_mode),items=o.items,boxes=Number(mixed?(o.actual_box_count||o.box_count):o.box_count);
+ if(!items?.length||!int(boxes)||items.some(i=>!int(i.quantity)))throw Error('请先核对出库数量与箱数');
+ if(positive(o.actual_box_count)&&Number(o.actual_box_count)!==Number(o.box_count))throw Error('实际箱数与出库总箱数不一致，请先核对');
+ const rows=items.map((i,j)=>{
+  const model=val(i.model||i.model_no||i.internal_code).match(/^\d+/)?.[0]||val(i.internal_code).split('-')[0];
+  const name=customsProductNames[model],profile=history?.profiles?.[model]?.cells;
+  const qty=Number(i.quantity),storedSets=Number(i.fba_units),storedRatio=Number(i.pairs_per_sale_unit);
+  const ratio=int(storedRatio)?storedRatio:int(storedSets)&&qty%storedSets===0?qty/storedSets:0;
+  const sets=int(storedSets)?storedSets:ratio&&qty%ratio===0?qty/ratio:0;
+  if(!int(sets)||!int(ratio)||sets*ratio!==qty)throw Error('SKU '+i.sku+' 套数与双数不一致或缺少每套双数，请先编辑出库单核对');
+  const b=mixed?(j?0:boxes):Number(i.number_of_boxes??i.source_box_count);
+  if(!mixed){
+   const units=Number(i.units_per_box);
+   if(!int(b)||!int(units)||Math.ceil(qty/units)!==b||units%ratio!==0||
+       (i.source_box_count!=null&&Number(i.source_box_count)!==b)||
+       (i.fba_units_per_box!=null&&Number(i.fba_units_per_box)!==units/ratio))throw Error('SKU '+i.sku+' 分行箱数、每箱装量或套数不一致');
+  }
+  const size=[i.box_length_in,i.box_width_in,i.box_height_in];
+  const price=history?.currency==='美元'&&positive(profile?.I)?Number(profile.I):'';
+  const hs=/^\d{10}$/.test(val(profile?.M))?val(profile.M):(['1697','3036','3037'].includes(model)?'6115960000':'');
+  const brand=val(profile?.O)||(['1697','3036','3037'].includes(model)?cfg.brand:'');
+  return [4,name?.[0]||'',name?.[1]||'',hs,name?'境内自主品牌':'',brand,model,b,sets,'套',price,!mixed&&positive(i.box_weight_lb)?round(b*i.box_weight_lb*.45359237):'','',!mixed&&size.every(positive)?+(b*size.reduce((a,v)=>a*v,1)*.0254**3).toFixed(4):'',name?.[2]||'',['1697','3036','3037'].includes(model)?'浙江省金华市义乌市':'',i.sku,'']
+ });
+ if(rows.reduce((a,r)=>a+r[7],0)!==boxes||items.reduce((a,i)=>a+Number(i.quantity),0)!==Number(o.total_qty))throw Error('出库总箱数或总双数与商品明细不一致，请先核对');
+ return {rows,boxes,sets:rows.reduce((a,r)=>a+r[8],0),pairs:items.reduce((a,i)=>a+Number(i.quantity),0),currency:rows.some(r=>positive(r[10]))?'美元':''};
+}
+root.SupplyForwarder.customsShippingRows=customsShippingRows;
 function writeShippingRows(parts,n,rows){
  const path='xl/worksheets/sheet'+n+'.xml',d=readPart(parts,path),body=one(d,'sheetData'),old=all(body,'row').filter(r=>+r.getAttribute('r')>=4),sample=old[0];
  if(!sample||all(sample,'c').length<18)throw Error('请检查发货模板列数');
@@ -119,21 +148,19 @@ root.openShippingImport=async function(id){
  if(error||!data)throw Error(error?.message||'本店尚未配置报关信息模板');
  const parts=await unzip(decode64(data.xlsx_base64)),cfg=data.shipping_defaults||{};
  if(!active())return;
- const boxes=Number(o.actual_box_count||o.box_count),mixed=/混/.test(o.packing_mode),items=o.items;
- if(!items?.length||!int(boxes)||items.some(i=>!int(i.quantity)))throw Error('请先核对出库数量与箱数');
- const head=[cfg.sender,'',o.fba_shipment_id,cfg.receiver,o.ship_to_address,'Amazon',({海运:'水路/海运',空运:'航空运输',铁路:'铁路运输',公路:'公路运输'})[o.transport_method],cfg.regime,cfg.terms,cfg.country,cfg.country,'','','','',cfg.agent,'',''];
- const rows=items.map((i,j)=>{
-  const model=val(i.internal_code).split('-')[0],b=mixed?(j?0:boxes):Number(i.number_of_boxes||i.source_box_count);
-  const english=({'1697':'Sheer compression stockings','3036':'Calf compression sleeves'})[model];
-  const size=[i.box_length_in,i.box_width_in,i.box_height_in];
-  return [4,'',english,english?'6115960000':'','',english?cfg.brand:'',model,b,+i.quantity,'双','',!mixed&&positive(i.box_weight_lb)?round(b*i.box_weight_lb*.45359237):'','',!mixed&&size.every(positive)?+(b*size.reduce((a,v)=>a*v,1)*.0254**3).toFixed(4):'',english?'腿部支撑':'',['1697','3036','3037'].includes(model)?'浙江省金华市义乌市':'',i.sku,'']
- });
- if(rows.some(r=>!mixed&&!int(r[7]))||rows.reduce((a,r)=>a+r[7],0)!==boxes)throw Error('分行箱数与总箱数不符，请先核对');
+ let history=null,historyError='';
+ try{const source=await cloudTemplate(owner,store);if(source)history=readTemplate(await unzip(source.buffer));else historyError='未找到历史天拓申报模板';}
+ catch(e){historyError='历史申报模板读取失败：'+e.message}
+ if(!active())return;
+ if(history&&history.currency!=='美元')historyError='历史申报币种非美元或未明确，请核对';
+ const {rows,boxes,sets,pairs,currency}=customsShippingRows(o,cfg,history);
+ const head=[cfg.sender,'',o.fba_shipment_id,cfg.receiver,o.ship_to_address,'Amazon',({海运:'水路/海运',空运:'航空运输',铁路:'铁路运输',公路:'公路运输'})[o.transport_method],cfg.regime,cfg.terms,cfg.country,cfg.country,'',currency,'','',cfg.agent,'',''];
  const missing=(names,lines)=>names.split('|').filter((x,i)=>x&&lines.some(r=>!val(r[i]))).join('、')||'已填齐';
  const a=missing('境内发货人||货件号|境外收货人|收货地址|平台|运输方式|监管方式|成交方式|贸易国|运抵国||报关商品币种|纯海运费/空运费|运费币种|货代|预估进仓时间|预估截单时间',[head]);
+ const priceSummary=[...new Map(rows.map(r=>[r[6],positive(r[10])?'USD '+Number(r[10]).toFixed(2)+'/套':'待补'])).entries()].map(([m,p])=>m+'：'+p).join('；');
  const b=missing('关联行|开票商品中文名||HS编码|品牌类型|品牌名|型号|箱数|数量|单位|报关单价||||用途|货源地（区县）',rows);
  writeShippingRows(parts,1,[head]);writeShippingRows(parts,2,rows);
- openModal('报关信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行　'+rows.reduce((a,r)=>a+r[8],0)+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>报关信息　'+a+'<br>商品信息　'+b+'<p class="muted">请核实品牌、历史 HS 编码和监管方式。数量按双，单价请按相同单位填写。</p><button id="ship-dl" class="btn primary">下载报关信息 XLSX</button></div>');
+ openModal('报关信息 · '+h(o.outbound_no),'<div style="line-height:1.9"><b>'+h(head[2]||'货件号待补')+'　'+boxes+' 箱　'+rows.length+' 行　'+sets+' 套 / '+pairs+' 双</b><br>'+h(head[0])+' · '+h(head[8])+' · '+h(head[15])+'<br>'+h(head[4])+'<hr><b>请在 Excel 补齐红色必填项</b><br>报关信息　'+a+'<br>商品信息　'+b+(historyError?'<p class="muted">'+h(historyError)+'，单价待补。</p>':'')+'<p><b>历史参考单价：</b>'+h(priceSummary)+'</p><p class="muted">数量按套（原出库双数保留），单价引用天拓历史美元申报价；请核实本票价格、申报币种及采购发票计量单位。</p><button id="ship-dl" class="btn primary">下载报关信息 XLSX</button></div>');
  document.querySelector('#ship-dl').onclick=()=>{
   if(!active())return toastMsg('请重新选择店铺');
   const url=URL.createObjectURL(zip(parts)),link=document.createElement('a');
